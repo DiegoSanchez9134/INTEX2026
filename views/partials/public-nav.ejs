@@ -1,0 +1,11 @@
+<header class="site-header">
+  <div class="header-inner">
+    <%- include('brand') %>
+    <nav class="public-nav" aria-label="Public navigation">
+      <% [['/', 'Home'], ['/about', 'About'], ['/get-involved', 'Get Involved']].forEach(([href, label]) => { %>
+        <a href="<%= href %>" <%= path === href ? 'aria-current=page' : '' %>><%= label %></a>
+      <% }) %>
+    </nav>
+    <a class="login-link" href="/login">Log in <span aria-hidden="true">↗</span></a>
+  </div>
+</header>
