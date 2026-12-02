@@ -6,6 +6,7 @@
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
+    "preview:donors": "node scripts/preview-donors.js",
     "test": "node --test"
   },
   "engines": { "node": ">=20" },

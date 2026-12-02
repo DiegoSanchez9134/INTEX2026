@@ -17,6 +17,7 @@ app.get('/health/live', (req, res) => res.json({ status: 'ok' }));
 // Readiness stays unavailable until the application has a configured data store.
 app.get('/health/ready', (req, res) => res.status(503).json({ status: 'not ready', reason: 'Database not configured' }));
 app.use(publicRoutes);
+app.use(require('./routes/donor-preview'));
 app.use(workspaceRoutes);
 app.use((req, res) => res.status(404).render('errors/message', { title: 'Page not found', message: 'We could not find that page.' }));
 app.use((err, req, res, next) => {

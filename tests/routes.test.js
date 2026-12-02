@@ -3,6 +3,8 @@ const assert = require('node:assert/strict');
 const app = require('../index');
 const ejs = require('ejs');
 const path = require('node:path');
+const { buildDonorPage } = require('../services/donors');
+const donorFixtures = require('../data/donor-preview');
 
 let server, base;
 test.before(async () => {
@@ -38,7 +40,7 @@ test('workspace templates render with their locked navigation', async () => {
     ['field/home', '/field', ['Home', 'Projects', 'Reporting']], ['field/projects', '/field/projects'], ['field/project-detail', '/field/projects/1'], ['field/reporting', '/field/reporting'], ['auth/profile', '/profile']
   ];
   for (const [template, route, labels] of cases) {
-    const html = await ejs.renderFile(path.join(__dirname, '../views', `${template}.ejs`), { title: 'Test', path: route });
+    const html = await ejs.renderFile(path.join(__dirname, '../views', `${template}.ejs`), { title: 'Test', path: route, ...(template === 'admin/donors' ? { ...buildDonorPage(donorFixtures, {}, '/dev/donors'), preview: true } : {}) });
     if (labels) {
       const nav = html.match(/<nav (?:class="field-nav"|aria-label="Admin navigation")[\s\S]*?<\/nav>/)[0];
       assert.deepEqual([...nav.matchAll(/<a [^>]+>([^<]+)<\/a>/g)].map(x => x[1]), labels);
