@@ -21,12 +21,31 @@ test('public routes render the same three navigation links', async () => {
     const html = await response.text();
     const nav = html.match(/<nav class="public-nav"[\s\S]*?<\/nav>/)[0];
     assert.deepEqual([...nav.matchAll(/href="([^"]+)"/g)].map(x => x[1]), ['/', '/about', '/get-involved']);
+    assert.match(html, /href="\/admin">Admin workspace/);
+    assert.match(html, /href="\/field">Field workspace/);
   }
 });
-test('private routes fail closed and references are not public', async () => {
-  for (const route of ['/profile', '/admin', '/admin/projects/1', '/admin/users', '/admin/donors', '/admin/finances', '/admin/content', '/admin/communications', '/field', '/field/projects/1', '/field/reporting']) {
-    assert.equal((await fetch(base + route)).status, 503, route);
+const workspacePaths = ['/profile', '/admin', '/admin/projects', '/admin/projects/1', '/admin/users', '/admin/donors', '/admin/finances', '/admin/content', '/admin/communications', '/field', '/field/projects', '/field/projects/1', '/field/reporting'];
+test('workspace pages open without login in development', async () => {
+  app.set('env', 'development');
+  for (const route of workspacePaths) {
+    const response = await fetch(base + route);
+    assert.equal(response.status, 200, route);
+    assert.equal(response.headers.get('cache-control'), 'no-store', route);
+    assert.doesNotMatch(await response.text(), /Development access is open/, route);
   }
+  const donors = await (await fetch(base + '/admin/donors?donor=d1')).text();
+  assert.match(donors, /fictional data/);
+  assert.match(donors, /SBD 3,750\.00/);
+  assert.match(donors, /href="\/admin\/donors\?donor=/);
+});
+test('workspace access fails closed in production and reference files are not public', async () => {
+  const previous = app.get('env');
+  app.set('env', 'production');
+  try {
+    for (const route of workspacePaths) assert.equal((await fetch(base + route)).status, 503, route);
+    assert.equal((await fetch(base + '/dev/donors')).status, 404);
+  } finally { app.set('env', previous); }
   assert.equal((await fetch(base + '/SRCA-V13-Codex-Implementation.md')).status, 404);
   assert.equal((await fetch(base + '/not-a-page')).status, 404);
   assert.equal((await fetch(base + '/health/live')).status, 200);

@@ -13,20 +13,16 @@ npm start
 
 Open `http://localhost:3000`, or forward port 3000 in a Codespace. `PORT` can be set by the hosting environment. Run `npm test` for the route and template checks. `/health/live` reports whether the process is alive; `/health/ready` returns 503 until a database is configured and readiness checking is implemented.
 
-## Preview the Donor Page
+## Development workspace access
 
-The organizational donor spotlight design can be reviewed with fictional profiles and records before accounts and the ledger exist:
+When `NODE_ENV` is unset or `development`, the admin and field pages can be opened without signing in. Use the **Admin workspace** and **Field workspace** links in the public header, or visit `/admin` and `/field` directly. `/admin/donors` displays fictional spotlight data. The pages and development access are placeholders: no real accounts, permissions, or data storage are connected. The original separate `npm run preview:donors` and `/dev/donors` preview also remain available.
 
-```sh
-npm run preview:donors
-```
-
-Open `http://127.0.0.1:3001/dev/donors`. This command binds to the local machine, uses no database, and refuses to run when `NODE_ENV=production`. Do not put real personal or financial data in the preview. The normal `/admin/donors` route remains closed until secure staff authorization and a database-backed implementation are ready. In a remote Codespace, use its port-forwarding controls only if appropriate for the environment; the preview is not authenticated.
+Development mode is unauthenticated and `npm start` may listen on network interfaces. Anyone who can reach the server or forwarded port can see the workspaces, so use fictional data and avoid publicly exposing a development server. With `NODE_ENV=production`, all admin, field and profile routes return 503, and the separate preview is unavailable. The central guard in `middleware/workspace-access.js` is the place to add real session and role checks before connecting private data or launching.
 
 ## Current phase
 
 - Home, About, Get Involved, privacy and account utility pages are server-rendered. Navigation works without JavaScript.
-- Admin and field routes, layouts and page templates follow the V13 page contract, but their routes deliberately return 503 until secure authentication and authorization exist. The opt-in donor preview is a separate read-only screen with fictional data; it is not a login or access bypass.
+- Admin and field pages are accessible without login in development; most remain skeletons. Production access is closed until secure authentication and authorization exist.
 - No real data is stored or transmitted through forms. The inquiry, signup and login services are unavailable; the pages say so. There are no real impact figures or records.
 - The island illustration and preliminary mark are placeholders, not approved client photos or final brand deliverables. Client photos embedded in the prototype require consent verification before public use.
 

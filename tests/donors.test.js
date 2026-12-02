@@ -41,7 +41,7 @@ test('donation history paginates independently', () => {
 
 test('preview requires explicit opt-in and is unavailable in production', async () => {
   const originalPreview = process.env.DONOR_PREVIEW;
-  const originalEnv = process.env.NODE_ENV;
+  const originalEnv = app.get('env');
   const server = app.listen(0);
   await new Promise(resolve => server.once('listening', resolve));
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -49,7 +49,7 @@ test('preview requires explicit opt-in and is unavailable in production', async 
     delete process.env.DONOR_PREVIEW;
     assert.equal((await fetch(`${base}/dev/donors`)).status, 404);
     process.env.DONOR_PREVIEW = '1';
-    process.env.NODE_ENV = 'development';
+    app.set('env', 'development');
     const response = await fetch(`${base}/dev/donors?q=avery&donor=d1`);
     assert.equal(response.status, 200);
     assert.equal(response.headers.get('cache-control'), 'no-store');
@@ -58,12 +58,13 @@ test('preview requires explicit opt-in and is unavailable in production', async 
     assert.match(html, /Example Community Fund/);
     assert.match(html, /SBD 3,750\.00/);
     assert.doesNotMatch(html, /<table/);
+    assert.equal((await fetch(`${base}/admin/donors`)).status, 200);
+    app.set('env', 'production');
     assert.equal((await fetch(`${base}/admin/donors`)).status, 503);
-    process.env.NODE_ENV = 'production';
     assert.equal((await fetch(`${base}/dev/donors`)).status, 404);
   } finally {
     if (originalPreview === undefined) delete process.env.DONOR_PREVIEW; else process.env.DONOR_PREVIEW = originalPreview;
-    if (originalEnv === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = originalEnv;
+    app.set('env', originalEnv);
     await new Promise(resolve => server.close(resolve));
   }
 });

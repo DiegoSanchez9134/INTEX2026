@@ -11,6 +11,7 @@ app.use(express.static(path.join(__dirname, 'public')));
 app.use(express.urlencoded({ extended: false, limit: '20kb' }));
 app.use((req, res, next) => {
   res.locals.path = req.path;
+  res.locals.developmentWorkspace = req.app.get('env') === 'development';
   next();
 });
 app.get('/health/live', (req, res) => res.json({ status: 'ok' }));
