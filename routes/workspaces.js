@@ -1,7 +1,5 @@
 const express = require('express');
 const requireWorkspaceAccess = require('../middleware/workspace-access');
-const { buildDonorPage } = require('../services/donors');
-const donorPreview = require('../data/donor-preview');
 const editorConfig = require('../data/page-editor');
 const { publishContent, validateChanges, storePhoto, uploadLimit } = require('../services/page-content');
 const router = express.Router();
@@ -344,9 +342,5 @@ router.get('/admin/messages/:id', requireWorkspaceAccess, (req, res) => {
 });
 router.get('/admin/statistics', requireWorkspaceAccess, (req, res) => {
   res.render('admin/statistics', { title: 'Statistics', ...buildStatistics('', ''), preview: false, showEmployees: req.query.view === 'employees', showMap: req.query.view === 'map', employeeDirectoryUrl: statisticsLink('/admin/statistics', '', '', 'employees'), mapUrl: statisticsLink('/admin/statistics', '', '', 'map'), backToStatisticsUrl: statisticsLink('/admin/statistics', '', '') });
-});
-router.get('/admin/donors', requireWorkspaceAccess, (req, res) => {
-  // The data stays fictional until a real repository and authorization exist.
-  res.render('admin/donors', { title: 'Donor Page', ...buildDonorPage(donorPreview, req.query, '/admin/donors'), preview: true });
 });
 module.exports = router;

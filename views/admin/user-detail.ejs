@@ -1,0 +1,22 @@
+<%- include('../partials/admin-start') %>
+<section class="users-page user-detail-page">
+  <a class="user-back" href="/admin/users">← Back to User Management</a>
+  <% if (error) { %><div class="user-error" role="alert"><%= error %></div><% } %>
+  <% if (saved) { %><div class="users-status" role="status">Account saved.</div><% } %>
+  <% if (typeof demo === 'undefined' || demo) { %><div class="users-status"><strong>Local development.</strong> The demo login is not an authenticated database user. Role assignments are attributed to database user #<%= actorId || 'not configured' %>. Creating an account does not send an invitation or grant sign-in.</div><% } %>
+  <% if (mode === 'view') { %>
+    <div class="user-detail-card"><div class="user-detail-heading"><div><p class="user-detail-kicker">ACCOUNT</p><h2><%= [user.first_name, user.last_name].filter(Boolean).join(' ') || 'Unnamed user' %></h2><p><%= user.email %></p></div><span class="user-status-badge"><%= user.account_status %></span></div>
+      <dl class="user-facts"><div><dt>Roles</dt><dd><%= roles.filter(role => user.roles.includes(role.role_id)).map(role => role.role_name).join(', ') || 'No roles assigned' %></dd></div><div><dt>Created</dt><dd><%= user.created_at ? new Date(user.created_at).toLocaleDateString('en-US', { timeZone: 'UTC' }) : '—' %></dd></div><div><dt>Last login</dt><dd><%= user.last_login_at ? new Date(user.last_login_at).toLocaleDateString('en-US', { timeZone: 'UTC' }) : 'Never' %></dd></div></dl>
+      <% if (actorId) { %><div class="user-detail-actions"><a class="user-button user-button-primary" href="/admin/users/<%= user.user_id %>/edit">Edit User</a><% if (user.account_status !== 'Deactivated') { %><details class="user-deactivate"><summary>Deactivate account</summary><p>Deactivation preserves this account and its project and report history.</p><form method="post" action="/admin/users/<%= user.user_id %>/delete"><input type="hidden" name="csrf" value="<%= csrf %>"><label><input type="checkbox" name="confirm" value="yes" required> Confirm deactivation of <%= user.email %></label><button class="user-button user-danger" type="submit">Confirm Deactivation</button></form></details><% } %></div><% } %>
+    </div>
+  <% } else { %>
+    <% const values = user || {}; %><form class="user-detail-card user-editor" method="post" action="<%= mode === 'create' ? '/admin/users' : '/admin/users/' + user.user_id + '/update' %>">
+      <input type="hidden" name="csrf" value="<%= csrf %>"><p class="user-detail-kicker">ACCOUNT DETAILS</p><h2><%= mode === 'create' ? 'Add a user' : 'Edit account' %></h2><p class="user-editor-help"><%= mode === 'create' ? 'New records are created with Invited status. No invitation email or sign-in is created.' : 'Update this account’s details, roles, and status.' %></p>
+      <div class="user-form-grid"><label class="user-field">First name <span aria-hidden="true">*</span><input name="first_name" required maxlength="100" value="<%= values.first_name || '' %>" autocomplete="given-name"></label><label class="user-field">Last name <span aria-hidden="true">*</span><input name="last_name" required maxlength="100" value="<%= values.last_name || '' %>" autocomplete="family-name"></label><label class="user-field user-full">Email <span aria-hidden="true">*</span><input name="email" type="email" required maxlength="254" value="<%= values.email || '' %>" autocomplete="email"></label>
+      <% if (mode === 'edit') { %><label class="user-field user-full">Account status<select name="account_status" required><% statuses.forEach(status => { %><option value="<%= status %>" <%= values.account_status === status ? 'selected' : '' %>><%= status %></option><% }) %></select></label><% } %></div>
+      <fieldset class="user-role-options"><legend>Assigned roles</legend><p>Select all that apply. Role names come from the database.</p><div><% roles.forEach(role => { %><label><input type="checkbox" name="roles" value="<%= role.role_id %>" <%= (values.roles || []).includes(role.role_id) ? 'checked' : '' %>> <%= role.role_name %></label><% }) %></div></fieldset>
+      <div class="user-detail-actions"><button class="user-button user-button-primary" type="submit"><%= mode === 'create' ? 'Create User' : 'Save Changes' %></button><a class="user-button user-button-secondary" href="<%= mode === 'create' ? '/admin/users' : '/admin/users/' + user.user_id %>">Cancel</a></div>
+    </form>
+  <% } %>
+</section>
+<%- include('../partials/admin-end') %>

@@ -15,19 +15,24 @@ Open `http://localhost:3000`, or forward port 3000 in a Codespace. `PORT` can be
 
 ## Development workspace access
 
-When `NODE_ENV` is unset or `development`, the admin and field pages can be opened without signing in. Use the **Admin workspace** and **Field workspace** links in the public header, or visit `/admin` and `/field` directly. `/admin/donors` displays fictional spotlight data. The pages and development access are placeholders: no real accounts, permissions, or data storage are connected. The original separate `npm run preview:donors` and `/dev/donors` preview also remain available.
+When `NODE_ENV` is unset or `development`, the admin and field pages are available through the loopback-only demo login. Visit `/login` to sign in. `/admin/partner-inquiries` displays a fictional inquiry preview by default. Most pages and development access are placeholders. The user and inquiry directories can optionally use a local demonstration database as described below.
 
-Development mode is unauthenticated and `npm start` may listen on network interfaces. Anyone who can reach the server or forwarded port can see the workspaces, so use fictional data and avoid publicly exposing a development server. With `NODE_ENV=production`, all admin, field and profile routes return 503, and the separate preview is unavailable. The central guard in `middleware/workspace-access.js` is the place to add real session and role checks before connecting private data or launching.
+The demo login does not verify a real account. Use fictional data and avoid exposing the development server. With `NODE_ENV=production`, all admin, field and profile routes return 503, and the separate preview is unavailable. The central guard in `middleware/workspace-access.js` is the place to add real session and role checks before connecting private data or launching.
 
 ## Current phase
 
 - Home, About, Get Involved, privacy and account utility pages are server-rendered. Navigation works without JavaScript.
-- Admin and field pages are accessible without login in development; most remain skeletons. Production access is closed until secure authentication and authorization exist.
-- No real data is stored or transmitted through forms. The inquiry, signup and login services are unavailable; the pages say so. There are no real impact figures or records.
+- Admin and field pages use a demo login in development; most remain skeletons. Production access is closed until secure authentication and authorization exist.
+- The optional local user directory can create and edit account records, assign roles, and change statuses. Partner Inquiries can read and complete inquiries in a local demonstration database. The public inquiry and signup forms remain previews, and the login is a demo. There are no real impact figures or records.
 - The island illustration and preliminary mark are placeholders, not approved client photos or final brand deliverables. Client photos embedded in the prototype require consent verification before public use.
 
 ## Next steps
 
-Coordinate the PostgreSQL schema and ERD with the database team before creating migrations. Then implement real authentication, server-side role checks and persistent sessions, followed by inquiry/project/ledger/content workflows and the offline field queue. The Node dependencies include the existing `pg`, `knex`, and `express-session` packages, but this phase does not use them or connect to a database. No environment secrets, migrations, seeds, or test credentials are needed for the current phase. Do not deploy this foundation as a finished client site. See [requirements and decisions](docs/requirements.md) and [security and data](docs/security.md).
+Coordinate the PostgreSQL schema and ERD with the database team before creating migrations. Then implement real authentication, server-side role checks and persistent sessions, followed by inquiry/project/ledger/content workflows and the offline field queue. The Node dependencies include `pg`, `knex`, and `express-session`. The optional user directory uses an existing local database and does not apply migrations or seeds. Do not deploy this foundation as a finished client site. See [requirements and decisions](docs/requirements.md) and [security and data](docs/security.md).
 
-User Management currently contains the V10 layout and a non-submitting account form preview. Real account operations remain unavailable; see [User Management integration dependencies](docs/user-management-integration.md).
+For a local database connection, copy `.env.example` to `.env.local` and edit its values; `node index.js` loads it automatically in development. User Management can manage PostgreSQL account records in local development. Invitations and real sign-in are not implemented; see [User Management integration](docs/user-management-integration.md) for setup and limitations.
+
+
+Partner Inquiries uses fictional in-memory examples until explicitly connected to a local PostgreSQL database. Configure the values in `.env.local` as described in [User Management integration](docs/user-management-integration.md), including `LOCAL_INQUIRIES=true`, before starting the server. The local demo login can then view and mark database inquiries complete; use fictional data only. The supplied seed puts its inquiries in the Past Inquiries tab because they are already `Converted`. The Get Involved form does not yet save submissions.
+
+See [database configuration](docs/database-configuration.md) for local and RDS connection settings, TLS, and migrations.

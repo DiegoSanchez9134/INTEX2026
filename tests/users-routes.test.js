@@ -1,27 +1,90 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const knex = require('knex');
 const app = require('../index');
+const { getUserDirectory, filtersFromQuery } = require('../services/user-directory');
 
-test('the demo session cannot read or modify actual user records', async () => {
+test('directory queries bind filters and preserve multiple roles', async () => {
+  const db = knex({ client: 'pg' });
+  const calls = [];
+  db.client.acquireConnection = async () => ({});
+  db.client.releaseConnection = async () => {};
+  db.client._query = async (_connection, query) => {
+    calls.push(query);
+    let rows;
+    if (query.sql.includes('from "role"')) rows = [{ role_id: 1, role_name: 'Worker' }];
+    else if (query.sql.includes('filter (where')) rows = [{ total: 16, active: 16, invited: 0, inactive: 0 }];
+    else if (query.sql.includes('count(')) rows = [{ count: '16' }];
+    else rows = [{ user_id: 1, first_name: 'Nora', last_name: 'Reed', email: 'nora@example.test', account_status: 'Active', last_login_at: null, roles: ['Partner', 'Worker'] }];
+    query.response = { rows, command: 'SELECT' };
+    return query;
+  };
+  const result = await getUserDirectory(db, { search: 'Nora%_', role: 'Worker', status: 'Active', page: '2' });
+  assert.equal(result.pages, 2);
+  assert.equal(result.total, 16);
+  assert.deepEqual(result.users[0].roles, ['Partner', 'Worker']);
+  const list = calls.find(call => call.sql.includes('array_agg'));
+  assert.ok(list.bindings.includes('%Nora\\%\\_%'));
+  assert.ok(list.bindings.includes('Worker'));
+  assert.ok(list.bindings.includes('Active'));
+  assert.equal(list.bindings.at(-1), 15);
+  assert.doesNotMatch(list.sql, /Nora/);
+  assert.equal(filtersFromQuery({ page: '-3', status: 'invalid' }).page, 1);
+  await db.destroy();
+});
+
+test('local demo directory requires sign-in and account mutations stay unavailable', async () => {
+  const server = app.listen(0);
+  await new Promise(resolve => server.once('listening', resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    assert.equal((await fetch(base + '/admin/users', { redirect: 'manual' })).headers.get('location'), '/login');
+    const login = await fetch(base + '/login', { method: 'POST', body: new URLSearchParams({ email: 'test@test.com', password: 'test123456789' }), redirect: 'manual' });
+    const cookie = login.headers.get('set-cookie').split(';')[0];
+    const page = await fetch(base + '/admin/users', { headers: { cookie } });
+    assert.equal(page.status, 200);
+    assert.match(await page.text(), /User directory unavailable/);
+    for (const [method, url] of [['GET', '/admin/users/1'], ['POST', '/admin/users'], ['POST', '/admin/users/1/update'], ['POST', '/admin/users/1/delete']]) {
+      const response = await fetch(base + url, { method, headers: { cookie } });
+      assert.equal(response.status, 503, `${method} ${url}`);
+    }
+  } finally { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
+});
+
+
+test('connected directory renders database data and escapes account values', async () => {
+  const db = knex({ client: 'pg' });
+  db.client.acquireConnection = async () => ({});
+  db.client.releaseConnection = async () => {};
+  db.client._query = async (_connection, query) => {
+    let rows;
+    if (query.sql.includes('from "role"')) rows = [{ role_id: 1, role_name: 'Worker' }];
+    else if (query.sql.includes('filter (where')) rows = [{ total: 16, active: 16, invited: 0, inactive: 0 }];
+    else if (query.sql.includes('count(')) rows = [{ count: '16' }];
+    else rows = [{ user_id: 1, first_name: '<Nora>', last_name: 'Reed', email: 'nora@example.test', account_status: 'Active', last_login_at: null, roles: ['Partner', 'Worker'] }];
+    query.response = { rows, command: 'SELECT' };
+    return query;
+  };
+  app.locals.localUserDirectoryDb = db;
   const server = app.listen(0);
   await new Promise(resolve => server.once('listening', resolve));
   const base = `http://127.0.0.1:${server.address().port}`;
   try {
     const login = await fetch(base + '/login', { method: 'POST', body: new URLSearchParams({ email: 'test@test.com', password: 'test123456789' }), redirect: 'manual' });
-    assert.equal(login.status, 303);
     const cookie = login.headers.get('set-cookie').split(';')[0];
-    const page = await fetch(base + '/admin/users', { headers: { cookie } });
-    assert.equal(page.status, 200);
-    const html = await page.text();
-    assert.match(html, /User directory unavailable/);
-    assert.match(html, /<option value="Tech">Tech<\/option>/);
-    assert.match(html, /type="submit" disabled>Add User/);
-    for (const [method, url] of [['GET', '/admin/users/1'], ['POST', '/admin/users'], ['POST', '/admin/users/1/update'], ['POST', '/admin/users/1/delete']]) {
-      const response = await fetch(base + url, { method, headers: { cookie } });
-      assert.equal(response.status, 503, `${method} ${url}`);
-      assert.doesNotMatch(await response.text(), /password_hash/i);
-    }
+    const response = await fetch(base + '/admin/users?role=Worker', { headers: { cookie } });
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    assert.match(html, /&lt;Nora&gt; Reed/);
+    assert.match(html, /Partner, Worker/);
+    assert.match(html, /role=Worker&amp;page=2/);
+    app.set('env', 'production');
+    assert.equal((await fetch(base + '/admin/users', { headers: { cookie } })).status, 503);
   } finally {
+    app.set('env', 'development');
+    delete app.locals.localUserDirectoryDb;
+    server.closeAllConnections();
     await new Promise(resolve => server.close(resolve));
+    await db.destroy();
   }
 });

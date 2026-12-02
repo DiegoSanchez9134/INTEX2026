@@ -1,20 +1,94 @@
 const express = require('express');
+const { randomBytes, timingSafeEqual } = require('node:crypto');
 const requireWorkspaceAccess = require('../middleware/workspace-access');
-const { ROLES } = require('../services/user-policy');
-const router = express.Router();
+const { getUserDirectory, STATUSES } = require('../services/user-directory');
+const { UserError, rolesAndUser, saveUser } = require('../services/user-management');
 
-// The current session is a local demo, not a verified account. Do not attach
-// PostgreSQL reads or writes until the real session, schema and CSRF are ready.
-router.get('/admin/users', requireWorkspaceAccess, (req, res) => {
-  res.render('admin/users', { title: 'User Management', roles: ROLES });
-});
-function unavailable(req, res) {
-  res.set('Cache-Control', 'no-store');
-  return res.status(503).render('errors/message', {
-    title: 'User accounts unavailable',
-    message: 'Account operations require the approved database schema and secure staff authentication.'
+// A future production auth adapter must independently authenticate each request,
+// verify Manage access from the database, and establish a CSRF-capable session.
+// The shipped app registers only this guarded local-demo adapter.
+function createUserRouter({ authorize, context }) {
+  const router = express.Router();
+  router.use('/admin/users', authorize);
+  function csrf(req) {
+    if (!req.session.userCsrf) req.session.userCsrf = randomBytes(32).toString('hex');
+    return req.session.userCsrf;
+  }
+  function validCsrf(req, res, next) {
+    const token = req.body?.csrf;
+    if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token) || !req.session.userCsrf || !timingSafeEqual(Buffer.from(token, 'hex'), Buffer.from(req.session.userCsrf, 'hex'))) return res.status(403).send('Invalid request token. Reload the page and try again.');
+    next();
+  }
+  function enabled(req, res, next) {
+    const { db, actor } = context(req);
+    if (!db || !actor) return res.status(503).render('errors/message', { title: 'Account changes unavailable', message: 'The database and an authorized account are required to change users.' });
+    next();
+  }
+  function idFrom(req) {
+    if (!/^[1-9]\d{0,9}$/.test(req.params.id) || Number(req.params.id) > 2147483647) throw new UserError('The account could not be found.', 404);
+    return Number(req.params.id);
+  }
+  function reportError(error, res, next) {
+    if (error instanceof UserError) return res.status(error.status).render('errors/message', { title: 'Account unavailable', message: error.message });
+    if (error.code === '23505') return res.status(409).render('errors/message', { title: 'Account not saved', message: 'An account with this email already exists.' });
+    return next(error);
+  }
+  router.get('/admin/users', async (req, res) => {
+    const { db, actor } = context(req);
+    if (!db) return res.render('admin/users', { title: 'User Management', directory: null, error: null, editable: false, demo: true });
+    try {
+      const directory = await getUserDirectory(db, req.query);
+      return res.render('admin/users', { title: 'User Management', directory, error: null, editable: Boolean(actor), demo: actor?.source !== 'verified' });
+    } catch (error) {
+      console.error('User directory query failed:', error.code || error.name);
+      return res.status(503).render('admin/users', { title: 'User Management', directory: null, editable: false, demo: actor?.source !== 'verified', error: 'The database could not be reached or its user schema is unavailable. Check your database settings and schema.' });
+    }
   });
+  async function showForm(req, res, next, mode, status = 200, error = null, input = null) {
+    try {
+      const id = mode === 'create' ? null : idFrom(req);
+      const { db, actor } = context(req);
+      const { roles, user } = await rolesAndUser(db, id);
+      let values = user;
+      if (input) values = {
+        ...user,
+        first_name: typeof input.first_name === 'string' ? input.first_name : '',
+        last_name: typeof input.last_name === 'string' ? input.last_name : '',
+        email: typeof input.email === 'string' ? input.email : '',
+        account_status: typeof input.account_status === 'string' ? input.account_status : user?.account_status,
+        roles: (input.roles === undefined ? [] : Array.isArray(input.roles) ? input.roles : [input.roles]).map(Number)
+      };
+      return res.status(status).render('admin/user-detail', { title: mode === 'create' ? 'Add User' : mode === 'edit' ? 'Edit User' : 'User Details', mode, user: values, roles, statuses: STATUSES, csrf: csrf(req), error, actorId: actor?.id, demo: actor?.source !== 'verified', saved: req.query.saved === '1' });
+    } catch (error) { return reportError(error, res, next); }
+  }
+  router.get('/admin/users/new', enabled, (req, res, next) => showForm(req, res, next, 'create'));
+  router.get('/admin/users/:id/edit', enabled, (req, res, next) => showForm(req, res, next, 'edit'));
+  router.get('/admin/users/:id', (req, res, next) => {
+    if (!context(req).db) return res.status(503).render('errors/message', { title: 'User directory unavailable', message: 'Configure the database to view account details.' });
+    return showForm(req, res, next, 'view');
+  });
+  async function save(req, res, next, mode) {
+    try {
+      const id = mode === 'create' ? null : idFrom(req);
+      if (mode === 'deactivate' && req.body.confirm !== 'yes') throw new UserError('Confirm deactivation before continuing.');
+      const { db, actor } = context(req);
+      const saved = await saveUser(db, actor, id, req.body, mode === 'deactivate');
+      return res.redirect(303, `/admin/users/${saved}?saved=1`);
+    } catch (error) {
+      if (mode !== 'deactivate' && (error instanceof UserError && [400, 409].includes(error.status) || error.code === '23505')) {
+        return showForm(req, res, next, mode === 'create' ? 'create' : 'edit', error.status || 409, error.code === '23505' ? 'An account with this email already exists.' : error.message, req.body);
+      }
+      return reportError(error, res, next);
+    }
+  }
+  router.post('/admin/users', enabled, validCsrf, (req, res, next) => save(req, res, next, 'create'));
+  router.post('/admin/users/:id/update', enabled, validCsrf, (req, res, next) => save(req, res, next, 'edit'));
+  router.post('/admin/users/:id/delete', enabled, validCsrf, (req, res, next) => save(req, res, next, 'deactivate'));
+  return router;
 }
-router.get('/admin/users/:id', unavailable);
-router.post(['/admin/users', '/admin/users/:id/update', '/admin/users/:id/delete'], unavailable);
-module.exports = router;
+const localRouter = createUserRouter({
+  authorize: requireWorkspaceAccess,
+  context: req => ({ db: req.app.locals.localUserDirectoryDb, actor: req.app.locals.localUserActorId ? { id: req.app.locals.localUserActorId, source: 'demo' } : null })
+});
+module.exports = localRouter;
+module.exports.createUserRouter = createUserRouter;

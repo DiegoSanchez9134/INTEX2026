@@ -3,8 +3,6 @@ const assert = require('node:assert/strict');
 const app = require('../index');
 const ejs = require('ejs');
 const path = require('node:path');
-const { buildDonorPage } = require('../services/donors');
-const donorFixtures = require('../data/donor-preview');
 const { ROLES } = require('../services/user-policy');
 
 let server, base;
@@ -25,7 +23,7 @@ test('public routes render the same three navigation links', async () => {
     assert.match(html, /href="\/login">Log in/);
   }
 });
-const workspacePaths = ['/profile', '/admin', '/admin/projects', '/admin/projects/water-access', '/admin/statistics', '/admin/users', '/admin/donors', '/admin/finances', '/admin/content', '/admin/communications', '/field', '/field/projects', '/field/projects/1', '/field/reporting'];
+const workspacePaths = ['/profile', '/admin', '/admin/projects', '/admin/projects/water-access', '/admin/statistics', '/admin/users', '/admin/partner-inquiries', '/admin/finances', '/admin/content', '/admin/communications', '/field', '/field/projects', '/field/projects/1', '/field/reporting'];
 test('the local demo admin can sign in, open both workspaces, and log out', async () => {
   for (const route of ['/admin', '/dev/projects']) {
     const unauthenticated = await fetch(base + route, { redirect: 'manual' });
@@ -60,10 +58,9 @@ test('the local demo admin can sign in, open both workspaces, and log out', asyn
   assert.match(dashboard, /class="admin-header-actions"[\s\S]*Log Out[\s\S]*class="workspace-heading"/);
   const profile = await (await fetch(base + '/profile', { headers })).text();
   assert.match(profile, /<dd>Test Tester<\/dd>[\s\S]*<dd>test@test.com<\/dd>[\s\S]*<dd>Admin<\/dd>/);
-  const donors = await (await fetch(base + '/admin/donors?donor=d1', { headers })).text();
-  assert.match(donors, /fictional data/);
-  assert.match(donors, /SBD 3,750\.00/);
-  assert.match(donors, /href="\/admin\/donors\?donor=/);
+  const inquiries = await (await fetch(base + '/admin/partner-inquiries', { headers })).text();
+  assert.match(inquiries, /Fictional preview/);
+  assert.match(inquiries, /Active Inquiries/);
   const logout = await fetch(base + '/logout', { method: 'POST', headers, redirect: 'manual' });
   assert.equal(logout.status, 303);
   assert.equal(logout.headers.get('location'), '/login');
@@ -77,7 +74,7 @@ test('workspace access fails closed in production and reference files are not pu
   app.set('env', 'production');
   try {
     for (const route of workspacePaths) assert.equal((await fetch(base + route)).status, 503, route);
-    for (const route of ['/dev/donors', '/dev/projects']) assert.equal((await fetch(base + route)).status, 404, route);
+    for (const route of ['/dev/projects']) assert.equal((await fetch(base + route)).status, 404, route);
     const productionLogin = await fetch(base + '/login', {
       method: 'POST',
       body: new URLSearchParams({ email: 'test@test.com', password: 'test123456789' })
@@ -92,13 +89,13 @@ test('workspace access fails closed in production and reference files are not pu
 });
 test('workspace templates render with their locked navigation', async () => {
   const cases = [
-    ['admin/overview', '/admin', ['Overview', 'Projects', 'Statistics', 'Finances', 'User Management', 'Donor Page', 'Edit Page', 'Communications', 'My Profile']],
+    ['admin/overview', '/admin', ['Overview', 'Projects', 'Statistics', 'Finances', 'User Management', 'Partner Inquiries', 'Edit Page', 'Communications', 'My Profile']],
     ['admin/users', '/admin/users'],
-    ['admin/donors', '/admin/donors'], ['admin/edit-page', '/admin/content'], ['admin/communications', '/admin/communications'],
+    ['admin/partner-inquiries', '/admin/partner-inquiries'], ['admin/edit-page', '/admin/content'], ['admin/communications', '/admin/communications'],
     ['field/home', '/field', ['Home', 'Projects', 'Reporting']], ['field/projects', '/field/projects'], ['field/project-detail', '/field/projects/1'], ['field/reporting', '/field/reporting'], ['auth/profile', '/profile']
   ];
   for (const [template, route, labels] of cases) {
-    const html = await ejs.renderFile(path.join(__dirname, '../views', `${template}.ejs`), { title: 'Test', path: route, roles: ROLES, ...(template === 'admin/donors' ? { ...buildDonorPage(donorFixtures, {}, '/dev/donors'), preview: true } : {}) });
+    const html = await ejs.renderFile(path.join(__dirname, '../views', `${template}.ejs`), { title: 'Test', path: route, roles: ROLES });
     if (labels) {
       const nav = html.match(/<nav (?:class="field-nav"|aria-label="Admin navigation")[\s\S]*?<\/nav>/)[0];
       assert.deepEqual([...nav.matchAll(/<a [^>]+>([^<]+)<\/a>/g)].map(x => x[1]), labels);
