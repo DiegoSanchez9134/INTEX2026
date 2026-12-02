@@ -1,30 +1,31 @@
+<% const isPreview = typeof preview !== 'undefined' && preview; %>
 <%- include('../partials/admin-start') %>
 <section class="project-intro">
   <div><p class="eyebrow">PROGRAM OVERVIEW</p><h2>Projects and community programs</h2><p>Explore active work, recent field updates, and the people coordinating each project.</p></div>
   <div class="project-counts"><span class="project-count"><strong><%= activeProjectCount || 0 %></strong> active projects</span><span class="project-count completed-count"><strong><%= completedProjects.length %></strong> completed projects</span></div>
 </section>
 <div class="project-create-action"><a class="create-project-button" href="/dev/projects/new"><span aria-hidden="true">＋</span> Create project</a></div>
-<form class="project-filters" method="get" action="<%= typeof preview !== 'undefined' && preview ? '/dev/projects' : '/admin/projects' %>">
+<form class="project-filters" method="get" action="<%= isPreview ? '/dev/projects' : '/admin/projects' %>">
   <label>Search projects<input type="search" name="q" value="<%= searchQuery || '' %>" placeholder="Name, location, or keyword"></label>
   <label>Project type<select name="type"><option value="">All types</option><% (projectTypes || []).forEach(category => { %><option value="<%= category %>" <%= selectedType === category ? 'selected' : '' %>><%= category === 'WATER & SANITATION' ? 'Water & sanitation' : category.charAt(0) + category.slice(1).toLowerCase() %></option><% }) %></select></label>
   <label>Island / province<select name="location"><option value="">All islands and provinces</option><% (provinces || []).forEach(province => { %><option value="<%= province %>" <%= selectedLocation === province ? 'selected' : '' %>><%= province %></option><% }) %></select></label>
   <label>Status<select name="status"><option value="">All statuses</option><% ['Planning', 'In progress', 'Completed'].forEach(status => { %><option value="<%= status %>" <%= selectedStatus === status ? 'selected' : '' %>><%= status %></option><% }) %></select></label>
   <label>Sort by<select name="sort"><% [['recent','Recently updated'],['budget','Highest budget'],['spend','Most spent'],['name','Project name A–Z']].forEach(([value, label]) => { %><option value="<%= value %>" <%= selectedSort === value ? 'selected' : '' %>><%= label %></option><% }) %></select></label>
   <button type="submit" class="filter-button">Apply filters</button>
-  <% if (selectedType || selectedLocation || selectedStatus || searchQuery) { %><a class="clear-filters" href="<%= typeof preview !== 'undefined' && preview ? '/dev/projects' : '/admin/projects' %>">Clear filters</a><% } %>
+  <% if (selectedType || selectedLocation || selectedStatus || searchQuery) { %><a class="clear-filters" href="<%= isPreview ? '/dev/projects' : '/admin/projects' %>">Clear filters</a><% } %>
 </form>
 <p class="filter-result-count">Showing <strong><%= projects.length %></strong> of <%= (allProjects || projects).length %> projects</p>
 <div class="project-grid">
   <% projects.forEach(project => { const progress = Math.round((project.spent / project.budget) * 100); %>
     <article class="project-card">
-      <a class="project-card-main" href="<%= typeof preview !== 'undefined' && preview ? '/dev/projects/' : '/admin/projects/' %><%= project.id %>">
+      <a class="project-card-main" href="<%= isPreview ? '/dev/projects/' : '/admin/projects/' %><%= project.id %>">
       <div class="project-card-top"><span class="project-category"><%= project.category %></span><span class="project-status"><i></i><%= project.status %></span></div>
       <h3><%= project.name %></h3>
       <p class="project-location"><span aria-hidden="true">⌖</span> <%= project.location %></p>
       <p class="project-summary"><%= project.description %></p>
       </a>
-      <div class="project-people"><span class="people-icon" aria-hidden="true">◎</span><div><strong><%= project.employees.length %> employees in charge</strong><small><% project.employees.forEach((name, index) => { const employee = employeeProfiles.find(person => person.name === name); const employeeUrl = `${preview ? '/dev/employees/' : '/admin/employees/'}${employee ? employee.id : ''}?returnTo=${encodeURIComponent(`${preview ? '/dev/projects' : '/admin/projects'}`)}`; %><% if (index) { %> · <% } %><a href="<%= employeeUrl %>" class="project-employee-link"><%= name %></a><% }) %></small></div></div>
-      <a class="project-card-main project-card-footer" href="<%= typeof preview !== 'undefined' && preview ? '/dev/projects/' : '/admin/projects/' %><%= project.id %>">
+      <div class="project-people"><span class="people-icon" aria-hidden="true">◎</span><div><strong><%= project.employees.length %> employees in charge</strong><small><% project.employees.forEach((name, index) => { const employee = employeeProfiles.find(person => person.name === name); const employeeUrl = `${isPreview ? '/dev/employees/' : '/admin/employees/'}${employee ? employee.id : ''}?returnTo=${encodeURIComponent(`${isPreview ? '/dev/projects' : '/admin/projects'}`)}`; %><% if (index) { %> · <% } %><a href="<%= employeeUrl %>" class="project-employee-link"><%= name %></a><% }) %></small></div></div>
+      <a class="project-card-main project-card-footer" href="<%= isPreview ? '/dev/projects/' : '/admin/projects/' %><%= project.id %>">
       <div class="project-report"><span>Last submitted form</span><strong><%= project.lastSubmitted %></strong><small>Submitted by <%= project.submittedBy %></small></div>
       <div class="project-progress-label"><span>Budget used</span><strong><%= progress %>%</strong></div>
       <div class="project-progress" aria-label="<%= progress %>% of project budget spent"><span style="width:<%= progress %>%"></span></div>
