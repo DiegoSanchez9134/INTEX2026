@@ -292,7 +292,6 @@ const pages = [
   ['/profile', 'auth/profile', 'My Profile'],
   ['/admin', 'admin/overview', 'Overview'],
   ['/admin/projects', 'admin/projects', 'Projects'],
-  ['/admin/users', 'admin/users', 'User Management'],
   ['/admin/communications', 'admin/communications', 'Communications'],
   ['/field', 'field/home', 'Home'],
   ['/field/projects', 'field/projects', 'Projects'],

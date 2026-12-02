@@ -1,1 +1,17 @@
-<%- include('../partials/admin-start') %><p>Manage account access and roles in one directory.</p><div class="simple-card"><h3>Users</h3><p>Account management, role filters, and audit history will be available when authentication is implemented.</p></div><%- include('../partials/admin-end') %>
+<%- include('../partials/admin-start') %>
+<section class="users-page" aria-labelledby="users-subtitle">
+  <div class="users-intro"><div><p id="users-subtitle">Create, view, edit and delete accounts. Each account has one permission role.</p></div><button type="button" class="user-button user-button-primary" data-open-user-dialog>+ Add User</button></div>
+  <div class="users-status" role="status"><strong>Account data is not connected yet.</strong> This is a preview of the account form; no users can be viewed or changed until authentication and the database are integrated.</div>
+  <div class="users-stats" aria-label="Account summary">
+    <% [['Total users','Registered accounts'], ['Board Members','Organization management'], ['Field Staff','Field operations'], ['Registered Users','Base access']].forEach(([label, note]) => { %><article class="users-stat"><div><%= label %></div><strong aria-label="Unavailable">—</strong><small><%= note %></small></article><% }) %>
+  </div>
+  <form class="users-toolbar" aria-label="User filters" onsubmit="return false">
+    <label class="users-search">Search accounts<input type="search" placeholder="Search records…" disabled></label>
+    <label class="users-role-filter">View<select disabled><option>All users</option><% roles.forEach(role => { %><option><%= role %></option><% }) %></select></label>
+    <button class="user-button user-button-quiet" type="button" disabled>Clear filters</button>
+  </form>
+  <div class="users-table-wrap"><table class="users-table"><thead><tr><th scope="col">Name</th><th scope="col">Username</th><th scope="col">Email</th><th scope="col">User Role</th><th scope="col">Action</th></tr></thead></table><div class="users-empty"><strong>User directory unavailable</strong><p>Accounts will appear here when the database and secure access are ready.</p></div></div>
+  <p class="users-count">Account count unavailable · 15 per page</p>
+</section>
+<dialog class="users-dialog" aria-labelledby="add-user-title" data-user-dialog><div class="users-dialog-header"><div><p class="users-dialog-kicker">USER MANAGEMENT</p><h2 id="add-user-title">Add User</h2></div><button type="button" class="users-dialog-close" aria-label="Close dialog" data-close-user-dialog>×</button></div><%- include('../partials/user-form', { roles }) %></dialog>
+<%- include('../partials/admin-end') %>

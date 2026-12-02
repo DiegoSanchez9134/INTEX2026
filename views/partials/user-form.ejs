@@ -1,0 +1,21 @@
+<% /* Shared account fields. Submissions are disabled until real auth and PostgreSQL are integrated. */ %>
+<form class="user-form" data-user-form>
+  <label class="user-field user-full" for="user-role">User Role <span aria-hidden="true">*</span>
+    <select id="user-role" name="role" required><option value="">Select a user role…</option><% roles.forEach(role => { %><option value="<%= role %>"><%= role %></option><% }) %></select>
+  </label>
+  <p class="user-guidance user-full" data-role-guidance>Select a role to display account details. Role permissions will be enforced by the server when accounts are connected.</p>
+  <div class="user-form-fields user-full" data-user-fields hidden>
+    <div class="user-role-note" data-role-note></div>
+    <div class="user-form-grid">
+      <label class="user-field">Full name <span aria-hidden="true">*</span><input name="name" autocomplete="name" required maxlength="150"></label>
+      <label class="user-field">Username <span aria-hidden="true">*</span><input name="username" autocomplete="username" required minlength="3" maxlength="40" pattern="[A-Za-z0-9_.-]{3,40}"></label>
+      <label class="user-field">Email <span aria-hidden="true">*</span><input name="email" type="email" autocomplete="email" required maxlength="254"></label>
+      <label class="user-field">Phone <span class="user-optional">(optional)</span><input name="phone" type="tel" autocomplete="tel" maxlength="40"></label>
+      <label class="user-field">Location <span class="user-optional">(optional)</span><input name="location" maxlength="150"></label>
+      <label class="user-field">Address <span class="user-optional">(optional)</span><input name="address" autocomplete="street-address" maxlength="250"></label>
+      <label class="user-field user-full">Organization <span class="user-optional">(optional)</span><input name="organization" autocomplete="organization" maxlength="150"></label>
+    </div>
+  </div>
+  <div class="user-dialog-actions user-full"><button class="user-button user-button-primary" type="submit" disabled>Add User</button><button class="user-button user-button-secondary" type="button" data-close-user-dialog>Cancel</button></div>
+  <p class="user-disabled-note user-full">Account creation will be available after secure authentication and database integration.</p>
+</form>

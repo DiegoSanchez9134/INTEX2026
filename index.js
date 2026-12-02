@@ -83,6 +83,8 @@ app.use(publicRoutes);
 
 app.use(require('./routes/donor-preview'));
 
+app.use(require('./routes/users'));
+
 app.use(workspaceRoutes);
 
 app.use((req, res) => 

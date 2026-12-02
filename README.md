@@ -29,3 +29,5 @@ Development mode is unauthenticated and `npm start` may listen on network interf
 ## Next steps
 
 Coordinate the PostgreSQL schema and ERD with the database team before creating migrations. Then implement real authentication, server-side role checks and persistent sessions, followed by inquiry/project/ledger/content workflows and the offline field queue. The Node dependencies include the existing `pg`, `knex`, and `express-session` packages, but this phase does not use them or connect to a database. No environment secrets, migrations, seeds, or test credentials are needed for the current phase. Do not deploy this foundation as a finished client site. See [requirements and decisions](docs/requirements.md) and [security and data](docs/security.md).
+
+User Management currently contains the V10 layout and a non-submitting account form preview. Real account operations remain unavailable; see [User Management integration dependencies](docs/user-management-integration.md).
