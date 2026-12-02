@@ -4,26 +4,99 @@ const publicRoutes = require('./routes/public');
 const workspaceRoutes = require('./routes/workspaces');
 
 const app = express();
+
+const knex = require('knex');
+const { readFileSync } = require('node:fs');
+
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
+
 app.disable('x-powered-by');
+
 app.use(express.static(path.join(__dirname, 'public')));
 app.use(express.urlencoded({ extended: false, limit: '20kb' }));
+
 app.use((req, res, next) => {
   res.locals.path = req.path;
   res.locals.developmentWorkspace = req.app.get('env') === 'development';
   next();
 });
+
 app.get('/health/live', (req, res) => res.json({ status: 'ok' }));
+
 // Readiness stays unavailable until the application has a configured data store.
-app.get('/health/ready', (req, res) => res.status(503).json({ status: 'not ready', reason: 'Database not configured' }));
+const dbSettings = {
+  host: process.env.DATABASE_HOST,
+  port: Number(process.env.DATABASE_PORT || 5432),
+  database: process.env.DATABASE_NAME,
+  user: process.env.DATABASE_USER,
+  password: process.env.DATABASE_PASSWORD,
+};
+
+const dbConfigured = [
+  dbSettings.host,
+  dbSettings.database,
+  dbSettings.user,
+  dbSettings.password,
+].every(Boolean);
+
+const db = dbConfigured
+  ? knex({
+      client: 'pg',
+      connection: {
+        ...dbSettings,
+        ssl: {
+          ca: readFileSync(path.join(__dirname, 'srca-rds-ca.pem'), 'utf8'),
+          rejectUnauthorized: true,
+        },
+        connectionTimeoutMillis: 3000,
+      },
+      pool: { min: 0, max: 5 },
+      acquireConnectionTimeout: 5000,
+    })
+  : null;
+
+app.get('/health/ready', async (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+
+  if (!db) {
+    return res.status(503).json({
+      status: 'not ready',
+      reason: 'Database not configured',
+    });
+  }
+
+  try {
+    await db.raw('SELECT 1');
+    return res.json({ status: 'ok' });
+  } catch (error) {
+    console.error('Aurora readiness check failed:', error.code || error.name);
+    return res.status(503).json({
+      status: 'not ready',
+      reason: 'Database unavailable',
+    });
+  }
+});
+
 app.use(publicRoutes);
+
 app.use(require('./routes/donor-preview'));
+
 app.use(workspaceRoutes);
-app.use((req, res) => res.status(404).render('errors/message', { title: 'Page not found', message: 'We could not find that page.' }));
+
+app.use((req, res) => 
+  res.status(404).render('errors/message', 
+    { 
+      title: 'Page not found', message: 'We could not find that page.' 
+    }));
+
 app.use((err, req, res, next) => {
   console.error(err);
-  res.status(500).render('errors/message', { title: 'Something went wrong', message: 'Please try again later.' });
+  res.status(500).render('errors/message', 
+    { 
+      title: 'Something went wrong', 
+      message: 'Please try again later.' 
+    });
 });
 
 if (require.main === module) {
