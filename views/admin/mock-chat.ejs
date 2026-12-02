@@ -1,0 +1,10 @@
+<%- include('../partials/admin-start') %>
+<p class="back-link"><a href="/dev/projects">← Back to projects</a></p>
+<section class="mock-chat">
+  <header class="mock-chat-header"><span class="avatar"><%= employee.name.split(' ').map(part => part[0]).join('').slice(0,2) %></span><div><h2><%= employee.name %></h2><a href="mailto:<%= employee.email %>"><%= employee.email %></a></div><span class="online-dot" aria-label="Mock status"></span></header>
+  <div class="mock-chat-label">SAMPLE MESSENGER CONVERSATION</div>
+  <div class="mock-message received"><p>Hi! I shared the latest project update. The team is making good progress this week.</p><small>Today · 9:14 AM</small></div>
+  <div class="mock-message sent"><p>Thanks for the update. I’ll review it and follow up with the next steps.</p><small>Today · 9:32 AM</small></div>
+  <div class="mock-chat-note">This is a read-only preview with fictional messages. Messaging will be connected later.</div>
+</section>
+<%- include('../partials/admin-end') %>
