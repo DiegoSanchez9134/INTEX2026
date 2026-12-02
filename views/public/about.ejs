@@ -54,7 +54,7 @@
 <div class="public-cream-band">
 <section class="wrap section" aria-labelledby="next-heading">
   <h2 id="next-heading"><% if (typeof content['next-title'] === 'string') { %><%= content['next-title'] %><% } else { %>What’s Next<% } %></h2>
-  <p class="section-lead"><% if (typeof content['next-copy'] === 'string') { %><%= content['next-copy'] %><% } else { %>SRCA is planning two six-month pilots to test businesses it would own and operate. The pilots would give local residents hands-on work experience before they start businesses of their own. SRCA also plans to expand school sponsorships and bring more water and sanitation projects to rural communities.<% } %></p>
+  <p class="section-lead"><% if (typeof content['next-copy'] === 'string') { %><%= content['next-copy'] %><% } else { %>SRCA is proposing two six-month pilots, a café and shave ice shop and a farming and gardens initiative, to give local residents hands-on work experience.<% } %></p>
   <div class="program-grid">
     <article class="simple-card">
       <h3><% if (typeof content['pilot-1-title'] === 'string') { %><%= content['pilot-1-title'] %><% } else { %>Café and shave ice shop<% } %></h3>
@@ -63,6 +63,10 @@
     <article class="simple-card">
       <h3><% if (typeof content['pilot-2-title'] === 'string') { %><%= content['pilot-2-title'] %><% } else { %>Farming and gardens<% } %></h3>
       <p><% if (typeof content['pilot-2-copy'] === 'string') { %><%= content['pilot-2-copy'] %><% } else { %>The pilot would raise chickens and pigs and grow crops to sell in local markets.<% } %></p>
+    </article>
+    <article class="simple-card">
+      <h3><%= content['expanding-reach-title'] ?? 'Expanding our reach' %></h3>
+      <p><%= content['expanding-reach-copy'] ?? 'SRCA plans to expand school sponsorships, bring more water and sanitation projects to rural communities, and build reliable long-term funding to sustain this work.' %></p>
     </article>
   </div>
 </section>

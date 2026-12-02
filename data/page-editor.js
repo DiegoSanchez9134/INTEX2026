@@ -58,6 +58,8 @@ const pages = {
         return [text('pilot-' + index + '-title', 'Pilot ' + index + ' title', pilot + ' h3', true),
           text('pilot-' + index + '-copy', 'Pilot ' + index + ' description', pilot + ' p')];
       }),
+      text('expanding-reach-title', 'Expanding reach title', '#next-heading ~ .program-grid article:nth-child(3) h3', true),
+      text('expanding-reach-copy', 'Expanding reach description', '#next-heading ~ .program-grid article:nth-child(3) p'),
       text('bottom-button', 'Bottom button label', '.bottom-action .editable-button-label', true)
     ]
   },
