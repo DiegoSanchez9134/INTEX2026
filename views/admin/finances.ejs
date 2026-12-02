@@ -1,1 +1,36 @@
-<%- include('../partials/admin-start') %><%- include('../partials/admin-end') %>
+<%- include('../partials/admin-start') %>
+<section class="finance-intro">
+  <div><p class="eyebrow">FUNDING OVERVIEW · MOCK DATA</p><h2>Track funds across SRCA</h2><p>Review funds received, payroll, and how project spending is distributed across the three pillars.</p></div>
+  <span class="finance-period">All-time overview</span>
+</section>
+<div class="finance-cards">
+  <article class="finance-card finance-card-primary"><span>Total funds received</span><strong>$<%= fundsReceived.toLocaleString('en-US') %></strong><small>Donations and grants · Mock ledger</small></article>
+  <article class="finance-card"><span>Total funds spent</span><strong>$<%= totalSpent.toLocaleString('en-US') %></strong><small>Projects and employee wages</small></article>
+  <article class="finance-card"><span>Funds remaining</span><strong>$<%= remainingFunds.toLocaleString('en-US') %></strong><small>Available balance · Mock ledger</small></article>
+</div>
+<div class="finance-content-grid">
+  <section class="finance-panel">
+    <div class="finance-panel-heading"><div><p class="eyebrow">PROGRAM SPENDING</p><h3>Money allocated to each pillar</h3></div><span>Project budgets and spend</span></div>
+    <div class="pillar-finance-list">
+      <% pillarRows.forEach(row => { const percent = row.allocated ? Math.min(100, Math.round(row.spent / row.allocated * 100)) : 0; %>
+        <article class="pillar-finance-row">
+          <div class="pillar-finance-top"><strong><i style="--pillar-color:<%= row.color %>"></i><%= row.pillar %></strong><span>$<%= row.spent.toLocaleString('en-US') %> spent of $<%= row.allocated.toLocaleString('en-US') %> allocated</span></div>
+          <div class="finance-progress" role="img" aria-label="<%= percent %>% of allocated funds spent"><span style="width:<%= percent %>%;--pillar-color:<%= row.color %>"></span></div>
+          <small><%= percent %>% of allocated project funds spent</small>
+        </article>
+      <% }) %>
+    </div>
+  </section>
+  <aside class="finance-side">
+    <section class="finance-panel wage-summary"><p class="eyebrow">PEOPLE COSTS</p><h3>Employee wages</h3><strong class="wage-total">$<%= wagesPaid.toLocaleString('en-US') %></strong><p>Mock wages paid across the organization.</p><a href="#employee-wages">View hourly rates <span aria-hidden="true">↓</span></a></section>
+    <section class="finance-panel finance-spend-summary"><p class="eyebrow">SPENDING SUMMARY</p><div><span>Project spending</span><strong>$<%= projectSpend.toLocaleString('en-US') %></strong></div><div><span>Employee wages</span><strong>$<%= wagesPaid.toLocaleString('en-US') %></strong></div><div class="finance-summary-total"><span>Total spent</span><strong>$<%= totalSpent.toLocaleString('en-US') %></strong></div></section>
+  </aside>
+</div>
+<section class="finance-panel employee-wages" id="employee-wages">
+  <div class="finance-panel-heading"><div><p class="eyebrow">TEAM PAY</p><h3>Hourly wage by employee</h3></div><span>Illustrative rates · Mock data</span></div>
+  <div class="wage-table-wrap"><table class="wage-table"><thead><tr><th scope="col">Employee</th><th scope="col">Role</th><th scope="col">Hourly wage</th></tr></thead><tbody>
+    <% employees.forEach(employee => { const profileUrl = `${preview ? '/dev/employees/' : '/admin/employees/'}${employee.id}?returnTo=${encodeURIComponent(preview ? '/dev/finances' : '/admin/finances')}`; %><tr><td><a class="wage-employee wage-employee-link" href="<%= profileUrl %>"><span class="avatar"><%= employee.name.split(' ').map(part => part[0]).join('').slice(0,2) %></span><strong><%= employee.name %></strong><span class="employee-inline-hint">View profile ↗</span></a></td><td><%= employee.role %></td><td class="wage-amount">$<%= employee.hourlyWage.toFixed(2) %> / hour</td></tr><% }) %>
+  </tbody></table></div>
+  <p class="finance-note">All figures on this draft page are mock data for layout review and do not represent actual SRCA accounts or employee compensation.</p>
+</section>
+<%- include('../partials/admin-end') %>

@@ -6,6 +6,7 @@
   <div class="create-fields">
     <label>Project name <span>Required</span><input name="name" maxlength="100" required value="<%= values && values.name || '' %>" placeholder="e.g. Community Health Workshop"></label>
     <label>Project type <span>Required</span><select name="category" required><option value="">Choose a type</option><% projectTypes.forEach(type => { %><option value="<%= type %>" <%= values && values.category === type ? 'selected' : '' %>><%= type === 'WATER & SANITATION' ? 'Water & sanitation' : type.charAt(0) + type.slice(1).toLowerCase() %></option><% }) %></select></label>
+    <label>Project pillar <span>Required</span><select name="pillar" required><option value="">Choose a pillar</option><% pillars.forEach(pillar => { %><option value="<%= pillar %>" <%= values && values.pillar === pillar ? 'selected' : '' %>><%= pillar %></option><% }) %></select></label>
     <label>Island / province <span>Required</span><select name="province" required><option value="">Choose a location</option><% provinces.forEach(province => { %><option value="<%= province %>" <%= values && values.province === province ? 'selected' : '' %>><%= province %></option><% }) %></select></label>
     <label>Village / town <span>Required</span><input name="location" maxlength="100" required value="<%= values && values.location || '' %>" placeholder="e.g. Auki"></label>
     <label>Project budget (USD) <span>Required</span><input type="number" name="budget" min="1" step="1" required value="<%= values && values.budget || '' %>" placeholder="25000"></label>

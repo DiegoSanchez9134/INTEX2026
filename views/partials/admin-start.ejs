@@ -1,5 +1,5 @@
 <%- include('head') %>
-<% const mockWorkspace = path.startsWith('/dev/'); %>
+<% const mockWorkspace = path.startsWith('/dev/'); const previewTargets = {'/admin/projects':'/dev/projects','/admin/statistics':'/dev/statistics','/admin/finances':'/dev/finances','/admin/donors':'/dev/donors'}; %>
 <div class="workspace">
   <aside class="sidebar">
     <%- include('brand') %>
@@ -16,15 +16,14 @@
         ['/admin/communications', 'Communications'],
         ['/profile', 'My Profile']
       ].forEach(([href, label]) => {
-        const target = mockWorkspace && href === '/admin/projects' ? '/dev/projects'
-          : mockWorkspace && href === '/admin/donors' ? '/dev/donors' : href;
-        const active = path === target || href === '/admin/projects' && path.startsWith(target + '/');
+        const target = mockWorkspace && previewTargets[href] ? previewTargets[href] : href;
+        const active = path === target || path === href || href === '/admin/projects' && (path.startsWith('/admin/projects/') || path.startsWith('/dev/projects/'));
       %>
       <a href="<%= target %>" <%= active ? 'aria-current=page' : '' %>><%= label %></a>
       <% }) %>
     </nav>
-    <% if (typeof developmentWorkspace !== 'undefined' && developmentWorkspace) { %>
-    <div class="dev-workspace-links"><a href="/">Public website ↗</a></div>
+    <% if (typeof developmentWorkspace !== 'undefined' && developmentWorkspace && !mockWorkspace) { %>
+    <div class="dev-workspace-links"><a href="/field">Field workspace ↗</a><a href="/">Public website ↗</a></div>
     <% } %>
   </aside>
   <main id="main" class="workspace-main">
@@ -32,6 +31,7 @@
     <div class="admin-header-actions"><%- include('workspace-session') %></div>
     <% } %>
     <header class="workspace-heading">
-      <h1><%= title %></h1>
+      <div><p class="eyebrow"><%= mockWorkspace ? 'LOCAL MOCK PREVIEW' : 'ADMIN WORKSPACE' %></p><h1><%= title %></h1></div>
+      <% if (!mockWorkspace) { %><a href="/profile">My profile</a><% } %>
     </header>
     <%- include('workspace-account', { sessionInHeader: true }) %>

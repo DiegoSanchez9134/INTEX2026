@@ -1,0 +1,20 @@
+<%- include('../partials/admin-start') %>
+<div class="employee-profile-overlay">
+  <a class="employee-profile-backdrop" href="<%= returnTo %>" aria-label="Close employee profile"></a>
+  <section class="employee-profile-dialog" role="dialog" aria-modal="true" aria-labelledby="employee-profile-name">
+    <a class="employee-profile-close" href="<%= returnTo %>" aria-label="Close employee profile">×</a>
+    <p class="eyebrow">EMPLOYEE PROFILE <%= preview ? '· MOCK DATA' : '' %></p>
+    <header class="employee-profile-header"><span class="employee-profile-avatar"><%= employee.name.split(' ').map(part => part[0]).join('').slice(0,2) %></span><div><h2 id="employee-profile-name"><%= employee.name %></h2><p><%= employee.role %></p></div></header>
+    <div class="employee-profile-facts">
+      <article><span>Hourly wage</span><strong>$<%= employee.hourlyWage.toFixed(2) %> / hour</strong><small>Illustrative mock rate</small></article>
+      <article><span>Time with SRCA</span><strong><%= employee.tenure %></strong><small><%= employee.accountStatus %> account</small></article>
+    </div>
+    <div class="employee-profile-contact"><span>Email</span><a href="mailto:<%= employee.email %>"><%= employee.email %></a></div>
+    <section class="employee-profile-projects"><div class="employee-profile-section-heading"><h3>Projects managed</h3><span><%= employee.managedProjects.length %></span></div>
+      <% if (employee.managedProjects.length) { %><ul><% employee.managedProjects.forEach(managed => { const projectUrl = `${preview ? '/dev/projects/' : '/admin/projects/'}${managed.id}`; %><li><a href="<%= projectUrl %>"><span><strong><%= managed.name %></strong><small><%= managed.pillar %> · <%= managed.location %></small></span><span class="employee-project-status"><%= managed.completed ? `Completed · ${managed.completed}` : managed.status %></span></a></li><% }) %></ul><% } else { %><p class="employee-profile-empty">No projects are assigned yet.</p><% } %>
+    </section>
+    <div class="employee-profile-actions"><a class="employee-profile-chat" href="<%= preview ? '/dev/messages/' : '/admin/messages/' %><%= employee.id %>">Open messenger chat <span aria-hidden="true">→</span></a><a class="employee-profile-done" href="<%= returnTo %>">Done</a></div>
+    <p class="employee-profile-note">Contact and payroll details are mock data for this preview.</p>
+  </section>
+</div>
+<%- include('../partials/admin-end') %>

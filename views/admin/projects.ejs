@@ -16,17 +16,21 @@
 <p class="filter-result-count">Showing <strong><%= projects.length %></strong> of <%= (allProjects || projects).length %> projects</p>
 <div class="project-grid">
   <% projects.forEach(project => { const progress = Math.round((project.spent / project.budget) * 100); %>
-    <a class="project-card" href="<%= typeof preview !== 'undefined' && preview ? '/dev/projects/' : '/admin/projects/' %><%= project.id %>">
+    <article class="project-card">
+      <a class="project-card-main" href="<%= typeof preview !== 'undefined' && preview ? '/dev/projects/' : '/admin/projects/' %><%= project.id %>">
       <div class="project-card-top"><span class="project-category"><%= project.category %></span><span class="project-status"><i></i><%= project.status %></span></div>
       <h3><%= project.name %></h3>
       <p class="project-location"><span aria-hidden="true">⌖</span> <%= project.location %></p>
       <p class="project-summary"><%= project.description %></p>
-      <div class="project-people"><span class="people-icon" aria-hidden="true">◎</span><div><strong><%= project.employees.length %> employees in charge</strong><small><%= project.employees.join(' · ') %></small></div></div>
+      </a>
+      <div class="project-people"><span class="people-icon" aria-hidden="true">◎</span><div><strong><%= project.employees.length %> employees in charge</strong><small><% project.employees.forEach((name, index) => { const employee = employeeProfiles.find(person => person.name === name); const employeeUrl = `${preview ? '/dev/employees/' : '/admin/employees/'}${employee ? employee.id : ''}?returnTo=${encodeURIComponent(`${preview ? '/dev/projects' : '/admin/projects'}`)}`; %><% if (index) { %> · <% } %><a href="<%= employeeUrl %>" class="project-employee-link"><%= name %></a><% }) %></small></div></div>
+      <a class="project-card-main project-card-footer" href="<%= typeof preview !== 'undefined' && preview ? '/dev/projects/' : '/admin/projects/' %><%= project.id %>">
       <div class="project-report"><span>Last submitted form</span><strong><%= project.lastSubmitted %></strong><small>Submitted by <%= project.submittedBy %></small></div>
       <div class="project-progress-label"><span>Budget used</span><strong><%= progress %>%</strong></div>
       <div class="project-progress" aria-label="<%= progress %>% of project budget spent"><span style="width:<%= progress %>%"></span></div>
       <span class="project-open">View project details <span aria-hidden="true">→</span></span>
-    </a>
+      </a>
+    </article>
   <% }) %>
 </div>
 <% if (!projects.length) { %><div class="filter-empty"><h3>No projects match these filters</h3><p>Try another type or island / province.</p></div><% } %>

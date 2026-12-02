@@ -8,45 +8,74 @@ const router = express.Router();
 
 const projects = [
   {
-    id: 'water-access', name: 'Community Water Access', category: 'WATER & SANITATION', status: 'In progress', launched: true,
+    id: 'water-access', name: 'Community Water Access', category: 'WATER & SANITATION', pillar: 'Water & Sanitation', status: 'In progress', launched: true,
     location: 'Ngalito, Solomon Islands', province: 'Western Province', lastSubmitted: 'Nov 18, 2026', submittedBy: 'Mele Talo', employees: ['Mele Talo', 'Jonah Ramo'],
-    budget: 24800, spent: 16350,
+    budget: 24800, spent: 16350, peopleHelped: 126,
     mission: 'Build reliable access to clean water close to home, reducing the time families spend collecting water and supporting better community health.',
     description: 'Install rainwater tanks and shared wash stations with local families, then train community members to maintain each site.',
     nextStep: 'Complete the second tank platform and schedule water quality training.'
   },
   {
-    id: 'learning-centre', name: 'Village Learning Centre', category: 'EDUCATION', status: 'Planning', launched: false,
+    id: 'learning-centre', name: 'Village Learning Centre', category: 'EDUCATION', pillar: 'Education', status: 'Planning', launched: false,
     location: 'Auki, Malaita Province', province: 'Malaita Province', lastSubmitted: 'Nov 12, 2026', submittedBy: 'Peter Sisi', employees: ['Peter Sisi', 'Lina Fane'],
-    budget: 18200, spent: 4200,
+    budget: 18200, spent: 4200, peopleHelped: 84,
     mission: 'Create a welcoming, locally led place where children and adults can access learning resources and practical skills.',
     description: 'Refresh a shared community building, provide learning materials, and support weekly lessons with local educators.',
     nextStep: 'Confirm material costs with the community committee.'
   },
   {
-    id: 'home-repairs', name: 'Safe Homes Initiative', category: 'HOUSING', status: 'In progress', launched: true,
+    id: 'home-repairs', name: 'Safe Homes Initiative', category: 'HOUSING', pillar: 'Job Creation', status: 'In progress', launched: true,
     location: 'Kakabona, Guadalcanal', province: 'Guadalcanal Province', lastSubmitted: 'Nov 20, 2026', submittedBy: 'Ruth Kera', employees: ['Ruth Kera', 'Jonah Ramo', 'Lina Fane'],
-    budget: 31500, spent: 22750,
+    budget: 31500, spent: 22750, peopleHelped: 42,
     mission: 'Help households make essential repairs that improve safety, dignity, and resilience during severe weather.',
     description: 'Work alongside families to repair roofs and floors and reinforce vulnerable homes using locally sourced materials.',
     nextStep: 'Review the final four household assessments with village leaders.'
   }
 ];
 const completedProjects = [
-  { id: 'school-roof', name: 'Community School Roof Repairs', category: 'EDUCATION', status: 'Completed', completed: 'February 2025', location: 'Auki, Malaita Province', province: 'Malaita Province', lastSubmitted: 'Feb 14, 2025', submittedBy: 'Lina Fane', employees: ['Lina Fane', 'Peter Sisi'], budget: 12400, spent: 11850, mission: 'Provide children with a safer, weatherproof place to learn.', description: 'Repaired the community school roof with local builders and durable materials.', nextStep: 'Project completed. Community maintenance guidance was shared with school leaders.' },
-  { id: 'family-kits', name: 'Emergency Family Supply Kits', category: 'HUMANITARIAN AID', status: 'Completed', completed: 'August 2025', location: 'Honiara', province: 'Honiara', lastSubmitted: 'Aug 22, 2025', submittedBy: 'Mele Talo', employees: ['Mele Talo', 'Ruth Kera'], budget: 9800, spent: 9460, mission: 'Help families access essential supplies during emergencies.', description: 'Prepared and distributed locally sourced household supply kits to families affected by severe weather.', nextStep: 'Project completed. Final distribution and receipt records were filed.' },
-  { id: 'coastal-wash', name: 'South Coast Wash Stations', category: 'WATER & SANITATION', status: 'Completed', completed: 'April 2026', location: 'Guadalcanal Province', province: 'Guadalcanal Province', lastSubmitted: 'Apr 10, 2026', submittedBy: 'Jonah Ramo', employees: ['Jonah Ramo', 'Mele Talo'], budget: 16700, spent: 15920, mission: 'Improve access to safe, convenient places for handwashing and washing household items.', description: 'Built shared wash stations near coastal homes and trained community members in upkeep.', nextStep: 'Project completed. Local maintenance contacts are in place.' },
-  { id: 'garden-program', name: 'Village Garden Program', category: 'FOOD SECURITY', status: 'Completed', completed: 'October 2024', location: 'Western Province', province: 'Western Province', lastSubmitted: 'Oct 28, 2024', submittedBy: 'Peter Sisi', employees: ['Peter Sisi', 'Ruth Kera'], budget: 7200, spent: 6890, mission: 'Support household food security through practical, locally adapted gardening.', description: 'Provided seeds, tools, and hands-on support for community garden plots.', nextStep: 'Project completed. Families continue to manage the garden plots.' }
+  { id: 'school-roof', name: 'Community School Roof Repairs', category: 'EDUCATION', pillar: 'Education', status: 'Completed', completed: 'February 2025', location: 'Auki, Malaita Province', province: 'Malaita Province', lastSubmitted: 'Feb 14, 2025', submittedBy: 'Lina Fane', employees: ['Lina Fane', 'Peter Sisi'], budget: 12400, spent: 11850, peopleHelped: 115, mission: 'Provide children with a safer, weatherproof place to learn.', description: 'Repaired the community school roof with local builders and durable materials.', nextStep: 'Project completed. Community maintenance guidance was shared with school leaders.' },
+  { id: 'family-kits', name: 'Emergency Family Supply Kits', category: 'HUMANITARIAN AID', pillar: 'Job Creation', status: 'Completed', completed: 'August 2025', location: 'Honiara', province: 'Honiara', lastSubmitted: 'Aug 22, 2025', submittedBy: 'Mele Talo', employees: ['Mele Talo', 'Ruth Kera'], budget: 9800, spent: 9460, peopleHelped: 68, mission: 'Support local livelihoods while preparing families for emergencies.', description: 'Local makers assembled and distributed essential household kits, creating paid work while helping families prepare for severe weather.', nextStep: 'Project completed. Final distribution and receipt records were filed.' },
+  { id: 'coastal-wash', name: 'South Coast Wash Stations', category: 'WATER & SANITATION', pillar: 'Water & Sanitation', status: 'Completed', completed: 'April 2026', location: 'Guadalcanal Province', province: 'Guadalcanal Province', lastSubmitted: 'Apr 10, 2026', submittedBy: 'Jonah Ramo', employees: ['Jonah Ramo', 'Mele Talo'], budget: 16700, spent: 15920, peopleHelped: 94, mission: 'Improve access to safe, convenient places for handwashing and washing household items.', description: 'Built shared wash stations near coastal homes and trained community members in upkeep.', nextStep: 'Project completed. Local maintenance contacts are in place.' },
+  { id: 'garden-program', name: 'Village Garden Program', category: 'FOOD SECURITY', pillar: 'Job Creation', status: 'Completed', completed: 'October 2024', location: 'Western Province', province: 'Western Province', lastSubmitted: 'Oct 28, 2024', submittedBy: 'Peter Sisi', employees: ['Peter Sisi', 'Ruth Kera'], budget: 7200, spent: 6890, peopleHelped: 53, mission: 'Support household food security through practical, locally adapted gardening.', description: 'Provided seeds, tools, and hands-on support for community garden plots and local produce sales.', nextStep: 'Project completed. Families continue to manage the garden plots.' }
 ];
+const pillars = ['Education', 'Job Creation', 'Water & Sanitation'];
 const provinces = ['Central Province', 'Choiseul Province', 'Guadalcanal Province', 'Honiara', 'Isabel Province', 'Makira-Ulawa Province', 'Malaita Province', 'Rennell and Bellona Province', 'Temotu Province', 'Western Province'];
+const mockPopulations = {
+  'Central Province': 30000,
+  'Choiseul Province': 31000,
+  'Guadalcanal Province': 170000,
+  Honiara: 100000,
+  'Isabel Province': 35000,
+  'Makira-Ulawa Province': 55000,
+  'Malaita Province': 200000,
+  'Rennell and Bellona Province': 4000,
+  'Temotu Province': 25000,
+  'Western Province': 88000
+};
+const broadRegions = [
+  { label: 'Western Region', provinces: ['Western Province', 'Choiseul Province'] },
+  { label: 'Central Region', provinces: ['Isabel Province', 'Central Province', 'Guadalcanal Province', 'Honiara', 'Malaita Province'] },
+  { label: 'Eastern Region', provinces: ['Makira-Ulawa Province', 'Rennell and Bellona Province', 'Temotu Province'] }
+];
 const projectTypes = [...new Set([...projects, ...completedProjects].map(project => project.category))];
 const employeeProfiles = [
-  { name: 'Mele Talo', id: 'mele-talo', email: 'mele.talo@example.org', tenure: '3 years, 4 months' },
-  { name: 'Jonah Ramo', id: 'jonah-ramo', email: 'jonah.ramo@example.org', tenure: '2 years, 8 months' },
-  { name: 'Peter Sisi', id: 'peter-sisi', email: 'peter.sisi@example.org', tenure: '4 years, 1 month' },
-  { name: 'Lina Fane', id: 'lina-fane', email: 'lina.fane@example.org', tenure: '1 year, 9 months' },
-  { name: 'Ruth Kera', id: 'ruth-kera', email: 'ruth.kera@example.org', tenure: '2 years, 2 months' }
+  { name: 'Mele Talo', id: 'mele-talo', email: 'mele.talo@example.org', tenure: '3 years, 4 months', role: 'Water program lead', hourlyWage: 18.5, accountStatus: 'Active' },
+  { name: 'Jonah Ramo', id: 'jonah-ramo', email: 'jonah.ramo@example.org', tenure: '2 years, 8 months', role: 'Field coordinator', hourlyWage: 16, accountStatus: 'Active' },
+  { name: 'Peter Sisi', id: 'peter-sisi', email: 'peter.sisi@example.org', tenure: '4 years, 1 month', role: 'Education coordinator', hourlyWage: 17.25, accountStatus: 'Active' },
+  { name: 'Lina Fane', id: 'lina-fane', email: 'lina.fane@example.org', tenure: '1 year, 9 months', role: 'Community liaison', hourlyWage: 14.75, accountStatus: 'Active' },
+  { name: 'Ruth Kera', id: 'ruth-kera', email: 'ruth.kera@example.org', tenure: '2 years, 2 months', role: 'Housing program lead', hourlyWage: 17.5, accountStatus: 'Active' }
 ];
+function buildFinanceSummary() {
+  const allProjects = [...projects, ...completedProjects];
+  const pillarRows = pillars.map((pillar, index) => {
+    const items = allProjects.filter(project => project.pillar === pillar);
+    return { pillar, allocated: items.reduce((sum, project) => sum + project.budget, 0), spent: items.reduce((sum, project) => sum + project.spent, 0), color: ['#287b60', '#c59a35', '#43849a'][index] };
+  });
+  const wagesPaid = 28600;
+  const projectSpend = pillarRows.reduce((sum, row) => sum + row.spent, 0);
+  const fundsReceived = 150000;
+  return { fundsReceived, wagesPaid, projectSpend, totalSpent: wagesPaid + projectSpend, remainingFunds: fundsReceived - wagesPaid - projectSpend, pillarRows, employees: employeeProfiles };
+}
 function getEmployeeProfiles(names) {
   return names.map(name => {
     const employee = employeeProfiles.find(profile => profile.name === name);
@@ -57,20 +86,97 @@ function getEmployeeProfiles(names) {
     return { ...employee, managedProjects };
   });
 }
+function employeeReturnTo(value, fallback) {
+  return typeof value === 'string' && value.startsWith('/') && !value.startsWith('//') && !value.includes('\\') ? value : fallback;
+}
 function isProjectReady(project) {
-  return Boolean(project.name && project.category && project.location && project.province && project.mission && project.description && Number(project.budget) > 0 && project.employees && project.employees.length > 0);
+  return Boolean(project.name && project.category && project.pillar && project.location && project.province && project.mission && project.description && Number(project.budget) > 0 && project.employees && project.employees.length > 0);
 }
 function readProjectForm(body) {
   const name = typeof body.name === 'string' ? body.name.trim().slice(0, 100) : '';
   const category = projectTypes.includes(body.category) ? body.category : '';
+  const pillar = pillars.includes(body.pillar) ? body.pillar : '';
   const province = provinces.includes(body.province) ? body.province : '';
   const locationName = typeof body.location === 'string' ? body.location.trim().slice(0, 100) : '';
   const mission = typeof body.mission === 'string' ? body.mission.trim().slice(0, 700) : '';
   const description = typeof body.description === 'string' ? body.description.trim().slice(0, 700) : '';
   const budget = Number(body.budget);
   const employeeIds = (Array.isArray(body.employees) ? body.employees : [body.employees]).filter(id => employeeProfiles.some(employee => employee.id === id));
-  const project = { name, category, province, location: locationName && province ? `${locationName}, ${province}` : '', mission, description, budget, employees: employeeIds.map(id => employeeProfiles.find(employee => employee.id === id).name) };
+  const project = { name, category, pillar, province, location: locationName && province ? `${locationName}, ${province}` : '', mission, description, budget, employees: employeeIds.map(id => employeeProfiles.find(employee => employee.id === id).name) };
   return { project, values: { ...body, employees: employeeIds } };
+}
+function buildStatistics(region, pillar) {
+  const allProjects = [...projects, ...completedProjects];
+  const matching = allProjects.filter(project => (!region || project.province === region) && (!pillar || project.pillar === pillar));
+  const mapCoordinates = {
+    'Western Province': [28, 40],
+    'Choiseul Province': [18, 36],
+    'Isabel Province': [39, 38],
+    'Central Province': [56, 53],
+    'Guadalcanal Province': [64, 69],
+    Honiara: [64, 67],
+    'Malaita Province': [75, 55],
+    'Makira-Ulawa Province': [84, 72],
+    'Rennell and Bellona Province': [88, 90],
+    'Temotu Province': [93, 86]
+  };
+  const provinceOffsets = [[0, 0], [-3, -3], [3, 3], [-3, 3], [3, -3]];
+  const provincePinIndexes = new Map();
+  const mapPoints = matching.map(project => {
+    const [baseX, baseY] = mapCoordinates[project.province] || [50, 50];
+    const index = provincePinIndexes.get(project.province) || 0;
+    provincePinIndexes.set(project.province, index + 1);
+    const [offsetX, offsetY] = provinceOffsets[index % provinceOffsets.length];
+    const statusClass = project.status === 'Completed' ? 'finished' : project.status === 'Planning' ? 'planning' : 'current';
+    return { ...project, mapX: Math.min(97, Math.max(3, baseX + offsetX)), mapY: Math.min(94, Math.max(6, baseY + offsetY)), statusClass };
+  });
+  const summarize = (key, value) => {
+    const subset = matching.filter(project => project[key] === value);
+    return { label: value, projects: subset.length, completed: subset.filter(project => project.status === 'Completed').length, peopleHelped: subset.reduce((sum, project) => sum + (project.peopleHelped || 0), 0) };
+  };
+  const regionRows = broadRegions.map(region => {
+    const subset = matching.filter(project => region.provinces.includes(project.province));
+    const peopleHelped = subset.reduce((sum, project) => sum + (project.peopleHelped || 0), 0);
+    const population = region.provinces.reduce((sum, province) => sum + (mockPopulations[province] || 0), 0);
+    return { label: region.label, projects: subset.length, completed: subset.filter(project => project.status === 'Completed').length, peopleHelped, population, reachRate: population ? Math.round(peopleHelped / population * 1000) / 10 : 0 };
+  });
+  const pillarRows = pillars.map(value => summarize('pillar', value));
+  const colors = ['#287568', '#d7ac50', '#718e63'];
+  const donutGradient = key => {
+    const total = pillarRows.reduce((sum, row) => sum + row[key], 0);
+    if (!total) return '#edf1ec';
+    let cursor = 0;
+    return pillarRows.map((row, index) => {
+      const start = cursor;
+      cursor += row[key] / total * 360;
+      return `${colors[index]} ${start.toFixed(1)}deg ${cursor.toFixed(1)}deg`;
+    }).join(', ');
+  };
+  const completed = matching.filter(project => project.status === 'Completed').length;
+  return {
+    totalProjects: matching.length,
+    completedProjects: completed,
+    completionRate: matching.length ? Math.round(completed / matching.length * 100) : 0,
+    employeeCount: employeeProfiles.length,
+    peopleHelped: matching.reduce((sum, project) => sum + (project.peopleHelped || 0), 0),
+    mapPoints,
+    employees: employeeProfiles,
+    regionRows,
+    pillarRows,
+    maxRegionalImpact: Math.max(1, ...regionRows.map(row => row.peopleHelped)),
+    maxPillarProjects: Math.max(1, ...pillarRows.map(row => row.projects)),
+    pillarProjectGradient: donutGradient('projects'),
+    pillarPeopleGradient: donutGradient('peopleHelped'),
+    pillarChartColors: colors,
+    allProjects
+  };
+}
+function statisticsLink(path, region, pillar, view = '') {
+  const query = [];
+  if (region) query.push(`region=${encodeURIComponent(region)}`);
+  if (pillar) query.push(`pillar=${encodeURIComponent(pillar)}`);
+  if (view) query.push(`view=${encodeURIComponent(view)}`);
+  return query.length ? `${path}?${query.join('&')}` : path;
 }
 
 // Local mock-data project workspace. Preview and changes are unavailable in production.
@@ -98,25 +204,35 @@ router.get('/dev/projects', (req, res, next) => {
     return (Number.isNaN(bDate) ? 0 : bDate) - (Number.isNaN(aDate) ? 0 : aDate);
   });
   res.set('Cache-Control', 'no-store');
-  res.render('admin/projects', { title: 'Projects Preview', projects: filteredProjects, allProjects, activeProjectCount: projects.length, completedProjects, provinces, projectTypes, selectedType: type, selectedLocation: location, selectedStatus: status, searchQuery: query, selectedSort: sort, preview: true });
+  res.render('admin/projects', { title: 'Projects Preview', projects: filteredProjects, allProjects, activeProjectCount: projects.length, completedProjects, provinces, projectTypes, employeeProfiles, selectedType: type, selectedLocation: location, selectedStatus: status, searchQuery: query, selectedSort: sort, preview: true });
+});
+router.get('/dev/finances', (req, res, next) => {
+  if (process.env.NODE_ENV === 'production') return next();
+  res.set('Cache-Control', 'no-store');
+  res.render('admin/finances', { title: 'Finances Preview', ...buildFinanceSummary(), preview: true });
+});
+router.get('/dev/statistics', (req, res, next) => {
+  if (process.env.NODE_ENV === 'production') return next();
+  res.set('Cache-Control', 'no-store');
+  res.render('admin/statistics', { title: 'Statistics Preview', ...buildStatistics('', ''), preview: true, showEmployees: req.query.view === 'employees', showMap: req.query.view === 'map', employeeDirectoryUrl: statisticsLink('/dev/statistics', '', '', 'employees'), mapUrl: statisticsLink('/dev/statistics', '', '', 'map'), backToStatisticsUrl: statisticsLink('/dev/statistics', '', '') });
 });
 router.get('/dev/projects/new', (req, res, next) => {
   if (process.env.NODE_ENV === 'production') return next();
   res.set('Cache-Control', 'no-store');
-  res.render('admin/project-create', { title: 'Create a project', preview: true, editMode: false, provinces, projectTypes, employeeProfiles, formError: '', values: {} });
+  res.render('admin/project-create', { title: 'Create a project', preview: true, editMode: false, provinces, pillars, projectTypes, employeeProfiles, formError: '', values: {} });
 });
 router.post('/dev/projects', (req, res, next) => {
   if (process.env.NODE_ENV === 'production') return next();
   const { project, values } = readProjectForm(req.body);
   if (!isProjectReady(project)) {
-    res.status(400).set('Cache-Control', 'no-store').render('admin/project-create', { title: 'Create a project', preview: true, editMode: false, provinces, projectTypes, employeeProfiles, formError: 'Complete every field, choose at least one employee, and enter a budget greater than zero.', values });
+    res.status(400).set('Cache-Control', 'no-store').render('admin/project-create', { title: 'Create a project', preview: true, editMode: false, provinces, pillars, projectTypes, employeeProfiles, formError: 'Complete every field, choose at least one employee, and enter a budget greater than zero.', values });
     return;
   }
   const idBase = project.name.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 55) || 'new-project';
   let id = idBase;
   let suffix = 2;
   while ([...projects, ...completedProjects].some(item => item.id === id)) id = `${idBase}-${suffix++}`;
-  projects.push({ ...project, id, status: 'Planning', launched: false, lastSubmitted: 'No forms submitted', submittedBy: '—', spent: 0, nextStep: 'Add a first field update after launch.' });
+  projects.push({ ...project, id, status: 'Planning', launched: false, peopleHelped: 0, lastSubmitted: 'No forms submitted', submittedBy: '—', spent: 0, nextStep: 'Add a first field update after launch.' });
   res.redirect(`/dev/projects/${id}`);
 });
 router.get('/dev/projects/:id/edit', (req, res, next) => {
@@ -125,8 +241,8 @@ router.get('/dev/projects/:id/edit', (req, res, next) => {
   if (!project) return res.status(404).render('errors/message', { title: 'Project not found', message: 'We could not find that planned project.' });
   if (project.status !== 'Planning') return res.status(400).render('errors/message', { title: 'Project already launched', message: 'Only projects in Planning can be edited.' });
   res.set('Cache-Control', 'no-store');
-  const values = { projectId: project.id, name: project.name, category: project.category, province: project.province, location: project.location.split(',')[0].trim(), budget: project.budget, mission: project.mission, description: project.description, employees: employeeProfiles.filter(employee => project.employees.includes(employee.name)).map(employee => employee.id) };
-  res.render('admin/project-create', { title: 'Edit planned project', preview: true, editMode: true, provinces, projectTypes, employeeProfiles, formError: '', values });
+  const values = { projectId: project.id, name: project.name, category: project.category, pillar: project.pillar, province: project.province, location: project.location.split(',')[0].trim(), budget: project.budget, mission: project.mission, description: project.description, employees: employeeProfiles.filter(employee => project.employees.includes(employee.name)).map(employee => employee.id) };
+  res.render('admin/project-create', { title: 'Edit planned project', preview: true, editMode: true, provinces, pillars, projectTypes, employeeProfiles, formError: '', values });
 });
 router.post('/dev/projects/:id', (req, res, next) => {
   if (process.env.NODE_ENV === 'production') return next();
@@ -134,7 +250,7 @@ router.post('/dev/projects/:id', (req, res, next) => {
   if (!existing) return res.status(404).render('errors/message', { title: 'Project not found', message: 'We could not find that planned project.' });
   if (existing.status !== 'Planning') return res.status(400).render('errors/message', { title: 'Project already launched', message: 'Only projects in Planning can be edited.' });
   const { project, values } = readProjectForm(req.body);
-  if (!isProjectReady(project)) return res.status(400).set('Cache-Control', 'no-store').render('admin/project-create', { title: 'Edit planned project', preview: true, editMode: true, provinces, projectTypes, employeeProfiles, formError: 'Complete every field, choose at least one employee, and enter a budget greater than zero.', values: { ...values, projectId: existing.id } });
+  if (!isProjectReady(project)) return res.status(400).set('Cache-Control', 'no-store').render('admin/project-create', { title: 'Edit planned project', preview: true, editMode: true, provinces, pillars, projectTypes, employeeProfiles, formError: 'Complete every field, choose at least one employee, and enter a budget greater than zero.', values: { ...values, projectId: existing.id } });
   Object.assign(existing, project);
   res.redirect(`/dev/projects/${existing.id}`);
 });
@@ -162,15 +278,21 @@ router.get('/dev/messages/:id', (req, res, next) => {
   res.set('Cache-Control', 'no-store');
   res.render('admin/mock-chat', { title: `Chat with ${employee.name}`, employee, preview: true });
 });
+router.get('/dev/employees/:id', (req, res, next) => {
+  if (process.env.NODE_ENV === 'production') return next();
+  const employee = employeeProfiles.find(profile => profile.id === req.params.id);
+  if (!employee) return res.status(404).render('errors/message', { title: 'Employee not found', message: 'We could not find that employee.' });
+  const profile = getEmployeeProfiles([employee.name])[0];
+  res.set('Cache-Control', 'no-store');
+  res.render('admin/employee-profile', { title: employee.name, employee: profile, preview: true, returnTo: employeeReturnTo(req.query.returnTo, '/dev/statistics?view=employees') });
+});
 
 // Workspace routes use the shared workspace guard.
 const pages = [
   ['/profile', 'auth/profile', 'My Profile'],
   ['/admin', 'admin/overview', 'Overview'],
   ['/admin/projects', 'admin/projects', 'Projects'],
-  ['/admin/statistics', 'admin/statistics', 'Statistics'],
   ['/admin/users', 'admin/users', 'User Management'],
-  ['/admin/finances', 'admin/finances', 'Finances'],
   ['/admin/communications', 'admin/communications', 'Communications'],
   ['/field', 'field/home', 'Home'],
   ['/field/projects', 'field/projects', 'Projects'],
@@ -178,7 +300,10 @@ const pages = [
   ['/field/reporting', 'field/reporting', 'Reporting']
 ];
 pages.forEach(([url, view, title]) => {
-  router.get(url, requireWorkspaceAccess, (req, res) => res.render(view, { title, projects, allProjects: [...projects, ...completedProjects], activeProjectCount: projects.length, completedProjects, provinces, projectTypes, selectedType: '', selectedLocation: '', selectedStatus: '', searchQuery: '', selectedSort: 'recent' }));
+  router.get(url, requireWorkspaceAccess, (req, res) => res.render(view, { title, projects, allProjects: [...projects, ...completedProjects], activeProjectCount: projects.length, completedProjects, provinces, projectTypes, employeeProfiles, selectedType: '', selectedLocation: '', selectedStatus: '', searchQuery: '', selectedSort: 'recent' }));
+});
+router.get('/admin/finances', requireWorkspaceAccess, (req, res) => {
+  res.render('admin/finances', { title: 'Finances', ...buildFinanceSummary(), preview: false });
 });
 router.get('/admin/projects/:id', requireWorkspaceAccess, (req, res) => {
   const project = [...projects, ...completedProjects].find(item => item.id === req.params.id);
@@ -207,6 +332,20 @@ router.post('/admin/content/publish', requireWorkspaceAccess, express.json({ lim
   return res.json({ message: 'Changes published to the local website.' });
 });
 
+router.get('/admin/employees/:id', requireWorkspaceAccess, (req, res) => {
+  const employee = employeeProfiles.find(profile => profile.id === req.params.id);
+  if (!employee) return res.status(404).render('errors/message', { title: 'Employee not found', message: 'We could not find that employee.' });
+  const profile = getEmployeeProfiles([employee.name])[0];
+  res.render('admin/employee-profile', { title: employee.name, employee: profile, preview: false, returnTo: employeeReturnTo(req.query.returnTo, '/admin/statistics?view=employees') });
+});
+router.get('/admin/messages/:id', requireWorkspaceAccess, (req, res) => {
+  const employee = employeeProfiles.find(profile => profile.id === req.params.id);
+  if (!employee) return res.status(404).render('errors/message', { title: 'Chat not found', message: 'We could not find that mock chat.' });
+  res.render('admin/mock-chat', { title: `Chat with ${employee.name}`, employee, preview: false });
+});
+router.get('/admin/statistics', requireWorkspaceAccess, (req, res) => {
+  res.render('admin/statistics', { title: 'Statistics', ...buildStatistics('', ''), preview: false, showEmployees: req.query.view === 'employees', showMap: req.query.view === 'map', employeeDirectoryUrl: statisticsLink('/admin/statistics', '', '', 'employees'), mapUrl: statisticsLink('/admin/statistics', '', '', 'map'), backToStatisticsUrl: statisticsLink('/admin/statistics', '', '') });
+});
 router.get('/admin/donors', requireWorkspaceAccess, (req, res) => {
   // The data stays fictional until a real repository and authorization exist.
   res.render('admin/donors', { title: 'Donor Page', ...buildDonorPage(donorPreview, req.query, '/admin/donors'), preview: true });
