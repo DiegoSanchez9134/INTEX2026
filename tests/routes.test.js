@@ -15,36 +15,74 @@ test.before(async () => {
 test.after(() => server.close());
 
 test('public routes render the same three navigation links', async () => {
-  for (const route of ['/', '/about', '/get-involved', '/privacy', '/login', '/signup']) {
+  for (const route of ['/', '/about', '/get-involved', '/privacy', '/login', '/signup', '/accept-invitation']) {
     const response = await fetch(base + route);
     assert.equal(response.status, 200, route);
     const html = await response.text();
     const nav = html.match(/<nav class="public-nav"[\s\S]*?<\/nav>/)[0];
     assert.deepEqual([...nav.matchAll(/href="([^"]+)"/g)].map(x => x[1]), ['/', '/about', '/get-involved']);
-    assert.match(html, /href="\/admin">Admin workspace/);
-    assert.match(html, /href="\/field">Field workspace/);
+    assert.match(html, /href="\/login">Log in/);
   }
 });
-const workspacePaths = ['/profile', '/admin', '/admin/projects', '/admin/projects/1', '/admin/users', '/admin/donors', '/admin/finances', '/admin/content', '/admin/communications', '/field', '/field/projects', '/field/projects/1', '/field/reporting'];
-test('workspace pages open without login in development', async () => {
-  app.set('env', 'development');
-  for (const route of workspacePaths) {
-    const response = await fetch(base + route);
+const workspacePaths = ['/profile', '/admin', '/admin/projects', '/admin/projects/water-access', '/admin/statistics', '/admin/users', '/admin/donors', '/admin/finances', '/admin/content', '/admin/communications', '/field', '/field/projects', '/field/projects/1', '/field/reporting'];
+test('the local demo admin can sign in, open both workspaces, and log out', async () => {
+  for (const route of ['/admin', '/dev/projects']) {
+    const unauthenticated = await fetch(base + route, { redirect: 'manual' });
+    assert.equal(unauthenticated.headers.get('location'), '/login', route);
+  }
+
+  const signIn = password => fetch(base + '/login', {
+    method: 'POST',
+    body: new URLSearchParams({ email: 'test@test.com', password }),
+    redirect: 'manual'
+  });
+  const incorrect = await signIn('wrong-password');
+  assert.equal(incorrect.status, 401);
+  assert.match(await incorrect.text(), /Email or password is incorrect\./);
+  assert.equal(incorrect.headers.get('set-cookie'), null);
+
+  const correct = await signIn('test123456789');
+  assert.equal(correct.status, 303);
+  assert.equal(correct.headers.get('location'), '/admin');
+  const cookie = correct.headers.get('set-cookie').split(';')[0];
+  const headers = { cookie };
+  for (const route of [...workspacePaths, '/dev/projects', '/dev/projects/new']) {
+    const response = await fetch(base + route, { headers });
     assert.equal(response.status, 200, route);
     assert.equal(response.headers.get('cache-control'), 'no-store', route);
     assert.doesNotMatch(await response.text(), /Development access is open/, route);
   }
-  const donors = await (await fetch(base + '/admin/donors?donor=d1')).text();
+  const dashboard = await (await fetch(base + '/admin', { headers })).text();
+  assert.match(dashboard, /Test Tester<\/strong> · Admin/);
+  assert.match(dashboard, />Admin Workspace<\/a>/);
+  assert.match(dashboard, />Field Workspace<\/a>/);
+  assert.match(dashboard, /class="admin-header-actions"[\s\S]*Log Out[\s\S]*class="workspace-heading"/);
+  const profile = await (await fetch(base + '/profile', { headers })).text();
+  assert.match(profile, /<dd>Test Tester<\/dd>[\s\S]*<dd>test@test.com<\/dd>[\s\S]*<dd>Admin<\/dd>/);
+  const donors = await (await fetch(base + '/admin/donors?donor=d1', { headers })).text();
   assert.match(donors, /fictional data/);
   assert.match(donors, /SBD 3,750\.00/);
   assert.match(donors, /href="\/admin\/donors\?donor=/);
+  const logout = await fetch(base + '/logout', { method: 'POST', headers, redirect: 'manual' });
+  assert.equal(logout.status, 303);
+  assert.equal(logout.headers.get('location'), '/login');
+  for (const route of ['/admin', '/field']) {
+    const signedOut = await fetch(base + route, { headers, redirect: 'manual' });
+    assert.equal(signedOut.headers.get('location'), '/login');
+  }
 });
 test('workspace access fails closed in production and reference files are not public', async () => {
   const previous = app.get('env');
   app.set('env', 'production');
   try {
     for (const route of workspacePaths) assert.equal((await fetch(base + route)).status, 503, route);
-    assert.equal((await fetch(base + '/dev/donors')).status, 404);
+    for (const route of ['/dev/donors', '/dev/projects']) assert.equal((await fetch(base + route)).status, 404, route);
+    const productionLogin = await fetch(base + '/login', {
+      method: 'POST',
+      body: new URLSearchParams({ email: 'test@test.com', password: 'test123456789' })
+    });
+    assert.equal(productionLogin.status, 404);
+    assert.equal(productionLogin.headers.get('set-cookie'), null);
   } finally { app.set('env', previous); }
   assert.equal((await fetch(base + '/SRCA-V13-Codex-Implementation.md')).status, 404);
   assert.equal((await fetch(base + '/not-a-page')).status, 404);
@@ -53,9 +91,9 @@ test('workspace access fails closed in production and reference files are not pu
 });
 test('workspace templates render with their locked navigation', async () => {
   const cases = [
-    ['admin/overview', '/admin', ['Overview', 'Projects', 'User Management', 'Donor Page', 'Finances', 'Edit Page', 'Communications']],
-    ['admin/projects', '/admin/projects'], ['admin/project-detail', '/admin/projects/1'], ['admin/users', '/admin/users'],
-    ['admin/donors', '/admin/donors'], ['admin/finances', '/admin/finances'], ['admin/edit-page', '/admin/content'], ['admin/communications', '/admin/communications'],
+    ['admin/overview', '/admin', ['Overview', 'Projects', 'Statistics', 'Finances', 'User Management', 'Donor Page', 'Edit Page', 'Communications', 'My Profile']],
+    ['admin/users', '/admin/users'],
+    ['admin/donors', '/admin/donors'], ['admin/edit-page', '/admin/content'], ['admin/communications', '/admin/communications'],
     ['field/home', '/field', ['Home', 'Projects', 'Reporting']], ['field/projects', '/field/projects'], ['field/project-detail', '/field/projects/1'], ['field/reporting', '/field/reporting'], ['auth/profile', '/profile']
   ];
   for (const [template, route, labels] of cases) {

@@ -2,6 +2,7 @@ const express = require('express');
 const path = require('path');
 const publicRoutes = require('./routes/public');
 const workspaceRoutes = require('./routes/workspaces');
+const { demoSession } = require('./middleware/demo-session');
 
 const app = express();
 
@@ -15,10 +16,10 @@ app.disable('x-powered-by');
 
 app.use(express.static(path.join(__dirname, 'public')));
 app.use(express.urlencoded({ extended: false, limit: '20kb' }));
-
+app.use(demoSession);
 app.use((req, res, next) => {
   res.locals.path = req.path;
-  res.locals.developmentWorkspace = req.app.get('env') === 'development';
+  res.locals.developmentWorkspace = Boolean(res.locals.demoUser);
   next();
 });
 
@@ -101,6 +102,7 @@ app.use((err, req, res, next) => {
 
 if (require.main === module) {
   const port = process.env.PORT || 3000;
-  app.listen(port, () => console.log(`SRCA listening on port ${port}`));
+  const host = app.get('env') === 'development' ? 'localhost' : undefined;
+  app.listen(port, host, () => console.log(`SRCA listening on port ${port}`));
 }
 module.exports = app;

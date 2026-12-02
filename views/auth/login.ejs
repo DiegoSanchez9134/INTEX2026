@@ -1,1 +1,11 @@
-<%- include('../partials/head') %><%- include('../partials/public-nav') %><main id="main" class="auth-page"><div class="auth-card"><p class="eyebrow">ACCOUNT ACCESS</p><h1>Sign in</h1><p>Secure account access is being built and is not available yet. Please do not enter credentials.</p><a class="button outline" href="/">Return home <span>→</span></a></div></main><%- include('../partials/footer') %>
+<%- include('../partials/head') %>
+<%- include('../partials/public-nav') %>
+<main id="main" class="auth-page">
+  <div class="auth-card">
+    <h1>Admin Login</h1>
+    <% if (typeof error !== 'undefined' && error) { %><p class="form-status" role="alert"><%= error %></p><% } %>
+    <%- include('../partials/account-preview-form', { creatingAccount: false, previewOnly: typeof localDemo === 'undefined' || !localDemo }) %>
+    <p class="auth-switch"><a href="/accept-invitation">Accept Invitation</a></p>
+  </div>
+</main>
+<%- include('../partials/footer') %>

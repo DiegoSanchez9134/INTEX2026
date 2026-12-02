@@ -1,0 +1,11 @@
+<% if (typeof demoUser !== 'undefined' && demoUser) { %>
+  <div class="workspace-account">
+    <nav aria-label="Switch workspace">
+      <a href="/admin" <% if (path.startsWith('/admin')) { %>aria-current="true"<% } %>>Admin Workspace</a>
+      <a href="/field" <% if (path.startsWith('/field')) { %>aria-current="true"<% } %>>Field Workspace</a>
+    </nav>
+    <% if (typeof sessionInHeader === 'undefined' || !sessionInHeader) { %>
+      <%- include('workspace-session') %>
+    <% } %>
+  </div>
+<% } %>

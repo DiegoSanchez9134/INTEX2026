@@ -1,6 +1,86 @@
+<% const content = typeof publishedContent === 'undefined' ? {} : publishedContent; %>
 <%- include('../partials/head') %><%- include('../partials/public-nav') %><main id="main">
-<section class="page-hero"><div class="wrap"><p class="eyebrow light">PARTNER WITH PURPOSE</p><h1>Get involved</h1><p>Support education, home repairs, clean water, and emergency assistance in the Solomon Islands.</p></div></section>
-<section class="wrap section"><div class="section-heading"><div><p class="eyebrow">FIND YOUR PLACE</p><h2>Let's work together.</h2></div><p>Whether you give, share your skills, or represent an organization, your partnership can make a difference.</p></div><div class="path-grid">
-<% [['01','Give','Support community-led work as an individual donor or institutional funder.'],['02','Learn together','Connect university students and programs with meaningful opportunities.'],['03','Partner','Bring your business, organization, expertise, or resources to the work.'],['04','Share your skills','Offer your time as a volunteer or mentor.']].forEach(([number, name, description]) => { %><article class="simple-card"><span class="number"><%= number %></span><h3><%= name %></h3><p><%= description %></p></article><% }) %>
-</div><div class="inquiry-layout" id="inquiry"><div><p class="eyebrow">START A CONVERSATION</p><h2>Contact SRCA in Honiara</h2><p>Email <a href="mailto:solomonriseandcare@gmail.com">solomonriseandcare@gmail.com</a> or call <a href="tel:+6777150132">+677 715 0132</a> or <a href="tel:+6777566868">+677 756 6868</a>.</p></div><form class="inquiry-form" aria-describedby="inquiry-status"><p id="inquiry-status" class="form-status">Form preview · submissions are not yet available</p><fieldset disabled><legend>Inquiry details</legend><div class="form-grid"><label>Inquiry type<select><option>Select a type</option><option>Donor</option><option>Funder</option><option>University</option><option>Business</option><option>Volunteer / mentor</option><option>Other</option></select></label><label>Full name<input type="text"></label><label>Email<input type="email"></label><label>Phone <span>(optional)</span><input type="tel"></label><label>Organization and role <span>(if applicable)</span><input type="text"></label><label>Country / state<input type="text"></label><label>Giving range <span>(donors and funders)</span><select><option>Select a range</option></select></label><label>University and program <span>(universities)</span><input type="text"></label><div class="form-wide"><strong>Pillars of interest</strong><div class="checkbox-row"><label><input type="checkbox"> Education</label><label><input type="checkbox"> Basic Human Needs</label><label><input type="checkbox"> Job Creation</label></div></div><div class="form-wide"><strong>Type of support</strong><div class="checkbox-row"><label><input type="checkbox"> Funding</label><label><input type="checkbox"> Student projects</label><label><input type="checkbox"> Mentoring</label><label><input type="checkbox"> Expertise</label><label><input type="checkbox"> In-kind</label></div></div><label class="form-wide">Message<textarea rows="5"></textarea></label><label class="form-wide check"><input type="checkbox"> I would like to receive updates. <span>(optional)</span></label><label class="form-wide check"><input type="checkbox"> I consent to being contacted about this inquiry.</label></div><button class="button gold" type="submit">Send inquiry</button></fieldset></form></div></section>
+<%- include('../partials/split-banner', {
+  heading: content.heading ?? 'Get involved',
+  intro: content.intro ?? 'Support education, home repairs, clean water, and emergency assistance in the Solomon Islands.',
+  imageSrc: '/images/crew-moving-water-tank-uphill.jpg',
+  imageClass: 'srca-crew-photo',
+  imageAlt: 'Local crew members working together to move a water tank uphill',
+  imageCredit: null
+}) %>
+<div class="public-cream-band">
+<div class="wrap get-involved-content">
+<div class="path-grid compact-card-grid">
+<% [['Give','Support community-led work as an individual donor or institutional funder.'],['Learn together','Connect university students and programs with meaningful opportunities.'],['Partner','Bring your business, organization, expertise, or resources to the work.'],['Share your skills','Offer your time as a volunteer or mentor.']].forEach(([name, description], index) => { %><article class="simple-card"><h3><%= content['path-' + (index + 1) + '-title'] ?? name %></h3><p><%= content['path-' + (index + 1) + '-copy'] ?? description %></p></article><% }) %>
+</div>
+</div>
+</div>
+<section class="soft-section" id="inquiry" aria-labelledby="inquiry-heading">
+<div class="wrap section inquiry-layout">
+<h2 id="inquiry-heading"><% if (typeof content['inquiry-title'] === 'string') { %><%= content['inquiry-title'] %><% } else { %>Start a conversation<% } %></h2>
+<p class="section-lead"><% if (typeof content['inquiry'] === 'string') { %><%= content['inquiry'] %><% } else { %>Tell us how you’d like to help. The SRCA team will follow up to talk through what might be a good fit.<% } %></p>
+<form class="inquiry-form" data-inquiry-preview aria-describedby="inquiry-status">
+  <p id="inquiry-status" class="form-status">Form preview · submissions are not yet available</p>
+  <fieldset>
+    <legend>Inquiry details</legend>
+    <div class="form-grid">
+      <label class="form-wide">Inquiry type
+        <select name="inquiry_type" required>
+          <option value="">Select a type</option>
+          <option value="donor">Donor</option>
+          <option value="funder">Funder</option>
+          <option value="university">University</option>
+          <option value="business">Business</option>
+          <option value="volunteer-mentor">Volunteer or mentor</option>
+          <option value="other">Other</option>
+        </select>
+      </label>
+      <label>First name<input name="first_name" autocomplete="given-name" required></label>
+      <label>Last name<input name="last_name" autocomplete="family-name" required></label>
+      <label>Email<input type="email" name="email" autocomplete="email" required></label>
+      <label>Phone <span>(optional)</span><input type="tel" name="phone" autocomplete="tel"></label>
+      <label>Organization <span>(if applicable)</span><input name="organization_name" autocomplete="organization"></label>
+      <label>Role or position <span>(if applicable)</span><input name="role_or_position" autocomplete="organization-title"></label>
+      <label>Country
+        <select name="country" autocomplete="country" required>
+          <option value="">Select a country</option>
+          <%- include('../partials/inquiry-country-options') %>
+        </select>
+      </label>
+      <label>State or province <span>(if applicable)</span><input name="state_province" autocomplete="address-level1"></label>
+      <fieldset class="form-wide form-grid inquiry-conditional" data-inquiry-types="donor funder">
+        <legend>Potential giving range <span>(optional)</span></legend>
+        <label>Minimum amount<input type="number" name="giving_range_min" min="0" step="any"></label>
+        <label>Maximum amount<input type="number" name="giving_range_max" min="0" step="any"></label>
+      </fieldset>
+      <fieldset class="form-wide form-grid inquiry-conditional" data-inquiry-types="university">
+        <legend>University details</legend>
+        <label>University<input name="university"></label>
+        <label>Program<input name="program"></label>
+      </fieldset>
+      <fieldset class="form-wide inquiry-choices">
+        <legend>Pillars of interest <span>(select all that apply)</span></legend>
+        <div class="checkbox-row">
+          <label><input type="checkbox" name="pillars" value="education"> Education</label>
+          <label><input type="checkbox" name="pillars" value="basic-human-needs"> Basic Human Needs</label>
+          <label><input type="checkbox" name="pillars" value="job-creation"> Job Creation</label>
+        </div>
+      </fieldset>
+      <fieldset class="form-wide inquiry-choices">
+        <legend>Types of support <span>(select all that apply)</span></legend>
+        <div class="checkbox-row">
+          <% ['Funding', 'Student Projects', 'Volunteering', 'Partnership', 'Mentoring', 'Expertise', 'In-kind'].forEach(type => { %>
+          <label><input type="checkbox" name="support_types" value="<%= type %>"> <%= type %></label>
+          <% }) %>
+        </div>
+      </fieldset>
+      <label class="form-wide">Message<textarea name="inquiry_message" rows="5" required></textarea></label>
+      <label class="form-wide check"><input type="checkbox" name="newsletter_opt_in"> I would like to receive updates. <span>(optional)</span></label>
+      <label class="form-wide check"><input type="checkbox" name="contact_consent" required> I consent to being contacted about this inquiry.</label>
+    </div>
+    <button class="button gold" type="submit" disabled>Send inquiry</button>
+  </fieldset>
+</form>
+</div>
+</section>
 </main><%- include('../partials/footer') %>

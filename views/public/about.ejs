@@ -1,20 +1,73 @@
-<%- include('../partials/head') %><%- include('../partials/public-nav') %><main id="main">
-<section class="page-hero"><div class="wrap"><p class="eyebrow light">SOLOMON RISE &amp; CARE ASSOCIATION</p><h1>About SRCA</h1><p>Rising together, caring forever.</p></div></section>
-<section class="wrap section" id="vision" aria-label="Vision and mission">
+<% const content = typeof publishedContent === 'undefined' ? {} : publishedContent; %>
+<%- include('../partials/head') %><%- include('../partials/public-nav') %><main id="main" class="about-page">
+<%- include('../partials/split-banner', {
+  heading: content.heading ?? 'About SRCA',
+  intro: content.intro ?? 'Rising together, caring forever.',
+  imageSrc: '/images/solomon-islands-satellite.jpg',
+  imageClass: 'solomon-satellite',
+  imageAlt: 'Satellite view of the Solomon Islands chain running across the Pacific Ocean',
+  imageCredit: 'NASA Earth Observatory Blue Marble, MODIS / NASA GIBS, rotated and cropped for the banner. https://gibs.earthdata.nasa.gov/layer-metadata/v1.0/BlueMarble_ShadedRelief_Bathymetry.json'
+}) %>
+<div class="public-cream-band">
+<div class="wrap section about-foundation">
+<section id="vision" aria-label="Vision and mission">
   <div class="story-grid">
     <div>
-      <h2>Our vision</h2>
-      <p class="section-lead">To uplift families in the Solomon Islands by bridging the gap between need and opportunity, empowering lives of dignity, faith, and self-reliance.</p>
-      <a class="text-link" href="#our-story">Learn about SRCA</a>
+      <h2><% if (typeof content['vision-title'] === 'string') { %><%= content['vision-title'] %><% } else { %>Our vision<% } %></h2>
+      <p class="section-lead"><% if (typeof content['vision'] === 'string') { %><%= content['vision'] %><% } else { %>To <strong>uplift families in the Solomon Islands</strong> by bridging the gap between need and opportunity, empowering lives of <strong>dignity, faith, and self-reliance</strong>.<% } %></p>
     </div>
     <div>
-      <h2>Our mission</h2>
-      <p class="section-lead">Guided by gospel principles, SRCA serves vulnerable families through education support, housing repairs, clean water and sanitation, and humanitarian aid in partnership with The Church of Jesus Christ of Latter-day Saints and charitable donors.</p>
+      <h2><% if (typeof content['mission-title'] === 'string') { %><%= content['mission-title'] %><% } else { %>Our mission<% } %></h2>
+      <p class="section-lead"><% if (typeof content['mission'] === 'string') { %><%= content['mission'] %><% } else { %>Guided by gospel principles, SRCA serves vulnerable families through <strong>education support, housing repairs, clean water and sanitation, and humanitarian aid</strong> in partnership with The Church of Jesus Christ of Latter-day Saints and charitable donors.<% } %></p>
     </div>
   </div>
 </section>
-<section class="wrap section section-topless" id="our-story"><div class="story-grid"><div><p class="eyebrow">OUR STORY</p><h2>How SRCA began</h2><img class="founders-photo" src="/images/corey-and-janis-with-community-at-beach.jpg" alt="Corey and Janis Lindley with community members by the shore" loading="lazy"></div><div class="prose"><p>Corey and Janis Lindley co-founded Solomon Rise &amp; Care Association with support from Solomon Islanders after seeing the needs of families during an 18-month mission for The Church of Jesus Christ of Latter-day Saints. The Lindley family continues to support the association financially.</p><p>Corey brought business and finance experience from his leadership roles at Nu Skin and doTERRA. Janis brought experience founding and supporting charities, including Bridle Up Hope Mapleton, which helps girls and women build confidence through work with horses.</p><p>SRCA is guided by gospel principles, compassion, integrity, self-reliance, and family-centred support. Local Church leaders, Relief Society members, and volunteers help identify needs. SRCA primarily serves Church members and also assists others in the wider community with guidance from Church leaders.</p></div></div></section>
-<section id="our-work" class="soft-section"><div class="wrap section"><p class="eyebrow">OUR WORK</p><h2>Programs in the Solomon Islands</h2><p class="section-lead">SRCA supports education, improves housing and access to clean water, and provides humanitarian assistance. Its projects also provide local employment.</p><div class="program-grid"><article class="simple-card" id="education"><span class="number">01 / EDUCATION</span><h3>Opportunity to learn</h3><p>SRCA helps with tuition from nursery through Form 7 and provides uniforms, books, and other school essentials for families in need. It also mentors students and supports access to vocational and higher education where possible.</p></article><article class="simple-card" id="basic-needs"><span class="number">02 / BASIC HUMAN NEEDS</span><h3>A safer foundation</h3><p>SRCA repairs and reinforces homes, provides water tanks and washing sinks, and promotes hygiene. It works with local Church leaders to identify urgent needs and provide relief during emergencies.</p></article><article class="simple-card" id="job-creation"><span class="number">03 / JOB CREATION</span><h3>Skills for the future</h3><p>SRCA hires locally for its projects, providing income and practical work experience while carrying out services in the community.</p></article></div></div></section>
-<section class="wrap section" id="impact"><div class="story-grid"><div><p class="eyebrow">OUR COMMITMENT</p><h2>Financial oversight</h2></div><div class="prose"><p>The Lindley family provides most of SRCA’s funding, with additional support from charitable donors. A committee guides decisions in consultation with donors and partners.</p><p>SRCA reviews and approves expenditures and submits monthly financial reports to donors and authorities.</p></div></div></section>
-<section class="wrap section section-topless"><div class="callout"><div><p class="eyebrow light">WORK WITH US</p><h2>Let's make a difference together.</h2><p>There are many ways to support the work.</p></div><a class="button gold" href="/get-involved">Get involved <span>↗</span></a></div></section>
+<section id="our-story"><h2><% if (typeof content['story-title'] === 'string') { %><%= content['story-title'] %><% } else { %>How SRCA began<% } %></h2><div class="story-grid founders-story"><img class="founders-photo" src="<%= content['founders-photo']?.src ?? '/images/corey-and-janis-with-community-at-beach.jpg' %>" alt="<%= content['founders-photo']?.alt ?? 'Corey and Janis Lindley with community members by the shore' %>" loading="lazy"><div class="prose"><p><% if (typeof content['story-1'] === 'string') { %><%= content['story-1'] %><% } else { %><strong>Corey and Janis Lindley co-founded Solomon Rise &amp; Care Association</strong> <strong>with support from Solomon Islanders</strong> after seeing the needs of families during an 18-month mission for The Church of Jesus Christ of Latter-day Saints. The Lindley family continues to support the association financially.<% } %></p><p><% if (typeof content['story-2'] === 'string') { %><%= content['story-2'] %><% } else { %>Corey brought business and finance experience from his leadership roles at Nu Skin and doTERRA. Janis brought experience founding and supporting charities, including Bridle Up Hope Mapleton, which helps girls and women build confidence through work with horses.<% } %></p><p><% if (typeof content['story-3'] === 'string') { %><%= content['story-3'] %><% } else { %><strong>Local Church leaders, Relief Society members, and volunteers</strong> help identify families’ needs and bring urgent cases to SRCA’s attention. SRCA primarily serves Church members and also assists others in the wider community with guidance from Church leaders.<% } %></p></div></div></section>
+<section class="about-values" aria-labelledby="values-heading">
+  <h2 id="values-heading"><% if (typeof content['values-title'] === 'string') { %><%= content['values-title'] %><% } else { %>Our values<% } %></h2>
+  <ul class="values-grid path-grid compact-card-grid">
+    <% [
+      ['Faith in action', 'Gospel principles guide how we serve.'],
+      ['Compassion', 'We listen with empathy and treat people with respect.'],
+      ['Integrity', 'We make decisions honestly and take responsibility for them.'],
+      ['Self-reliance', 'We help families build the skills and experience to sustain their progress.'],
+      ['Family-centred support', 'We support families because strong families strengthen communities.']
+    ].forEach(([name, description], index) => { %>
+      <li class="simple-card">
+        <h3><%= content['value-' + (index + 1) + '-title'] ?? name %></h3>
+        <p><%= content['value-' + (index + 1) + '-copy'] ?? description %></p>
+      </li>
+    <% }) %>
+  </ul>
+</section>
+</div>
+</div>
+<section class="soft-section" id="impact" aria-labelledby="financial-oversight-heading">
+<div class="wrap section">
+  <h2 id="financial-oversight-heading"><% if (typeof content['financial-title'] === 'string') { %><%= content['financial-title'] %><% } else { %>Financial oversight<% } %></h2>
+  <div class="story-grid prose financial-oversight-copy">
+    <p><% if (typeof content['financial-1'] === 'string') { %><%= content['financial-1'] %><% } else { %>The Lindley family provides most of SRCA’s funding, with additional support from charitable donors. A committee guides decisions in consultation with donors and partners.<% } %></p>
+    <p><% if (typeof content['financial-2'] === 'string') { %><%= content['financial-2'] %><% } else { %>SRCA uses cash-based accounting, reviews and approves expenditures, and submits monthly financial reports to donors and authorities. Its company profile lists the charitable trust reference as <strong>CT 134 of 2026</strong>.<% } %></p>
+  </div>
+</div>
+</section>
+<div class="public-cream-band">
+<section class="wrap section" aria-labelledby="next-heading">
+  <h2 id="next-heading"><% if (typeof content['next-title'] === 'string') { %><%= content['next-title'] %><% } else { %>What’s Next<% } %></h2>
+  <p class="section-lead"><% if (typeof content['next-copy'] === 'string') { %><%= content['next-copy'] %><% } else { %>SRCA is planning two six-month pilots to test businesses it would own and operate. The pilots would give local residents hands-on work experience before they start businesses of their own. SRCA also plans to expand school sponsorships and bring more water and sanitation projects to rural communities.<% } %></p>
+  <div class="program-grid">
+    <article class="simple-card">
+      <h3><% if (typeof content['pilot-1-title'] === 'string') { %><%= content['pilot-1-title'] %><% } else { %>Café and shave ice shop<% } %></h3>
+      <p><% if (typeof content['pilot-1-copy'] === 'string') { %><%= content['pilot-1-copy'] %><% } else { %>SRCA’s women’s team would lead the shop. The team is exploring locations and working on rent estimates and a financial forecast.<% } %></p>
+    </article>
+    <article class="simple-card">
+      <h3><% if (typeof content['pilot-2-title'] === 'string') { %><%= content['pilot-2-title'] %><% } else { %>Farming and gardens<% } %></h3>
+      <p><% if (typeof content['pilot-2-copy'] === 'string') { %><%= content['pilot-2-copy'] %><% } else { %>The pilot would raise chickens and pigs and grow crops to sell in local markets.<% } %></p>
+    </article>
+  </div>
+</section>
+<div class="wrap section section-topless bottom-action">
+  <a class="button gold" href="/get-involved"><span class="editable-button-label"><% if (typeof content['bottom-button'] === 'string') { %><%= content['bottom-button'] %><% } else { %>Get involved<% } %></span> <span aria-hidden="true">→</span></a>
+</div>
+</div>
 </main><%- include('../partials/footer') %>

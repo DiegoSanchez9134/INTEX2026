@@ -1,1 +1,20 @@
-<%- include('../partials/head') %><%- include('../partials/public-nav') %><main id="main" class="auth-page"><div class="auth-card"><h1>My profile</h1><p>Profile management will be available when account access is ready.</p></div></main><%- include('../partials/footer') %>
+<%- include('../partials/admin-start') %>
+<% if (typeof demoUser !== 'undefined' && demoUser) { %>
+  <div class="simple-card">
+    <dl class="profile-details">
+      <div>
+        <dt>Name</dt>
+        <dd><%= demoUser.firstName %> <%= demoUser.lastName %></dd>
+      </div>
+      <div>
+        <dt>Email</dt>
+        <dd><%= demoUser.email %></dd>
+      </div>
+      <div>
+        <dt>Role</dt>
+        <dd><%= demoUser.role %></dd>
+      </div>
+    </dl>
+  </div>
+<% } %>
+<%- include('../partials/admin-end') %>

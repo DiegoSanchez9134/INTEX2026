@@ -4,3 +4,6 @@ node_modules/
 !.env.example
 .DS_Store
 coverage/
+data/page-content.local.json
+data/page-content.local.json.*.tmp
+data/page-content.local.json.photos/

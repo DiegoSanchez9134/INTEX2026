@@ -1,1 +1,37 @@
-<%- include('head') %><div class="workspace"><aside class="sidebar"><%- include('brand') %><p class="workspace-label"><%= typeof preview !== 'undefined' && preview ? 'LOCAL MOCK PREVIEW' : 'ADMIN WORKSPACE' %></p><nav aria-label="Admin navigation"><% [['/admin','Overview'],['/admin/projects','Projects'],['/admin/statistics','Statistics'],['/admin/finances','Finances'],['/admin/users','User Management'],['/admin/donors','Donor Page'],['/admin/content','Edit Page'],['/admin/communications','Communications']].forEach(([href, label]) => { const target = typeof preview !== 'undefined' && preview && href === '/admin/projects' ? '/dev/projects' : href === '/admin/donors' && typeof preview !== 'undefined' && preview ? '/dev/donors' : href; %><a href="<%= target %>" <%= (path === href || href === '/admin/donors' && path === '/dev/donors' || href === '/admin/projects' && (path.startsWith('/admin/projects/') || path === '/dev/projects' || path.startsWith('/dev/projects/'))) ? 'aria-current=page' : '' %>><%= label %></a><% }) %></nav><% if (typeof developmentWorkspace !== 'undefined' && developmentWorkspace && !(typeof preview !== 'undefined' && preview)) { %><div class="dev-workspace-links"><a href="/field">Field workspace ↗</a><a href="/">Public website ↗</a></div><% } %></aside><main id="main" class="workspace-main"><header class="workspace-heading"><div><p class="eyebrow"><%= typeof preview !== 'undefined' && preview ? 'LOCAL MOCK PREVIEW' : 'ADMIN WORKSPACE' %></p><h1><%= title %></h1></div><% if (typeof preview === 'undefined' || !preview) { %><a href="/profile">My profile</a><% } %></header>
+<%- include('head') %>
+<% const mockWorkspace = path.startsWith('/dev/'); %>
+<div class="workspace">
+  <aside class="sidebar">
+    <%- include('brand') %>
+    <p class="workspace-label"><%= mockWorkspace ? 'LOCAL MOCK PREVIEW' : 'ADMIN WORKSPACE' %></p>
+    <nav aria-label="Admin navigation">
+      <% [
+        ['/admin', 'Overview'],
+        ['/admin/projects', 'Projects'],
+        ['/admin/statistics', 'Statistics'],
+        ['/admin/finances', 'Finances'],
+        ['/admin/users', 'User Management'],
+        ['/admin/donors', 'Donor Page'],
+        ['/admin/content', 'Edit Page'],
+        ['/admin/communications', 'Communications'],
+        ['/profile', 'My Profile']
+      ].forEach(([href, label]) => {
+        const target = mockWorkspace && href === '/admin/projects' ? '/dev/projects'
+          : mockWorkspace && href === '/admin/donors' ? '/dev/donors' : href;
+        const active = path === target || href === '/admin/projects' && path.startsWith(target + '/');
+      %>
+      <a href="<%= target %>" <%= active ? 'aria-current=page' : '' %>><%= label %></a>
+      <% }) %>
+    </nav>
+    <% if (typeof developmentWorkspace !== 'undefined' && developmentWorkspace) { %>
+    <div class="dev-workspace-links"><a href="/">Public website ↗</a></div>
+    <% } %>
+  </aside>
+  <main id="main" class="workspace-main">
+    <% if (typeof demoUser !== 'undefined' && demoUser) { %>
+    <div class="admin-header-actions"><%- include('workspace-session') %></div>
+    <% } %>
+    <header class="workspace-heading">
+      <h1><%= title %></h1>
+    </header>
+    <%- include('workspace-account', { sessionInHeader: true }) %>

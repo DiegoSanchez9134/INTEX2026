@@ -1,1 +1,25 @@
-<%- include('../partials/admin-start') %><p>Manage public page content, stories, and media.</p><div class="simple-card"><h3>Drafts and publishing</h3><p>Page editing, consent checks, review, and version history will be connected here.</p></div><%- include('../partials/admin-end') %>
+<%- include('../partials/admin-start') %>
+<div class="page-editor" data-page-editor data-config="<%= JSON.stringify(typeof editorConfig === 'undefined' ? {} : editorConfig) %>">
+  <p>Hover over text or a photo and choose Edit. Save each edit to your draft, then publish when you’re ready.</p>
+  <div class="editor-toolbar">
+    <label for="editor-page">Page
+      <select id="editor-page">
+        <option value="home">Home</option>
+        <option value="about">About</option>
+        <option value="involved">Get Involved</option>
+      </select>
+    </label>
+    <div class="editor-devices" role="group" aria-label="Preview size">
+      <button type="button" class="button outline" data-preview-size="desktop" aria-pressed="true">Desktop</button>
+      <button type="button" class="button outline" data-preview-size="phone" aria-pressed="false">Phone</button>
+    </div>
+    <button type="button" class="button" id="editor-publish" disabled>Publish changes</button>
+  </div>
+  <p id="editor-status" role="status"></p>
+  <div class="editor-edit-controls"></div>
+  <div class="editor-preview-frame" data-size="desktop">
+    <iframe title="Editable website preview" sandbox="allow-same-origin" src="/"></iframe>
+  </div>
+</div>
+<script src="/js/page-editor.js" defer></script>
+<%- include('../partials/admin-end') %>

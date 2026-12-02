@@ -1,0 +1,8 @@
+<% if (typeof demoUser !== 'undefined' && demoUser) { %>
+  <div class="workspace-account-session">
+    <span><strong><%= demoUser.firstName %> <%= demoUser.lastName %></strong> · <%= demoUser.role %></span>
+    <form method="post" action="/logout">
+      <button class="button outline" type="submit">Log Out</button>
+    </form>
+  </div>
+<% } %>

@@ -2,6 +2,8 @@ const express = require('express');
 const requireWorkspaceAccess = require('../middleware/workspace-access');
 const { buildDonorPage } = require('../services/donors');
 const donorPreview = require('../data/donor-preview');
+const editorConfig = require('../data/page-editor');
+const { publishContent, validateChanges, storePhoto, uploadLimit } = require('../services/page-content');
 const router = express.Router();
 
 const projects = [
@@ -72,6 +74,11 @@ function readProjectForm(body) {
 }
 
 // Local mock-data project workspace. Preview and changes are unavailable in production.
+router.use(['/dev/projects', '/dev/messages'], (req, res, next) => {
+  if (process.env.NODE_ENV === 'production' || !res.locals.localDemo) return next('router');
+  return requireWorkspaceAccess(req, res, next);
+});
+
 router.get('/dev/projects', (req, res, next) => {
   if (process.env.NODE_ENV === 'production') return next();
   const allProjects = [...projects, ...completedProjects];
@@ -96,13 +103,13 @@ router.get('/dev/projects', (req, res, next) => {
 router.get('/dev/projects/new', (req, res, next) => {
   if (process.env.NODE_ENV === 'production') return next();
   res.set('Cache-Control', 'no-store');
-  res.render('admin/project-create', { title: 'Create a project', preview: true, provinces, projectTypes, employeeProfiles, formError: '', values: {} });
+  res.render('admin/project-create', { title: 'Create a project', preview: true, editMode: false, provinces, projectTypes, employeeProfiles, formError: '', values: {} });
 });
 router.post('/dev/projects', (req, res, next) => {
   if (process.env.NODE_ENV === 'production') return next();
   const { project, values } = readProjectForm(req.body);
   if (!isProjectReady(project)) {
-    res.status(400).set('Cache-Control', 'no-store').render('admin/project-create', { title: 'Create a project', preview: true, provinces, projectTypes, employeeProfiles, formError: 'Complete every field, choose at least one employee, and enter a budget greater than zero.', values });
+    res.status(400).set('Cache-Control', 'no-store').render('admin/project-create', { title: 'Create a project', preview: true, editMode: false, provinces, projectTypes, employeeProfiles, formError: 'Complete every field, choose at least one employee, and enter a budget greater than zero.', values });
     return;
   }
   const idBase = project.name.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 55) || 'new-project';
@@ -156,7 +163,7 @@ router.get('/dev/messages/:id', (req, res, next) => {
   res.render('admin/mock-chat', { title: `Chat with ${employee.name}`, employee, preview: true });
 });
 
-// Admin and field routes use the shared workspace guard.
+// Workspace routes use the shared workspace guard.
 const pages = [
   ['/profile', 'auth/profile', 'My Profile'],
   ['/admin', 'admin/overview', 'Overview'],
@@ -164,7 +171,6 @@ const pages = [
   ['/admin/statistics', 'admin/statistics', 'Statistics'],
   ['/admin/users', 'admin/users', 'User Management'],
   ['/admin/finances', 'admin/finances', 'Finances'],
-  ['/admin/content', 'admin/edit-page', 'Edit Page'],
   ['/admin/communications', 'admin/communications', 'Communications'],
   ['/field', 'field/home', 'Home'],
   ['/field/projects', 'field/projects', 'Projects'],
@@ -179,6 +185,28 @@ router.get('/admin/projects/:id', requireWorkspaceAccess, (req, res) => {
   if (!project) return res.status(404).render('errors/message', { title: 'Project not found', message: 'We could not find that project.' });
   res.render('admin/project-detail', { title: project.name, project, team: getEmployeeProfiles(project.employees), projectReady: isProjectReady(project) });
 });
+router.get('/admin/content', requireWorkspaceAccess, (req, res) => {
+  res.render('admin/edit-page', { title: 'Edit Page', editorConfig });
+});
+
+router.post('/admin/content/photos', requireWorkspaceAccess, express.raw({
+  type: ['image/jpeg', 'image/png', 'image/webp'],
+  limit: uploadLimit
+}), (req, res) => {
+  const src = storePhoto(req.body);
+  if (!src) return res.status(400).json({ message: 'Choose a JPEG, PNG, or WebP photo up to 5 MB.' });
+  return res.status(201).json({ src });
+});
+
+router.post('/admin/content/publish', requireWorkspaceAccess, express.json({ limit: '256kb' }), (req, res) => {
+  const changes = validateChanges(req.body);
+  if (!changes || !Object.values(changes).some(fields => Object.keys(fields).length)) {
+    return res.status(400).json({ message: 'There are no valid changes to publish.' });
+  }
+  publishContent(changes);
+  return res.json({ message: 'Changes published to the local website.' });
+});
+
 router.get('/admin/donors', requireWorkspaceAccess, (req, res) => {
   // The data stays fictional until a real repository and authorization exist.
   res.render('admin/donors', { title: 'Donor Page', ...buildDonorPage(donorPreview, req.query, '/admin/donors'), preview: true });
