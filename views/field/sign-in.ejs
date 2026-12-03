@@ -1,0 +1,14 @@
+<%- include('../partials/field-screen-start', { signedIn: false }) %>
+  <h1>Sign in</h1>
+  <% if (error) { %><p class="field-screen-error" role="alert"><%= error %></p><% } %>
+  <form class="field-sign-in" method="post" action="/login">
+    <input type="hidden" name="returnTo" value="/field">
+    <label for="field-email">Email</label>
+    <input id="field-email" name="email" type="email" autocomplete="username" required>
+    <label for="field-password">Password</label>
+    <input id="field-password" name="password" type="password" autocomplete="current-password" required>
+    <button type="submit">Sign in</button>
+  </form>
+</main>
+</body>
+</html>

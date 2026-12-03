@@ -1,4 +1,12 @@
-<% const content = typeof publishedContent === 'undefined' ? {} : publishedContent; %>
+<%
+const content = typeof publishedContent === 'undefined' ? {} : publishedContent;
+const submitted = typeof answers === 'undefined' ? {} : answers;
+const errors = typeof fieldErrors === 'undefined' ? {} : fieldErrors;
+const choices = field => [submitted[field] ?? []].flat().filter(value => typeof value === 'string');
+const value = field => choices(field)[0] ?? '';
+const invalid = field => errors[field] ? ` aria-invalid="true" aria-describedby="inquiry-error-${field}"` : '';
+const errorFor = field => include('../partials/inquiry-error', { field, error: errors[field] });
+%>
 <%- include('../partials/head') %><%- include('../partials/public-nav') %><main id="main">
 <%- include('../partials/split-banner', {
   heading: content.heading ?? 'Get involved',
@@ -19,66 +27,70 @@
 <div class="wrap section inquiry-layout">
 <h2 id="inquiry-heading"><% if (typeof content['inquiry-title'] === 'string') { %><%= content['inquiry-title'] %><% } else { %>Start a conversation<% } %></h2>
 <p class="section-lead"><% if (typeof content['inquiry'] === 'string') { %><%= content['inquiry'] %><% } else { %>Tell us how you’d like to help. The SRCA team will follow up to talk through what might be a good fit.<% } %></p>
-<form class="inquiry-form" data-inquiry-preview aria-describedby="inquiry-status">
-  <p id="inquiry-status" class="form-status">Form preview · submissions are not yet available</p>
+<form class="inquiry-form" method="post" action="/get-involved#inquiry" data-inquiry-form>
+  <% if (typeof inquiryStatus !== 'undefined' && inquiryStatus) { %>
+    <p class="form-status" role="status"><%= inquiryStatus %></p>
+  <% } %>
   <fieldset>
     <legend>Inquiry details</legend>
     <div class="form-grid">
       <label class="form-wide">Inquiry type
-        <select name="inquiry_type" required>
+        <select name="inquiry_type" required<%- invalid('inquiry_type') %>>
           <option value="">Select a type</option>
-          <option value="donor">Donor</option>
-          <option value="funder">Funder</option>
-          <option value="university">University</option>
-          <option value="business">Business</option>
-          <option value="volunteer-mentor">Volunteer or mentor</option>
-          <option value="other">Other</option>
+          <% if (value('inquiry_type') && !inquiryTypes.has(value('inquiry_type'))) { %>
+            <option value="<%= value('inquiry_type') %>" selected><%= value('inquiry_type') %> (unavailable)</option>
+          <% } %>
+          <% for (const [key, label] of inquiryTypes) { %>
+            <option value="<%= key %>"<%= value('inquiry_type') === key ? ' selected' : '' %>><%= label %></option>
+          <% } %>
         </select>
+        <%- errorFor('inquiry_type') %>
       </label>
-      <label>First name<input name="first_name" autocomplete="given-name" required></label>
-      <label>Last name<input name="last_name" autocomplete="family-name" required></label>
-      <label>Email<input type="email" name="email" autocomplete="email" required></label>
-      <label>Phone <span>(optional)</span><input type="tel" name="phone" autocomplete="tel"></label>
-      <label>Organization <span>(if applicable)</span><input name="organization_name" autocomplete="organization"></label>
-      <label>Role or position <span>(if applicable)</span><input name="role_or_position" autocomplete="organization-title"></label>
+      <label>First name<input name="first_name" autocomplete="given-name" required value="<%= value('first_name') %>"<%- invalid('first_name') %>><%- errorFor('first_name') %></label>
+      <label>Last name<input name="last_name" autocomplete="family-name" required value="<%= value('last_name') %>"<%- invalid('last_name') %>><%- errorFor('last_name') %></label>
+      <label>Email<input type="<%= errors.email ? 'text' : 'email' %>" inputmode="email" name="email" autocomplete="email" required value="<%= value('email') %>"<%- invalid('email') %>><%- errorFor('email') %></label>
+      <label>Phone <span>(optional)</span><input type="tel" name="phone" autocomplete="tel" value="<%= value('phone') %>"<%- invalid('phone') %>><%- errorFor('phone') %></label>
+      <label>Organization <span>(if applicable)</span><input name="organization_name" autocomplete="organization" value="<%= value('organization_name') %>"<%- invalid('organization_name') %>><%- errorFor('organization_name') %></label>
+      <label>Role or position <span>(if applicable)</span><input name="role_or_position" autocomplete="organization-title" value="<%= value('role_or_position') %>"<%- invalid('role_or_position') %>><%- errorFor('role_or_position') %></label>
       <label>Country
-        <select name="country" autocomplete="country" required>
+        <select name="country" autocomplete="country" required<%- invalid('country') %>>
           <option value="">Select a country</option>
-          <%- include('../partials/inquiry-country-options') %>
+          <% const selectedCountry = value('country'); %>
+          <% if (selectedCountry && !countries.has(selectedCountry)) { %>
+            <option value="<%= selectedCountry %>" selected><%= selectedCountry %> (unavailable)</option>
+          <% } %>
+          <% const countryOptions = include('../partials/inquiry-country-options'); %>
+          <%- countries.has(selectedCountry)
+            ? countryOptions.replace(`value="${selectedCountry}"`, `value="${selectedCountry}" selected`)
+            : countryOptions %>
         </select>
+        <%- errorFor('country') %>
       </label>
-      <label>State or province <span>(if applicable)</span><input name="state_province" autocomplete="address-level1"></label>
+      <label>State or province <span>(if applicable)</span><input name="state_province" autocomplete="address-level1" value="<%= value('state_province') %>"<%- invalid('state_province') %>><%- errorFor('state_province') %></label>
       <fieldset class="form-wide form-grid inquiry-conditional" data-inquiry-types="donor funder">
         <legend>Potential giving range <span>(optional)</span></legend>
-        <label>Minimum amount<input type="number" name="giving_range_min" min="0" step="any"></label>
-        <label>Maximum amount<input type="number" name="giving_range_max" min="0" step="any"></label>
+        <label>Minimum amount<input inputmode="decimal" name="giving_range_min" value="<%= value('giving_range_min') %>"<%- invalid('giving_range_min') %>><%- errorFor('giving_range_min') %></label>
+        <label>Maximum amount<input inputmode="decimal" name="giving_range_max" value="<%= value('giving_range_max') %>"<%- invalid('giving_range_max') %>><%- errorFor('giving_range_max') %></label>
       </fieldset>
       <fieldset class="form-wide form-grid inquiry-conditional" data-inquiry-types="university">
         <legend>University details</legend>
-        <label>University<input name="university"></label>
-        <label>Program<input name="program"></label>
+        <label>University<input name="university" value="<%= value('university') %>"<%- invalid('university') %>><%- errorFor('university') %></label>
+        <label>Program<input name="program" value="<%= value('program') %>"<%- invalid('program') %>><%- errorFor('program') %></label>
       </fieldset>
-      <fieldset class="form-wide inquiry-choices">
-        <legend>Pillars of interest <span>(select all that apply)</span></legend>
-        <div class="checkbox-row">
-          <label><input type="checkbox" name="pillars" value="education"> Education</label>
-          <label><input type="checkbox" name="pillars" value="basic-human-needs"> Basic Human Needs</label>
-          <label><input type="checkbox" name="pillars" value="job-creation"> Job Creation</label>
-        </div>
-      </fieldset>
-      <fieldset class="form-wide inquiry-choices">
-        <legend>Types of support <span>(select all that apply)</span></legend>
-        <div class="checkbox-row">
-          <% ['Funding', 'Student Projects', 'Volunteering', 'Partnership', 'Mentoring', 'Expertise', 'In-kind'].forEach(type => { %>
-          <label><input type="checkbox" name="support_types" value="<%= type %>"> <%= type %></label>
-          <% }) %>
-        </div>
-      </fieldset>
-      <label class="form-wide">Message<textarea name="inquiry_message" rows="5" required></textarea></label>
-      <label class="form-wide check"><input type="checkbox" name="newsletter_opt_in"> I would like to receive updates. <span>(optional)</span></label>
-      <label class="form-wide check"><input type="checkbox" name="contact_consent" required> I consent to being contacted about this inquiry.</label>
+      <%- include('../partials/inquiry-choices', {
+        field: 'pillars', legend: 'Pillars of interest', options: pillarNames,
+        selected: choices('pillars'), invalid, errorFor,
+      }) %>
+      <%- include('../partials/inquiry-choices', {
+        field: 'support_types', legend: 'Types of support', options: Array.from(supportTypes, option => [option, option]),
+        selected: choices('support_types'), invalid, errorFor,
+      }) %>
+      <label class="form-wide">Message<textarea name="inquiry_message" rows="5" required<%- invalid('inquiry_message') %>>
+<%= value('inquiry_message') %></textarea><%- errorFor('inquiry_message') %></label>
+      <label class="form-wide check"><input type="checkbox" name="newsletter_opt_in"<%= choices('newsletter_opt_in').includes('on') ? ' checked' : '' %><%- invalid('newsletter_opt_in') %>> I would like to receive updates. <span>(optional)</span><%- errorFor('newsletter_opt_in') %></label>
+      <label class="form-wide check"><input type="checkbox" name="contact_consent" required<%= choices('contact_consent').includes('on') ? ' checked' : '' %><%- invalid('contact_consent') %>> I consent to being contacted about this inquiry.<%- errorFor('contact_consent') %></label>
     </div>
-    <button class="button gold" type="submit" disabled>Send inquiry</button>
+    <button class="button gold" type="submit">Send inquiry</button>
   </fieldset>
 </form>
 </div>

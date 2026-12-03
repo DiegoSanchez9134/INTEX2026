@@ -5,7 +5,7 @@
     <h1>Admin Login</h1>
     <% if (typeof error !== 'undefined' && error) { %><p class="form-status" role="alert"><%= error %></p><% } %>
     <%- include('../partials/account-preview-form', { creatingAccount: false, previewOnly: typeof localDemo === 'undefined' || !localDemo }) %>
-    <p class="auth-switch"><a href="/accept-invitation">Accept Invitation</a></p>
+    <p class="auth-switch"><a href="/signup">Request Admin Access</a></p>
   </div>
 </main>
 <%- include('../partials/footer') %>

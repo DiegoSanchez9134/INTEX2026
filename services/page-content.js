@@ -45,10 +45,6 @@ function storePhoto(bytes) {
   return uploadPrefix + name;
 }
 
-function isPublishedPhoto(src) {
-  return Object.values(readContent()).some(page => Object.values(page).some(value => value?.src === src));
-}
-
 function readContent() {
   try {
     return JSON.parse(fs.readFileSync(contentFile(), 'utf8'));
@@ -96,4 +92,4 @@ function publishContent(changes) {
   }
 }
 
-module.exports = { readContent, publishContent, validateChanges, storePhoto, uploadedPhotoPath, uploadPrefix, uploadLimit, isPublishedPhoto };
+module.exports = { readContent, publishContent, validateChanges, storePhoto, uploadedPhotoPath, uploadPrefix, uploadLimit };

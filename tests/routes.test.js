@@ -69,7 +69,7 @@ test('the local demo admin can sign in, open both workspaces, and log out', asyn
   assert.equal(logout.headers.get('location'), '/login');
   for (const route of ['/admin', '/field']) {
     const signedOut = await fetch(base + route, { headers, redirect: 'manual' });
-    assert.equal(signedOut.headers.get('location'), '/login');
+    assert.equal(signedOut.headers.get('location'), route === '/field' ? '/login?returnTo=%2Ffield' : '/login');
   }
 });
 test('workspace access fails closed in production and reference files are not public', async () => {

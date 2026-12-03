@@ -807,3 +807,19 @@
     grid-column: 1 / -1;
   }
 }
+
+.inquiry-form [aria-invalid="true"] {
+  outline: 2px solid #9e2925;
+  outline-offset: 2px;
+}
+
+.inquiry-form .inquiry-error {
+  display: block;
+  margin-top: 8px;
+  color: #9e2925;
+  font-weight: 600;
+}
+
+.inquiry-form .inquiry-error a {
+  color: inherit;
+}

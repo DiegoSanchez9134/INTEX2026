@@ -1,0 +1,14 @@
+<fieldset class="form-wide inquiry-choices"<%- invalid(field) %>>
+  <legend><%= legend %> <span>(select all that apply)</span></legend>
+  <div class="checkbox-row">
+    <% for (const [key, label] of options) { %>
+      <label><input type="checkbox" name="<%= field %>" value="<%= key %>"<%= selected.includes(key) ? ' checked' : '' %>> <%= label %></label>
+    <% } %>
+    <% for (const key of new Set(selected)) { %>
+      <% if (!Array.from(options).some(([option]) => option === key)) { %>
+        <label><input type="checkbox" name="<%= field %>" value="<%= key %>" checked> <%= key %> (unavailable)</label>
+      <% } %>
+    <% } %>
+  </div>
+  <%- errorFor(field) %>
+</fieldset>

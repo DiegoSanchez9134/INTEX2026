@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title><%= title %> | SRCA Field Workspace</title>
+  <link rel="icon" href="/images/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/field-screen.css">
+</head>
+<body>
+<header class="field-screen-header">
+  <div class="field-screen-bar">
+    <span class="field-screen-brand"><img src="/images/mark.svg" width="32" height="32" alt="">Field Workspace</span>
+    <% if (signedIn) { %>
+      <form method="post" action="/logout">
+        <input type="hidden" name="returnTo" value="/field">
+        <button class="field-screen-signout" type="submit">Sign out</button>
+      </form>
+    <% } %>
+  </div>
+</header>
+<main id="main" class="field-screen-main">

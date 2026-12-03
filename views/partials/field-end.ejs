@@ -1,1 +1,1 @@
-</main><nav class="field-nav" aria-label="Field navigation"><% [['/field','Home'],['/field/projects','Projects'],['/field/reporting','Reporting']].forEach(([href,label]) => { %><a href="<%= href %>" <%= (path === href || href === '/field/projects' && path.startsWith('/field/projects/')) ? 'aria-current=page' : '' %>><%= label %></a><% }) %></nav></div></body></html>
+</main><%- include('field-nav') %></div></body></html>

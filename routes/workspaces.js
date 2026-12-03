@@ -1,8 +1,10 @@
 const express = require('express');
+const { assignmentsFor, assignedProjects } = require('../services/field-projects');
 const requireWorkspaceAccess = require('../middleware/workspace-access');
 const { buildDonorPage } = require('../services/donors');
 const donorPreview = require('../data/donor-preview');
 const editorConfig = require('../data/page-editor');
+const { publishDatabaseContent } = require('../services/cms-content');
 const { publishContent, validateChanges, storePhoto, uploadLimit } = require('../services/page-content');
 const router = express.Router();
 
@@ -287,15 +289,43 @@ router.get('/dev/employees/:id', (req, res, next) => {
   res.render('admin/employee-profile', { title: employee.name, employee: profile, preview: true, returnTo: employeeReturnTo(req.query.returnTo, '/dev/statistics?view=employees') });
 });
 
+router.get('/field', (req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  if (!res.locals.localDemo) return requireWorkspaceAccess(req, res, next);
+  const user = res.locals.fieldUser || res.locals.demoUser;
+  if (!user) return res.redirect('/login?returnTo=%2Ffield');
+
+  const showPast = req.query.tab === 'past';
+  return assignedProjects(req.app.locals.db, user, showPast)
+    .then(assigned => res.render('field/home', { title: 'My projects', showPast, assigned }))
+    .catch(error => {
+      console.error('Field projects unavailable:', error.code || error.name);
+      return res.status(503).render('field/home', { title: 'My projects', showPast, assigned: null });
+    });
+});
+
+function renderFieldProject(req, res) {
+  return res.render('field/project-detail', { title: 'Project' });
+}
+
+router.get('/field/projects/:id', async (req, res) => {
+  const worker = res.locals.fieldUser;
+  if (!worker) return requireWorkspaceAccess(req, res, () => renderFieldProject(req, res));
+  res.set('Cache-Control', 'no-store');
+  const id = Number(req.params.id);
+  if (!/^\d+$/.test(req.params.id) || id < 1 || id > 2147483647) return res.sendStatus(404);
+  const assignment = await assignmentsFor(req.app.locals.db, worker.userId).where('project_id', id)
+    .where('assigned_date', '<=', req.app.locals.db.raw('CURRENT_DATE')).first('assignment_id');
+  return assignment ? renderFieldProject(req, res) : res.sendStatus(404);
+});
+
 // Workspace routes use the shared workspace guard.
 const pages = [
   ['/profile', 'auth/profile', 'My Profile'],
   ['/admin', 'admin/overview', 'Overview'],
   ['/admin/projects', 'admin/projects', 'Projects'],
   ['/admin/communications', 'admin/communications', 'Communications'],
-  ['/field', 'field/home', 'Home'],
   ['/field/projects', 'field/projects', 'Projects'],
-  ['/field/projects/:id', 'field/project-detail', 'Project'],
   ['/field/reporting', 'field/reporting', 'Reporting']
 ];
 pages.forEach(([url, view, title]) => {
@@ -322,13 +352,23 @@ router.post('/admin/content/photos', requireWorkspaceAccess, express.raw({
   return res.status(201).json({ src });
 });
 
-router.post('/admin/content/publish', requireWorkspaceAccess, express.json({ limit: '256kb' }), (req, res) => {
+router.post('/admin/content/publish', requireWorkspaceAccess, express.json({ limit: '256kb' }), async (req, res) => {
   const changes = validateChanges(req.body);
   if (!changes || !Object.values(changes).some(fields => Object.keys(fields).length)) {
     return res.status(400).json({ message: 'There are no valid changes to publish.' });
   }
-  publishContent(changes);
-  return res.json({ message: 'Changes published to the local website.' });
+  const { db, localDatabase } = req.app.locals;
+  if (db && !localDatabase) {
+    return res.status(503).json({ message: 'Demo publishing requires a local database.' });
+  }
+  try {
+    if (db) await publishDatabaseContent(db, changes, res.locals.demoUser.userId);
+    else publishContent(changes);
+    return res.json({ message: 'Changes published to the local website.' });
+  } catch (error) {
+    console.error('CMS publish failed:', error.code || error.name);
+    return res.status(503).json({ message: 'Changes could not be saved. Please try again.' });
+  }
 });
 
 router.get('/admin/employees/:id', requireWorkspaceAccess, (req, res) => {

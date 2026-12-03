@@ -1,1 +1,30 @@
-<%- include('../partials/field-start') %><p>Record your work and stay connected with your team.</p><div class="simple-card"><h3>Your work</h3><p>Assigned projects, pending reports, and feedback will appear here when field reporting is ready.</p></div><%- include('../partials/field-end') %>
+<%
+const past = typeof showPast !== 'undefined' && showPast;
+const projects = typeof assigned === 'undefined' ? [] : assigned;
+%>
+<%- include('../partials/field-screen-start', { signedIn: true }) %>
+  <h1>My projects</h1>
+  <nav class="field-project-tabs" aria-label="Project status">
+    <a href="/field"<%- past ? '' : ' aria-current="page"' %>>Current</a>
+    <a href="/field?tab=past"<%- past ? ' aria-current="page"' : '' %>>Past</a>
+  </nav>
+  <% if (projects === null) { %>
+    <p>Project assignments are temporarily unavailable.</p>
+  <% } else if (!projects.length) { %>
+    <p><%= past ? 'No past projects assigned to you.' : 'No current projects assigned to you.' %></p>
+  <% } else { %>
+    <ul class="field-project-rows">
+      <% for (const project of projects) { %>
+        <li><a href="/field/projects/<%= project.id %>">
+          <strong><%= project.name %></strong>
+          <span><%= project.location %></span>
+        </a></li>
+      <% } %>
+    </ul>
+  <% } %>
+</main>
+<% if (typeof fieldUser === 'undefined' || !fieldUser) { %>
+  <%- include('../partials/field-nav') %>
+<% } %>
+</body>
+</html>

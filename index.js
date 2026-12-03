@@ -1,5 +1,6 @@
 const express = require('express');
 const path = require('path');
+const { userInfo } = require('node:os');
 const publicRoutes = require('./routes/public');
 const workspaceRoutes = require('./routes/workspaces');
 const { demoSession } = require('./middleware/demo-session');
@@ -34,11 +35,22 @@ const dbSettings = {
   password: process.env.DATABASE_PASSWORD,
 };
 
+// A plain local start can use Postgres.app without supplying connection variables.
+if (require.main === module && app.get('env') === 'development'
+    && !['HOST', 'PORT', 'NAME', 'USER', 'PASSWORD'].some(key => process.env['DATABASE_' + key] !== undefined)) {
+  dbSettings.host = '127.0.0.1';
+  dbSettings.database = 'srca';
+  dbSettings.user = userInfo().username;
+}
+
+const localDatabase = app.get('env') === 'development'
+  && ['127.0.0.1', 'localhost', '::1'].includes(dbSettings.host);
+
 const dbConfigured = [
   dbSettings.host,
   dbSettings.database,
   dbSettings.user,
-  dbSettings.password,
+  localDatabase || dbSettings.password,
 ].every(Boolean);
 
 const db = dbConfigured
@@ -46,7 +58,7 @@ const db = dbConfigured
       client: 'pg',
       connection: {
         ...dbSettings,
-        ssl: {
+        ssl: localDatabase ? false : {
           ca: readFileSync(path.join(__dirname, 'srca-rds-ca.pem'), 'utf8'),
           rejectUnauthorized: true,
         },
@@ -79,6 +91,8 @@ app.get('/health/ready', async (_req, res) => {
   }
 });
 
+app.locals.db = db;
+app.locals.localDatabase = localDatabase;
 app.use(publicRoutes);
 
 app.use(require('./routes/donor-preview'));

@@ -1,7 +1,26 @@
 <%- include('../partials/admin-start') %>
+<% if (typeof approvalToken !== 'undefined' && approvalToken) { %>
+  <section class="users-page" aria-labelledby="admin-requests-heading">
+    <h2 id="admin-requests-heading">Admin access requests</h2>
+    <% if (!requests.length) { %><p>No pending requests.</p><% } else { %>
+      <p>Verify the requester’s identity before granting admin access.</p>
+      <ul>
+        <% for (const request of requests) { %>
+          <li>
+            <%= request.first_name %> <%= request.last_name %> (<%= request.email %>)
+            <form method="post" action="/admin/users/<%= request.user_id %>/approve">
+              <input type="hidden" name="approval_token" value="<%= approvalToken %>">
+              <button class="user-button user-button-primary" type="submit">Approve admin access</button>
+            </form>
+          </li>
+        <% } %>
+      </ul>
+    <% } %>
+  </section>
+<% } %>
 <section class="users-page" aria-labelledby="users-subtitle">
   <div class="users-intro"><div><p id="users-subtitle">Create, view, edit and delete accounts. Each account has one permission role.</p></div><button type="button" class="user-button user-button-primary" data-open-user-dialog>+ Add User</button></div>
-  <div class="users-status" role="status"><strong>Account data is not connected yet.</strong> This is a preview of the account form; no users can be viewed or changed until authentication and the database are integrated.</div>
+  <div class="users-status" role="status"><strong>The general user directory is a preview.</strong> Admin access requests are managed above when a local database is configured.</div>
   <div class="users-stats" aria-label="Account summary">
     <% [['Total users','Registered accounts'], ['Board Members','Organization management'], ['Field Staff','Field operations'], ['Registered Users','Base access']].forEach(([label, note]) => { %><article class="users-stat"><div><%= label %></div><strong aria-label="Unavailable">—</strong><small><%= note %></small></article><% }) %>
   </div>

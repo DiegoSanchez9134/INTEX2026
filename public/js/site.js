@@ -42,11 +42,11 @@ if (impactCarousel) {
   restartRotation();
 }
 
-const inquiryPreview = document.querySelector('[data-inquiry-preview]');
+const inquiryForm = document.querySelector('[data-inquiry-form]');
 
-if (inquiryPreview) {
-  const inquiryType = inquiryPreview.elements.inquiry_type;
-  const conditionalSections = inquiryPreview.querySelectorAll('[data-inquiry-types]');
+if (inquiryForm) {
+  const inquiryType = inquiryForm.elements.inquiry_type;
+  const conditionalSections = inquiryForm.querySelectorAll('[data-inquiry-types]');
 
   function updateInquirySections() {
     conditionalSections.forEach(section => {
@@ -57,7 +57,6 @@ if (inquiryPreview) {
   }
 
   inquiryType.addEventListener('change', updateInquirySections);
-  inquiryPreview.addEventListener('submit', event => event.preventDefault());
   updateInquirySections();
 }
 

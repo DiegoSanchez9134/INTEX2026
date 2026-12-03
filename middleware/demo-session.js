@@ -1,4 +1,5 @@
 const session = require('express-session');
+const { localAdminDatabase, sessionAccount } = require('../services/admin-access');
 const { randomBytes } = require('node:crypto');
 
 const cookieName = 'srca.demo';
@@ -22,12 +23,29 @@ function demoSession(req, res, next) {
   const loopback = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(address);
   res.locals.localDemo = req.app.get('env') === 'development' && loopback;
   res.locals.demoUser = null;
+  res.locals.fieldUser = null;
   if (!res.locals.localDemo) return next();
 
   return localSession(req, res, error => {
     if (error) return next(error);
-    if (req.session.demoAdmin) res.locals.demoUser = account;
-    next();
+    if (req.session.demoAdmin) {
+      res.locals.demoUser = account;
+      return next();
+    }
+
+    const db = localAdminDatabase(req.app);
+    const fieldWorker = Boolean(req.session.fieldUserId);
+    const userId = fieldWorker ? req.session.fieldUserId : req.session.adminUserId;
+    if (!db || !userId) return next();
+    sessionAccount(db, userId, fieldWorker).then(user => {
+      if (user) {
+        res.locals[fieldWorker ? 'fieldUser' : 'demoUser'] = {
+          userId: user.user_id, firstName: user.first_name, lastName: user.last_name,
+          email: user.email, role: fieldWorker ? 'Worker' : 'Admin',
+        };
+      }
+      next();
+    }).catch(next);
   });
 }
 

@@ -2,8 +2,25 @@
 <%- include('../partials/public-nav') %>
 <main id="main" class="auth-page">
   <div class="auth-card">
-    <h1>Accept Invitation</h1>
-    <%- include('../partials/account-preview-form', { creatingAccount: true, previewOnly: true }) %>
+    <h1>Request Admin Access</h1>
+    <% if (message) { %><p class="form-status" role="status"><%= message %></p><% } %>
+    <% if (enabled) { %>
+      <form class="auth-form" method="post" action="/signup">
+        <fieldset>
+          <label for="first-name">First name</label>
+          <input id="first-name" name="first_name" autocomplete="given-name" maxlength="120" required>
+          <label for="last-name">Last name</label>
+          <input id="last-name" name="last_name" autocomplete="family-name" maxlength="120" required>
+          <label for="email">Email</label>
+          <input id="email" name="email" type="email" autocomplete="email" maxlength="254" required>
+          <label for="password">Password (at least 12 characters)</label>
+          <input id="password" name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
+          <button class="button gold" type="submit">Request access</button>
+        </fieldset>
+      </form>
+    <% } else { %>
+      <p>Admin access requests require a local database connection.</p>
+    <% } %>
     <p class="auth-switch"><a href="/login">Back to Admin Login</a></p>
   </div>
 </main>

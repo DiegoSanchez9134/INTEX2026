@@ -1,0 +1,110 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color: #173729;
+  background: #eee9dc;
+  --forest: #173d30;
+  --gold: #a67c2b;
+  --line: #d8d1bd;
+}
+
+* { box-sizing: border-box; }
+body {
+  display: flex;
+  flex-direction: column;
+  max-width: 420px;
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin: 0 auto;
+  background: #faf6ea;
+}
+button, input { font: inherit; }
+a { color: inherit; }
+:focus-visible { outline: 2px solid #a67c2b; outline-offset: 3px; }
+
+.field-screen-header { background: var(--forest); color: #fff; }
+.field-screen-bar,
+.field-screen-main {
+  padding-inline: 16px;
+}
+.field-screen-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 60px;
+}
+.field-screen-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+}
+.field-screen-signout {
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.field-screen-main { flex: 1; padding-block: 24px; }
+h1 { margin: 0 0 16px; font-size: 1.75rem; }
+
+.field-sign-in { display: grid; gap: 8px; }
+.field-sign-in label { font-weight: 600; }
+.field-sign-in input {
+  width: 100%;
+  min-height: 48px;
+  margin-bottom: 8px;
+  padding: 10px;
+  border: 1px solid #797a6a;
+  border-radius: 4px;
+  background: #fffdf6;
+}
+.field-sign-in button {
+  min-height: 48px;
+  margin-top: 4px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--forest);
+  color: #fff;
+  font-weight: 700;
+  cursor: pointer;
+}
+.field-screen-error { color: #9e2925; }
+
+.field-project-tabs {
+  display: flex;
+  gap: 18px;
+  border-bottom: 1px solid var(--line);
+}
+.field-project-tabs a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: 8px;
+  border-bottom: 2px solid transparent;
+  text-decoration: none;
+}
+.field-project-tabs [aria-current] { border-bottom-color: var(--gold); font-weight: 700; }
+.field-project-rows { list-style: none; padding: 0; margin: 0; }
+.field-project-rows a {
+  display: grid;
+  gap: 2px;
+  min-height: 64px;
+  padding: 12px 4px;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+.field-project-rows a:hover strong { text-decoration: underline; }
+.field-project-rows span { color: #4b5144; font-size: .9rem; }
+
+.field-nav {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  border-top: 1px solid var(--line);
+}
+.field-nav a { display: flex; align-items: center; min-height: 44px; padding-inline: 8px; }
