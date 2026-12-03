@@ -16,7 +16,7 @@ async function getUserDirectory(db, query) {
   if (!roles.some(role => role.role_name === filters.role)) filters.role = '';
 
   function filtered() {
-    const q = db('user_account as u');
+    const q = db('user_account as u').whereNull('u.removed_at');
     if (filters.search) {
       const pattern = `%${filters.search.replace(/[\\%_]/g, '\\$&')}%`;
       q.whereRaw("(u.first_name ILIKE ? ESCAPE '\\' OR u.last_name ILIKE ? ESCAPE '\\' OR u.email ILIKE ? ESCAPE '\\' OR concat_ws(' ', u.first_name, u.last_name) ILIKE ? ESCAPE '\\')", [pattern, pattern, pattern, pattern]);
@@ -27,7 +27,7 @@ async function getUserDirectory(db, query) {
   }
 
   const [statsResult, countResult] = await Promise.all([
-    db('user_account').select(db.raw("count(*)::integer as total, count(*) filter (where account_status = 'Active')::integer as active, count(*) filter (where account_status = 'Invited')::integer as invited, count(*) filter (where account_status in ('Suspended', 'Deactivated'))::integer as inactive" )).first(),
+    db('user_account').whereNull('removed_at').select(db.raw("count(*)::integer as total, count(*) filter (where account_status = 'Active')::integer as active, count(*) filter (where account_status = 'Invited')::integer as invited, count(*) filter (where account_status in ('Suspended', 'Deactivated'))::integer as inactive" )).first(),
     filtered().count({ count: 'u.user_id' }).first()
   ]);
   const total = Number(countResult.count);

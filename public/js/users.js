@@ -1,28 +1,153 @@
 (() => {
-  const dialog = document.querySelector('[data-user-dialog]');
-  const open = document.querySelector('[data-open-user-dialog]');
-  if (!dialog || !open) return;
-  const role = dialog.querySelector('#user-role');
-  const fields = dialog.querySelector('[data-user-fields]');
-  const guidance = dialog.querySelector('[data-role-guidance]');
-  const note = dialog.querySelector('[data-role-note]');
-  const describe = value => {
-    if (value === 'Tech') return 'Full system access, including all Board Member permissions.';
-    if (value === 'Board Member') return 'Organization management and all Field Staff permissions.';
-    if (value === 'Field Staff') return 'Field workspace and internal read-only directory access.';
-    return 'Public website and personal profile access.';
-  };
-  open.addEventListener('click', () => { dialog.showModal(); role.focus(); });
-  dialog.querySelectorAll('[data-close-user-dialog]').forEach(button => button.addEventListener('click', () => dialog.close()));
-  role.addEventListener('change', () => {
-    fields.hidden = !role.value;
-    guidance.hidden = Boolean(role.value);
-    note.textContent = role.value ? describe(role.value) : '';
+  const page = document.querySelector('.users-page');
+  if (!page) return;
+  const viewDialog = page.querySelector('[data-view-dialog]');
+  const viewContent = page.querySelector('[data-view-content]');
+  const editDialog = page.querySelector('[data-edit-dialog]');
+  const editContent = page.querySelector('[data-edit-content]');
+  const deleteDialog = page.querySelector('[data-delete-dialog]');
+  const feedback = page.querySelector('[data-users-feedback]');
+  if (page.dataset.usersVersion !== '3') {
+    const warning = document.createElement('div');
+    warning.className = 'user-error'; warning.setAttribute('role', 'alert');
+    warning.textContent = 'This server is running an older version. Stop it with Ctrl+C and restart node index.js before using user management.';
+    page.querySelector('.users-intro')?.after(warning);
+    page.addEventListener('click', event => {
+      if (event.target.closest('[data-view-user], [data-edit-user], [data-delete-user], .users-intro a')) {
+        event.preventDefault(); warning.scrollIntoView({ block: 'nearest' });
+      }
+    });
+    return;
+  }
+  let lastTrigger = null;
+  let updateSerial = 0;
+
+  function say(message) { if (feedback) feedback.textContent = message; }
+  function errorMessage(doc, fallback) {
+    return doc?.querySelector('.user-error')?.textContent.trim() || doc?.querySelector('main .auth-card p:not(.eyebrow)')?.textContent.trim() || doc?.querySelector('main p')?.textContent.trim() || fallback;
+  }
+  async function fetchDocument(url, options) {
+    const response = await fetch(url, options);
+    if (new URL(response.url).pathname === '/login') { window.location.assign(response.url); throw new Error('Your session has expired.'); }
+    if (response.headers.get('content-type')?.includes('application/json')) return { response, data: await response.json(), doc: null };
+    return { response, doc: new DOMParser().parseFromString(await response.text(), 'text/html') };
+  }
+  async function refreshDirectory(url, { push = false, stats = false } = {}) {
+    const serial = ++updateSerial;
+    const region = page.querySelector('[data-users-region]');
+    region?.setAttribute('aria-busy', 'true');
+    try {
+      const { response, doc } = await fetchDocument(url);
+      if (!response.ok || !doc.querySelector('[data-users-region]')) throw new Error(errorMessage(doc, 'Could not load users.'));
+      if (serial !== updateSerial) return;
+      page.querySelector('[data-users-region]').replaceWith(doc.querySelector('[data-users-region]'));
+      if (stats && page.querySelector('.users-stats') && doc.querySelector('.users-stats')) page.querySelector('.users-stats').replaceWith(doc.querySelector('.users-stats'));
+      if (push) history.pushState({}, '', url);
+      say('');
+    } finally {
+      if (serial === updateSerial) page.querySelector('[data-users-region]')?.setAttribute('aria-busy', 'false');
+    }
+  }
+  function showError(content, message) {
+    let error = content.querySelector('[data-request-error]');
+    if (!error) { error = document.createElement('p'); error.className = 'user-error'; error.setAttribute('role', 'alert'); error.tabIndex = -1; error.dataset.requestError = ''; content.prepend(error); }
+    error.textContent = message; error.focus(); error.scrollIntoView({ block: 'nearest' });
+  }
+  function closeDialog(dialog) { if (dialog?.open) dialog.close(); }
+  page.addEventListener('click', async event => {
+    const pageLink = event.target.closest('.users-pagination a');
+    if (pageLink && !event.ctrlKey && !event.metaKey && !event.shiftKey && event.button === 0) {
+      event.preventDefault();
+      try {
+        const direction = pageLink.dataset.pageDirection;
+        await refreshDirectory(pageLink.href, { push: true });
+        const target = page.querySelector(`.users-pagination a[data-page-direction="${direction}"]`) || page.querySelector('.users-pagination');
+        target?.focus({ preventScroll: true });
+      }
+      catch (error) { say(error.message || 'Could not load users.'); }
+      return;
+    }
+    const viewLink = event.target.closest('[data-view-user]');
+    if (viewLink && viewDialog?.showModal && !event.ctrlKey && !event.metaKey && !event.shiftKey && event.button === 0) {
+      event.preventDefault(); lastTrigger = viewLink;
+      viewContent.textContent = 'Loading…'; viewDialog.showModal();
+      try {
+        const { response, doc } = await fetchDocument(viewLink.href);
+        const card = doc.querySelector('.user-detail-card');
+        if (!response.ok || !card) throw new Error(errorMessage(doc, 'Could not load this user.'));
+        viewContent.replaceChildren(card);
+      } catch (error) { viewContent.textContent = error.message || 'Could not load this user.'; }
+      return;
+    }
+    const cancelEdit = event.target.closest('[data-edit-content] .user-editor a.user-button-secondary');
+    if (cancelEdit) { event.preventDefault(); closeDialog(editDialog); return; }
+    const editLink = event.target.closest('[data-edit-user]');
+    if (editLink && editDialog?.showModal && !event.ctrlKey && !event.metaKey && !event.shiftKey && event.button === 0) {
+      event.preventDefault();
+      if (viewDialog?.open) closeDialog(viewDialog); else lastTrigger = editLink;
+      editContent.textContent = 'Loading…'; editDialog.showModal();
+      try {
+        const { response, doc } = await fetchDocument(editLink.href);
+        const form = doc.querySelector('.user-editor');
+        if (!response.ok || !form) throw new Error(errorMessage(doc, 'Could not load this user.'));
+        editContent.replaceChildren(form);
+        form.querySelector('input:not([type=hidden])')?.focus();
+      } catch (error) { editContent.textContent = error.message || 'Could not load this user.'; }
+      return;
+    }
+    const remove = event.target.closest('[data-delete-user]');
+    if (remove && deleteDialog?.showModal) {
+      lastTrigger = remove;
+      deleteDialog.querySelector('[data-delete-name]').textContent = remove.dataset.userName;
+      deleteDialog.querySelector('[data-delete-email]').textContent = remove.dataset.userEmail;
+      deleteDialog.querySelector('[data-delete-form]').action = `/admin/users/${remove.dataset.deleteUser}/delete`;
+      const error = deleteDialog.querySelector('[data-delete-error]'); error.hidden = true; error.textContent = '';
+      deleteDialog.showModal();
+      return;
+    }
+    const close = event.target.closest('[data-close-dialog]');
+    if (close) closeDialog(close.closest('dialog'));
   });
-  // No preview input is submitted while the actual account system is unavailable.
-  dialog.querySelector('form').addEventListener('submit', event => event.preventDefault());
-  dialog.addEventListener('keydown', event => {
-    if (event.key === 'Escape') { event.preventDefault(); dialog.close(); }
+  page.addEventListener('submit', async event => {
+    const editForm = event.target.closest('[data-edit-content] .user-editor');
+    const deleteForm = event.target.closest('[data-delete-form]');
+    const projectForm = event.target.closest('[data-view-content] [data-project-form]');
+    const viewActionForm = event.target.closest('[data-view-content] form:not([data-project-form])');
+    if (!editForm && !deleteForm && !projectForm && !viewActionForm) return;
+    event.preventDefault();
+    const form = editForm || deleteForm || projectForm || viewActionForm;
+    const submit = form.querySelector('button[type=submit]');
+    submit.disabled = true;
+    try {
+      const { response, doc, data } = await fetchDocument(form.action, { method: 'POST', headers: { 'X-Requested-With': 'XMLHttpRequest' }, body: new URLSearchParams(new FormData(form)) });
+      if (!response.ok) {
+        const message = errorMessage(doc, 'Could not complete the request.');
+        if (editForm && doc?.querySelector('.user-editor')) editContent.replaceChildren(doc.querySelector('.user-editor'));
+        if (deleteForm) { const error = deleteDialog.querySelector('[data-delete-error]'); error.textContent = message; error.hidden = false; error.scrollIntoView({ block: 'nearest' }); }
+        else showError(projectForm || viewActionForm ? viewContent : editContent, message);
+        return;
+      }
+      if (!data?.ok) throw new Error('The server did not confirm the change. Reload the page to check its status.');
+      if (projectForm) {
+        try {
+          const refreshed = await fetchDocument(`/admin/users/${data.userId}`);
+          const card = refreshed.doc?.querySelector('.user-detail-card');
+          if (!refreshed.response.ok || !card) throw new Error();
+          viewContent.replaceChildren(card);
+          const notice = document.createElement('p'); notice.className = 'users-status'; notice.setAttribute('role', 'status'); notice.textContent = 'Project assignments saved.'; viewContent.prepend(notice);
+        } catch { showError(viewContent, 'Assignments were saved, but the details could not be refreshed. Close and reopen this view.'); }
+        return;
+      }
+      closeDialog(editForm ? editDialog : viewActionForm ? viewDialog : deleteDialog);
+      try { await refreshDirectory(location.href, { stats: true }); say(editForm ? 'User updated.' : viewActionForm && form.action.endsWith('/deactivate') ? 'User deactivated.' : 'User deleted.'); }
+      catch { say('The change was saved, but the directory could not be refreshed. Reload the page.'); }
+    } catch (cause) {
+      const message = cause.message || 'Could not complete the request. Please try again.';
+      if (deleteForm) { const error = deleteDialog.querySelector('[data-delete-error]'); error.hidden = false; error.textContent = message; }
+      else showError(projectForm || viewActionForm ? viewContent : editContent, message);
+    }
+    finally { submit.disabled = false; }
   });
-  dialog.addEventListener('close', () => open.focus());
+  for (const dialog of [viewDialog, editDialog, deleteDialog].filter(Boolean)) dialog.addEventListener('close', () => { if (lastTrigger?.isConnected) lastTrigger.focus(); });
+  window.addEventListener('popstate', () => refreshDirectory(location.href).catch(() => location.reload()));
 })();

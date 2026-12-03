@@ -17,6 +17,8 @@ app.locals.assetCdnUrl = process.env.ASSET_CDN_URL || '';
 
 const { createDatabase, LOOPBACK_HOSTS } = require('./config/database');
 
+// Used by the directory to detect an old running server serving newer assets.
+app.locals.userManagementVersion = '3';
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
 

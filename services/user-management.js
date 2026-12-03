@@ -1,5 +1,7 @@
 const { STATUSES } = require('./user-directory');
-const { hasPermission } = require('./access-control');
+const { actorHasPermission } = require('./access-control');
+const { randomBytes } = require('node:crypto');
+const { canAssignProjects } = require('./project-eligibility');
 
 class UserError extends Error {
   constructor(message, status = 400) { super(message); this.status = status; }
@@ -21,7 +23,7 @@ function parseUser(body, creating = false) {
 async function rolesAndUser(db, id) {
   const roles = await db('role').select('role_id', 'role_name').orderBy('role_name');
   if (!id) return { roles, user: null };
-  const user = await db('user_account').select('user_id', 'first_name', 'last_name', 'email', 'account_status', 'created_at', 'last_login_at').where('user_id', id).first();
+  const user = await db('user_account').select('user_id', 'first_name', 'last_name', 'email', 'account_status', 'created_at', 'last_login_at').where('user_id', id).whereNull('removed_at').first();
   if (!user) throw new UserError('The account could not be found.', 404);
   user.roles = (await db('user_role').select('role_id').where('user_id', id)).map(row => row.role_id);
   return { roles, user };
@@ -33,14 +35,18 @@ async function saveUser(db, actor, id, body, deactivate = false) {
   return db.transaction(async trx => {
     // Lock both tables so competing edits cannot bypass uniqueness or remove the last access manager.
     await trx.raw('LOCK TABLE user_account, user_role IN SHARE ROW EXCLUSIVE MODE');
-    if (!await hasPermission(trx, actorId, 'Manage access')) throw new UserError('Your account must be active and have Manage access.', 403);
-    const existing = id ? await trx('user_account').where('user_id', id).first() : null;
+    if (!await actorHasPermission(trx, actor, 'Manage access')) throw new UserError('Your account must be active and have Manage access.', 403);
+    const existing = id ? await trx('user_account').where('user_id', id).whereNull('removed_at').first() : null;
     if (id && !existing) throw new UserError('The account could not be found.', 404);
     const currentRoles = id ? (await trx('user_role').select('role_id').where('user_id', id)).map(row => row.role_id) : [];
     const next = deactivate ? { first_name: existing.first_name, last_name: existing.last_name, email: existing.email, account_status: 'Deactivated', roles: currentRoles } : values;
     if (deactivate && existing.account_status === 'Deactivated') throw new UserError('This account is already deactivated.', 409);
-    const selected = next.roles.length ? await trx('role').whereIn('role_id', next.roles).select('role_id') : [];
+    const selected = next.roles.length ? await trx('role').whereIn('role_id', next.roles).select('role_id', 'role_name') : [];
     if (selected.length !== next.roles.length) throw new UserError('One or more selected roles no longer exist.');
+    if (id && !deactivate && !canAssignProjects(selected.map(role => role.role_name))) {
+      const assigned = await trx('worker_project_assignment').where({ user_id: id, assignment_status: 'Active' }).first('assignment_id');
+      if (assigned) throw new UserError('Remove this user’s project assignments before removing their last staff or board role.', 409);
+    }
     const duplicates = deactivate ? null : await trx('user_account').whereRaw('lower(btrim(email)) = lower(?)', [next.email]).modify(q => { if (id) q.whereNot('user_id', id); }).first('user_id');
     if (duplicates) throw new UserError('An account with this email already exists.', 409);
     if (id) {
@@ -48,9 +54,9 @@ async function saveUser(db, actor, id, body, deactivate = false) {
       const privileged = new Set(privilegedRoles.map(row => row.role_id));
       const hadAccess = existing.account_status === 'Active' && currentRoles.some(role => privileged.has(role));
       const willHaveAccess = next.account_status === 'Active' && next.roles.some(role => privileged.has(role));
-      if (id === actorId && !willHaveAccess) throw new UserError('Your account must remain active with Manage access.', 409);
-      if (hadAccess && !willHaveAccess) {
-        const others = await trx('user_account as u').where('u.account_status', 'Active').whereNot('u.user_id', id).whereExists(
+      if (actor.source === 'verified' && id === actorId && !willHaveAccess) throw new UserError('Your account must remain active with Manage access.', 409);
+      if (actor.source === 'verified' && hadAccess && !willHaveAccess) {
+        const others = await trx('user_account as u').where('u.account_status', 'Active').whereNull('u.removed_at').whereNot('u.user_id', id).whereExists(
           trx('user_role as ur').join('role_permission as rp', 'rp.role_id', 'ur.role_id').join('permission as p', 'p.permission_id', 'rp.permission_id').select(trx.raw('1')).whereRaw('ur.user_id = u.user_id').where('p.permission_name', 'Manage access')
         ).first('u.user_id');
         if (!others) throw new UserError('At least one active account must retain Manage access.', 409);
@@ -71,4 +77,28 @@ async function saveUser(db, actor, id, body, deactivate = false) {
     return userId;
   });
 }
-module.exports = { UserError, parseUser, rolesAndUser, saveUser };
+async function deleteUser(db, actor, id) {
+  if (!actor || !Number.isSafeInteger(actor.id) || actor.id < 1 || !['demo', 'verified'].includes(actor.source)) throw new UserError('A valid staff identity is required.', 403);
+  if (actor.source === 'verified' && id === actor.id) throw new UserError('You cannot delete your own account.', 409);
+  return db.transaction(async trx => {
+    await trx.raw('LOCK TABLE user_account, user_role, worker_project_assignment, organization_user, account_invitation IN SHARE ROW EXCLUSIVE MODE');
+    if (!await actorHasPermission(trx, actor, 'Manage access')) throw new UserError('Your account must be active and have Manage access.', 403);
+    const target = await trx('user_account').where('user_id', id).whereNull('removed_at').first('user_id');
+    if (!target) throw new UserError('The account could not be found.', 404);
+    if (actor.source === 'verified') {
+      const others = await trx('user_account as u').where('u.account_status', 'Active').whereNull('u.removed_at').whereNot('u.user_id', id).whereExists(
+        trx('user_role as ur').join('role_permission as rp', 'rp.role_id', 'ur.role_id').join('permission as p', 'p.permission_id', 'rp.permission_id').select(trx.raw('1')).whereRaw('ur.user_id = u.user_id').where('p.permission_name', 'Manage access')
+      ).first('u.user_id');
+      if (!others) throw new UserError('At least one active account must retain Manage access.', 409);
+    }
+    await trx('worker_project_assignment').where({ user_id: id, assignment_status: 'Active' }).update({ assignment_status: 'Inactive', end_date: trx.raw('GREATEST(CURRENT_DATE, assigned_date)') });
+    await trx('organization_user').where({ user_id: id, membership_status: 'Active' }).update({ membership_status: 'Inactive', end_date: trx.raw('GREATEST(CURRENT_DATE, start_date)') });
+    await trx('account_invitation').where({ user_id: id, invitation_status: 'Pending' }).update({ invitation_status: 'Revoked' });
+    await trx('user_role').where('user_id', id).delete();
+    await trx('user_account').where('user_id', id).update({ account_status: 'Deactivated', auth_identifier: null, email: `removed+${id}-${randomBytes(12).toString('hex')}@deleted.invalid`, removed_at: trx.fn.now() });
+    await trx('audit_log').insert({ user_id: actor.source === 'verified' ? actor.id : null,
+      entity_name: 'user_account', record_id: id, action_type: 'Deleted',
+      change_summary: `${actor.source === 'demo' ? 'Local demo; no authenticated staff identity; ' : ''}account removed from directory; access, roles, pending invitations, active assignments and organization memberships removed; historical name retained.` });
+  });
+}
+module.exports = { UserError, parseUser, rolesAndUser, saveUser, deleteUser };

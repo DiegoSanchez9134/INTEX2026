@@ -1,5 +1,5 @@
 <form class="auth-form" method="post" action="<%= creatingAccount ? '/signup' : '/login' %>" data-account-form <% if (previewOnly) { %>data-account-preview<% } %> aria-describedby="account-preview-note">
-  <p id="account-preview-note"><%= previewOnly ? 'This form is a preview. Use sample information to try it.' : 'Sign in with the local demo account.' %></p>
+  <p id="account-preview-note"><%= previewOnly ? 'This form is a preview. Use sample information to try it.' : 'Sign in to your account.' %></p>
   <fieldset <%= previewOnly ? 'disabled' : '' %>>
     <% if (creatingAccount) { %>
     <label for="account-name">Full name</label>

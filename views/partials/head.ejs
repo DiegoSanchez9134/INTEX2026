@@ -24,7 +24,7 @@
   <link rel="stylesheet" href="/css/statistics-regions.css">
   <link rel="stylesheet" href="/css/statistics-map-colors.css">
   <% if (path === '/admin/partner-inquiries') { %><link rel="stylesheet" href="/css/partner-inquiries.css"><% } %>
-  <% if (path.startsWith('/admin/users')) { %><link rel="stylesheet" href="/css/users.css"><% } %>
+  <% if (path.startsWith('/admin/users')) { %><link rel="stylesheet" href="/css/users.css"><% if (path === '/admin/users') { %><script src="/js/users.js?v=3" defer></script><% } %><% } %>
   <script src="/js/site.js" defer></script>
 </head>
 <body>

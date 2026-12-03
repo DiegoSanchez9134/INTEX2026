@@ -2,7 +2,9 @@ const express = require('express');
 const { randomBytes, timingSafeEqual } = require('node:crypto');
 const requireWorkspaceAccess = require('../middleware/workspace-access');
 const { getUserDirectory, STATUSES } = require('../services/user-directory');
-const { UserError, rolesAndUser, saveUser } = require('../services/user-management');
+const { UserError, rolesAndUser, saveUser, deleteUser } = require('../services/user-management');
+const { getUserProjects, updateUserProjects } = require('../services/user-projects');
+const { actorHasPermission } = require('../services/access-control');
 
 // A future production auth adapter must independently authenticate each request,
 // verify Manage access from the database, and establish a CSRF-capable session.
@@ -38,7 +40,7 @@ function createUserRouter({ authorize, context }) {
     if (!db) return res.render('admin/users', { title: 'User Management', directory: null, error: null, editable: false, demo: true });
     try {
       const directory = await getUserDirectory(db, req.query);
-      return res.render('admin/users', { title: 'User Management', directory, error: null, editable: Boolean(actor), demo: actor?.source !== 'verified' });
+      return res.render('admin/users', { title: 'User Management', directory, error: null, editable: Boolean(actor), demo: actor?.source !== 'verified', csrf: actor ? csrf(req) : null });
     } catch (error) {
       console.error('User directory query failed:', error.code || error.name);
       return res.status(503).render('admin/users', { title: 'User Management', directory: null, editable: false, demo: actor?.source !== 'verified', error: 'The database could not be reached or its user schema is unavailable. Check your database settings and schema.' });
@@ -49,6 +51,8 @@ function createUserRouter({ authorize, context }) {
       const id = mode === 'create' ? null : idFrom(req);
       const { db, actor } = context(req);
       const { roles, user } = await rolesAndUser(db, id);
+      const projectData = mode === 'view' ? await getUserProjects(db, id, roles.filter(role => user.roles.includes(role.role_id)).map(role => role.role_name)) : null;
+      const canEditProjects = Boolean(projectData && actor && await actorHasPermission(db, actor, 'Manage assignments'));
       let values = user;
       if (input) values = {
         ...user,
@@ -58,7 +62,7 @@ function createUserRouter({ authorize, context }) {
         account_status: typeof input.account_status === 'string' ? input.account_status : user?.account_status,
         roles: (input.roles === undefined ? [] : Array.isArray(input.roles) ? input.roles : [input.roles]).map(Number)
       };
-      return res.status(status).render('admin/user-detail', { title: mode === 'create' ? 'Add User' : mode === 'edit' ? 'Edit User' : 'User Details', mode, user: values, roles, statuses: STATUSES, csrf: csrf(req), error, actorId: actor?.id, demo: actor?.source !== 'verified', saved: req.query.saved === '1' });
+      return res.status(status).render('admin/user-detail', { title: mode === 'create' ? 'Add User' : mode === 'edit' ? 'Edit User' : 'User Details', mode, user: values, roles, projectData, canEditProjects, statuses: STATUSES, csrf: csrf(req), error, actorId: actor?.id, demo: actor?.source !== 'verified', saved: req.query.saved === '1' });
     } catch (error) { return reportError(error, res, next); }
   }
   router.get('/admin/users/new', enabled, (req, res, next) => showForm(req, res, next, 'create'));
@@ -73,6 +77,7 @@ function createUserRouter({ authorize, context }) {
       if (mode === 'deactivate' && req.body.confirm !== 'yes') throw new UserError('Confirm deactivation before continuing.');
       const { db, actor } = context(req);
       const saved = await saveUser(db, actor, id, req.body, mode === 'deactivate');
+      if (req.get('X-Requested-With') === 'XMLHttpRequest') return res.json({ ok: true, userId: saved });
       return res.redirect(303, `/admin/users/${saved}?saved=1`);
     } catch (error) {
       if (mode !== 'deactivate' && (error instanceof UserError && [400, 409].includes(error.status) || error.code === '23505')) {
@@ -83,7 +88,25 @@ function createUserRouter({ authorize, context }) {
   }
   router.post('/admin/users', enabled, validCsrf, (req, res, next) => save(req, res, next, 'create'));
   router.post('/admin/users/:id/update', enabled, validCsrf, (req, res, next) => save(req, res, next, 'edit'));
-  router.post('/admin/users/:id/delete', enabled, validCsrf, (req, res, next) => save(req, res, next, 'deactivate'));
+  router.post('/admin/users/:id/projects', enabled, validCsrf, async (req, res, next) => {
+    try {
+      const id = idFrom(req);
+      const { db, actor } = context(req);
+      await updateUserProjects(db, actor, id, req.body.projects);
+      if (req.get('X-Requested-With') === 'XMLHttpRequest') return res.json({ ok: true, userId: id });
+      return res.redirect(303, `/admin/users/${id}?saved=1`);
+    } catch (error) { return reportError(error, res, next); }
+  });
+  router.post('/admin/users/:id/deactivate', enabled, validCsrf, (req, res, next) => save(req, res, next, 'deactivate'));
+  router.post('/admin/users/:id/delete', enabled, validCsrf, async (req, res, next) => {
+    try {
+      if (req.body.confirm !== 'yes') throw new UserError('Confirm deletion before continuing.');
+      const { db, actor } = context(req);
+      await deleteUser(db, actor, idFrom(req));
+      if (req.get('X-Requested-With') === 'XMLHttpRequest') return res.json({ ok: true });
+      return res.redirect(303, '/admin/users?deleted=1');
+    } catch (error) { return reportError(error, res, next); }
+  });
   return router;
 }
 const localRouter = createUserRouter({

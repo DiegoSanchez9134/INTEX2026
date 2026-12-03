@@ -23,3 +23,32 @@ CREATE TABLE audit_log (
   action_type text NOT NULL, entity_name text NOT NULL, record_id integer,
   action_date timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP, change_summary text
 );
+CREATE TABLE pillar (pillar_id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY, pillar_name text NOT NULL UNIQUE);
+CREATE TABLE project (
+  project_id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  pillar_id integer NOT NULL REFERENCES pillar(pillar_id), project_name text NOT NULL,
+  project_status text NOT NULL DEFAULT 'Planned', created_by integer NOT NULL REFERENCES user_account(user_id)
+);
+CREATE TABLE worker_project_assignment (
+  assignment_id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  user_id integer NOT NULL REFERENCES user_account(user_id),
+  project_id integer NOT NULL REFERENCES project(project_id), assignment_role text,
+  assigned_date date NOT NULL DEFAULT CURRENT_DATE, end_date date,
+  assignment_status text NOT NULL DEFAULT 'Active' CHECK (assignment_status IN ('Active', 'Inactive')),
+  CHECK (end_date >= assigned_date)
+);
+CREATE UNIQUE INDEX worker_project_active_uq ON worker_project_assignment (user_id, project_id) WHERE assignment_status = 'Active';
+
+CREATE TABLE account_invitation (
+  invitation_id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  user_id integer NOT NULL REFERENCES user_account(user_id),
+  invited_by integer NOT NULL REFERENCES user_account(user_id), token_hash text NOT NULL,
+  invitation_status text NOT NULL DEFAULT 'Pending', sent_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  expires_at timestamptz NOT NULL, accepted_at timestamptz
+);
+CREATE TABLE organization_user (
+  organization_user_id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  user_id integer NOT NULL REFERENCES user_account(user_id),
+  membership_status text NOT NULL DEFAULT 'Active', start_date date, end_date date,
+  CHECK (end_date >= start_date)
+);
