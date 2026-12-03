@@ -9,7 +9,22 @@ const reports = [
 ];
 
 function latestForProject(projectId) {
-  return reports.find(report => report.projectId === String(projectId)) || null;
+  return reports
+    .filter(report => report.projectId === String(projectId) && report.status === 'Approved')
+    .sort((a, b) => new Date(b.date) - new Date(a.date))[0] || null;
+}
+
+function applyApprovedReports(projectRows) {
+  return projectRows.map(project => {
+    const report = latestForProject(project.id);
+    return {
+      ...project,
+      peopleHelped: Number(report?.beneficiaries || 0),
+      lastSubmitted: report?.date || 'No approved reports',
+      submittedBy: report?.worker || '—',
+      reportId: report?.id || null,
+    };
+  });
 }
 
 function queue() {
@@ -31,14 +46,15 @@ function history() {
 }
 
 function forProject(projectId) {
-  return history().filter(report => report.projectId === String(projectId)).map(report => ({
+  return history().filter(report => report.projectId === String(projectId) && report.status === 'Submitted').map(report => ({
     ...report, report_id: report.id, report_status: report.status, submitted_at: report.submittedAt,
     beneficiary_count: report.beneficiaries, visit_date: null, first_name: report.worker, last_name: ''
   }));
 }
 function counts() {
   return [...new Set(reports.map(report => report.projectId))].map(project_id => ({
-    project_id, total: reports.filter(report => report.projectId === project_id).length,
+    project_id,
+    total: reports.filter(report => report.projectId === project_id && report.status === 'Submitted').length,
     pending: reports.filter(report => report.projectId === project_id && report.status === 'Submitted').length
   }));
 }
@@ -53,4 +69,4 @@ function review(id, decision, note) {
   return true;
 }
 
-module.exports = { latestForProject, queue, history, forProject, counts, review };
+module.exports = { latestForProject, applyApprovedReports, queue, history, forProject, counts, review };

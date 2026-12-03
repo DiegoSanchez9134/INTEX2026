@@ -21,7 +21,7 @@
 <% const data = typeof directory === 'undefined' ? null : directory; const issue = typeof error === 'undefined' ? null : error; %>
 <section class="users-page" aria-labelledby="users-subtitle" data-users-version="<%= typeof userManagementVersion === 'undefined' ? '' : userManagementVersion %>">
   <noscript><style>.users-delete-link{display:none}</style></noscript>
-  <div class="users-intro"><div><p id="users-subtitle">Manage accounts and their assigned roles.</p></div><% if (typeof editable !== 'undefined' && editable && data) { %><a class="user-button user-button-primary" href="/admin/users/new">+ Add User</a><% } %></div>
+  <div class="users-intro"><% if (typeof editable !== 'undefined' && editable && data) { %><a class="user-button user-button-primary" href="/admin/users/new">+ Add User</a><% } %></div>
   <% if (!data) { %>
     <div class="users-status" role="status"><strong>User directory unavailable.</strong> <%= issue || 'To connect the local demonstration database, enable the local user directory and configure the database connection.' %></div>
     <div class="users-empty"><p>Account records will appear here when the local database is connected.</p></div>

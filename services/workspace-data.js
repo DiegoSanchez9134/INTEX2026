@@ -1,3 +1,5 @@
+const { displayPillarName } = require('./pillar-labels');
+
 function normalizeProjectStatus(value) {
   const status = String(value || '').trim().toLowerCase();
   if (status.includes('complete') || status === 'closed') return 'Completed';
@@ -23,7 +25,7 @@ async function getWorkspacePillars(db) {
     .where('pil.is_active', true)
     .orderBy('pil.pillar_id');
   const rows = await query;
-  return rows.map(row => row.name);
+  return rows.map(row => displayPillarName(row.name));
 }
 
 async function getWorkspaceProjects(db, currencyCode = process.env.WORKSPACE_CURRENCY_CODE || 'USD') {
@@ -52,7 +54,10 @@ async function getWorkspaceProjects(db, currencyCode = process.env.WORKSPACE_CUR
     })
     .orderBy('p.updated_at', 'desc');
 
-  const projectRows = await projectQuery;
+  const projectRows = (await projectQuery).map(row => ({
+    ...row,
+    pillar: displayPillarName(row.pillar || row.category),
+  }));
 
   if (!projectRows.length) return [];
   const projectIds = projectRows.map(project => project.id);

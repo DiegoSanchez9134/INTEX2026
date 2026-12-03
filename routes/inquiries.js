@@ -4,6 +4,9 @@ const requireWorkspaceAccess = require('../middleware/workspace-access');
 const { getInquiries, inquiryTab, inquiryPage, ACTIVE, PAST, listPillars, saveInquiry, deleteInquiry, saveInquiryNotes, parseWorkflow, changeInquiryWorkflow, InquiryError, SUPPORT_TYPES, INQUIRY_TYPES } = require('../services/inquiries');
 const { PAGE_SIZE } = require('../services/user-directory');
 const examples = require('../data/inquiry-preview').map(item => ({ ...item }));
+const defaultInquiryEmail = require('../data/inquiry-email-template');
+const { readContent } = require('../services/page-content');
+const { readPublishedContent } = require('../services/cms-content');
 const router = express.Router();
 
 function tokenFor(req) {
@@ -26,10 +29,27 @@ function preview(query) {
 }
 router.get('/admin/partner-inquiries', requireWorkspaceAccess, async (req, res) => {
   const db = req.app.locals.localInquiriesDb;
+  const savedEmail = readContent().involved || {};
+  let emailTemplate = {
+    subject: savedEmail['email-subject'] || defaultInquiryEmail.subject,
+    body: savedEmail['email-body'] || defaultInquiryEmail.body,
+  };
+  const contentDb = req.app.locals.db || db;
+  if (contentDb) {
+    try {
+      const published = await readPublishedContent(contentDb, 'involved');
+      emailTemplate = {
+        subject: published['email-subject'] || emailTemplate.subject,
+        body: published['email-body'] || emailTemplate.body,
+      };
+    } catch (error) {
+      console.error('Inquiry email template read failed:', error.code || error.name);
+    }
+  }
   try {
     const data = db ? await getInquiries(db, req.query) : preview(req.query);
     const pillars = db ? await listPillars(db) : [];
-    return res.render('admin/partner-inquiries', { title: 'Partner Inquiries', data, preview: !db, csrf: tokenFor(req), error: null, pillars, supportTypes: SUPPORT_TYPES, inquiryTypes: INQUIRY_TYPES });
+    return res.render('admin/partner-inquiries', { title: 'Partner Inquiries', data, preview: !db, csrf: tokenFor(req), error: null, pillars, supportTypes: SUPPORT_TYPES, inquiryTypes: INQUIRY_TYPES, emailTemplate });
   } catch (error) {
     console.error('Inquiry directory query failed:', error.code || error.name);
     return res.status(503).render('admin/partner-inquiries', { title: 'Partner Inquiries', data: null, preview: false, csrf: null, error: 'The local database could not be reached or its inquiry schema is unavailable.' });

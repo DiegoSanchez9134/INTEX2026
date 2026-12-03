@@ -190,6 +190,83 @@
   }
 }
 
+/* Keep the latest approved report clickable without browser link underlines. */
+.report-panel-link,
+.report-panel-link:hover,
+.report-panel-link:focus-visible {
+  color: inherit;
+  text-decoration: none;
+}
+
+.report-panel-link * {
+  text-decoration: none;
+}
+
+.report-panel .eyebrow {
+  font-size: 12px;
+}
+
+.report-panel h3 {
+  font-size: 22px;
+}
+
+.report-panel .report-date,
+.report-panel p:not(.eyebrow) {
+  font-size: 16px;
+}
+
+.report-panel .report-tag {
+  font-size: 12px;
+}
+
+.report-panel .report-open-hint {
+  font-size: 14px;
+  color: var(--teal);
+}
+
+/* Improve readability across the full project overview, not only its report card. */
+.project-detail-hero .eyebrow,
+.detail-panel .eyebrow {
+  font-size: 12px;
+}
+
+.project-detail-hero p,
+.project-detail-hero .project-coordinate-detail,
+.detail-panel p:not(.eyebrow) {
+  font-size: 16px;
+}
+
+.detail-stat span,
+.detail-stat small {
+  font-size: 14px;
+}
+
+.detail-stat strong {
+  font-size: 30px;
+}
+
+.detail-panel h3 {
+  font-size: 23px;
+}
+
+.next-step strong {
+  font-size: 14px;
+}
+
+.team-list li > span:last-child strong {
+  font-size: 15px;
+}
+
+.team-list small {
+  font-size: 13px;
+}
+
+.avatar {
+  width: 42px;
+  height: 42px;
+  font-size: 13px;
+}
+
 @media (max-width: 390px) {
   .sidebar .brand strong {
     font-size: 10px;

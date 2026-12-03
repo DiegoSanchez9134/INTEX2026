@@ -533,6 +533,33 @@
 .profile-form button { justify-self: start; margin-top: 8px; border: 0; border-radius: 7px; background: var(--deep-green); color: #fff; padding: 10px 15px; font-weight: 700; cursor: pointer; }
 .profile-form button:disabled { opacity: .55; cursor: not-allowed; }
 .workspace-heading .eyebrow { color: var(--flag-yellow); }
+.admin-header-actions { align-items: center; justify-content: flex-end; gap: 14px; }
+.admin-public-link { display: inline-flex; align-items: center; gap: 5px; min-height: 38px; padding: 7px 13px; border: 1px solid #b8cdbf; border-radius: 999px; color: var(--deep-green); background: #fff; font-size: 13px; font-weight: 700; text-decoration: none; }
+.admin-public-link:hover { background: #edf4ee; }
+.workspace-heading { align-items: center; min-height: 120px; margin-bottom: 18px; }
+.workspace-heading-copy { min-width: 0; }
+.workspace-heading-copy h1 { font-size: clamp(30px, 3vw, 38px); }
+.workspace-heading-description { max-width: 620px; margin: 5px 0 0; color: #d6e7dd; font-size: 14px; line-height: 1.4; }
+.workspace-heading-tools { display: flex; align-items: center; justify-content: flex-end; gap: 12px; flex-wrap: wrap; }
+.workspace-heading-tools .project-counts { justify-content: flex-end; gap: 7px; }
+.workspace-heading-tools .project-count { padding: 7px 10px; background: #ffffff18; color: #e5efe9; font-size: 11px; }
+.workspace-heading-tools .project-count strong { color: var(--flag-yellow); font-size: 15px; }
+.workspace-heading-tools .create-project-button { padding: 10px 13px; background: var(--flag-yellow); color: var(--deep-green); white-space: nowrap; }
+.workspace-heading .stats-data-note { flex: none; }
+.inquiries-toolbar-actions { display: flex; justify-content: flex-end; align-items: center; gap: 14px; margin: 0 0 18px; }
+
+@media (max-width: 900px) {
+  .workspace-heading { align-items: flex-start; flex-direction: column; }
+  .workspace-heading-tools { justify-content: flex-start; }
+}
+@media (max-width: 600px) {
+  .admin-header-actions { justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+  .workspace-heading { min-height: 0; padding: 17px; }
+  .workspace-heading-description { font-size: 13px; }
+  .workspace-heading-tools { align-items: flex-start; flex-direction: column; }
+  .workspace-heading-tools .project-counts { justify-content: flex-start; }
+  .inquiries-toolbar-actions { justify-content: flex-start; flex-wrap: wrap; }
+}
 
 @media (max-width: 600px) {
   .profile-settings-grid { grid-template-columns: 1fr; }

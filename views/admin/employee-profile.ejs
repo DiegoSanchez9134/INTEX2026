@@ -13,8 +13,8 @@
     <section class="employee-profile-projects"><div class="employee-profile-section-heading"><h3>Projects managed</h3><span><%= employee.managedProjects.length %></span></div>
       <% if (employee.managedProjects.length) { %><ul><% employee.managedProjects.forEach(managed => { const projectUrl = `${preview ? '/dev/projects/' : '/admin/projects/'}${managed.id}`; %><li><a href="<%= projectUrl %>"><span><strong><%= managed.name %></strong><small><%= managed.pillar %> · <%= managed.location %></small></span><span class="employee-project-status"><%= managed.completed ? `Completed · ${managed.completed}` : managed.status %></span></a></li><% }) %></ul><% } else { %><p class="employee-profile-empty">No projects are assigned yet.</p><% } %>
     </section>
-    <div class="employee-profile-actions"><a class="employee-profile-chat" href="<%= preview ? '/dev/messages/' : '/admin/messages/' %><%= employee.id %>">Open messenger chat <span aria-hidden="true">→</span></a><a class="employee-profile-done" href="<%= returnTo %>">Done</a></div>
-    <p class="employee-profile-note">Contact and payroll details are mock data for this preview.</p>
+    <div class="employee-profile-actions"><a class="employee-profile-chat" href="https://www.messenger.com/" target="_blank" rel="noopener noreferrer">Open Facebook Messenger <span aria-hidden="true">→</span></a><a class="employee-profile-done" href="<%= returnTo %>">Done</a></div>
+    <p class="employee-profile-note">Employee details are sample data. Messenger opens in a new tab.</p>
   </section>
 </div>
 <%- include('../partials/admin-end') %>

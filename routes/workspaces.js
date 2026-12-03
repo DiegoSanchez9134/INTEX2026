@@ -2,15 +2,18 @@ const express = require('express');
 const { assignmentsFor, assignedProjects } = require('../services/field-projects');
 const requireWorkspaceAccess = require('../middleware/workspace-access');
 const editorConfig = require('../data/page-editor');
-const { publishDatabaseContent } = require('../services/cms-content');
-const { publishContent, validateChanges, storePhoto, uploadLimit } = require('../services/page-content');
+const reportPreview = require('../data/report-preview');
+const { publishDatabaseContent, readPublishedContent } = require('../services/cms-content');
+const { readContent, publishContent, validateChanges, storePhoto, uploadLimit } = require('../services/page-content');
+const defaultInquiryEmail = require('../data/inquiry-email-template');
 const { getWorkspacePillars, getWorkspaceProjects } = require('../services/workspace-data');
+const { displayPillarName } = require('../services/pillar-labels');
 const { localAdminDatabase, updateAccountSettings } = require('../services/admin-access');
 const router = express.Router();
 
 const projects = [
   {
-    id: 'water-access', name: 'Community Water Access', category: 'WATER & SANITATION', pillar: 'Water & Sanitation', status: 'In progress', launched: true,
+    id: 'water-access', name: 'Community Water Access', category: 'WATER & SANITATION', pillar: 'Basic Human Needs', status: 'In progress', launched: true,
     location: 'Ngalito, Solomon Islands', province: 'Western Province', lastSubmitted: 'Nov 18, 2026', submittedBy: 'Mele Talo', employees: ['Mele Talo', 'Jonah Ramo'],
     budget: 24800, spent: 16350, peopleHelped: 126,
     mission: 'Build reliable access to clean water close to home, reducing the time families spend collecting water and supporting better community health.',
@@ -37,10 +40,10 @@ const projects = [
 const completedProjects = [
   { id: 'school-roof', name: 'Community School Roof Repairs', category: 'EDUCATION', pillar: 'Education', status: 'Completed', completed: 'February 2025', location: 'Auki, Malaita Province', province: 'Malaita Province', lastSubmitted: 'Feb 14, 2025', submittedBy: 'Lina Fane', employees: ['Lina Fane', 'Peter Sisi'], budget: 12400, spent: 11850, peopleHelped: 115, mission: 'Provide children with a safer, weatherproof place to learn.', description: 'Repaired the community school roof with local builders and durable materials.', nextStep: 'Project completed. Community maintenance guidance was shared with school leaders.' },
   { id: 'family-kits', name: 'Emergency Family Supply Kits', category: 'HUMANITARIAN AID', pillar: 'Job Creation', status: 'Completed', completed: 'August 2025', location: 'Honiara', province: 'Honiara', lastSubmitted: 'Aug 22, 2025', submittedBy: 'Mele Talo', employees: ['Mele Talo', 'Ruth Kera'], budget: 9800, spent: 9460, peopleHelped: 68, mission: 'Support local livelihoods while preparing families for emergencies.', description: 'Local makers assembled and distributed essential household kits, creating paid work while helping families prepare for severe weather.', nextStep: 'Project completed. Final distribution and receipt records were filed.' },
-  { id: 'coastal-wash', name: 'South Coast Wash Stations', category: 'WATER & SANITATION', pillar: 'Water & Sanitation', status: 'Completed', completed: 'April 2026', location: 'Guadalcanal Province', province: 'Guadalcanal Province', lastSubmitted: 'Apr 10, 2026', submittedBy: 'Jonah Ramo', employees: ['Jonah Ramo', 'Mele Talo'], budget: 16700, spent: 15920, peopleHelped: 94, mission: 'Improve access to safe, convenient places for handwashing and washing household items.', description: 'Built shared wash stations near coastal homes and trained community members in upkeep.', nextStep: 'Project completed. Local maintenance contacts are in place.' },
+  { id: 'coastal-wash', name: 'South Coast Wash Stations', category: 'WATER & SANITATION', pillar: 'Basic Human Needs', status: 'Completed', completed: 'April 2026', location: 'Guadalcanal Province', province: 'Guadalcanal Province', lastSubmitted: 'Apr 10, 2026', submittedBy: 'Jonah Ramo', employees: ['Jonah Ramo', 'Mele Talo'], budget: 16700, spent: 15920, peopleHelped: 94, mission: 'Improve access to safe, convenient places for handwashing and washing household items.', description: 'Built shared wash stations near coastal homes and trained community members in upkeep.', nextStep: 'Project completed. Local maintenance contacts are in place.' },
   { id: 'garden-program', name: 'Village Garden Program', category: 'FOOD SECURITY', pillar: 'Job Creation', status: 'Completed', completed: 'October 2024', location: 'Western Province', province: 'Western Province', lastSubmitted: 'Oct 28, 2024', submittedBy: 'Peter Sisi', employees: ['Peter Sisi', 'Ruth Kera'], budget: 7200, spent: 6890, peopleHelped: 53, mission: 'Support household food security through practical, locally adapted gardening.', description: 'Provided seeds, tools, and hands-on support for community garden plots and local produce sales.', nextStep: 'Project completed. Families continue to manage the garden plots.' }
 ];
-const pillars = ['Education', 'Job Creation', 'Water & Sanitation'];
+const pillars = ['Education', 'Job Creation', 'Basic Human Needs'];
 const provinces = ['Central Province', 'Choiseul Province', 'Guadalcanal Province', 'Honiara', 'Isabel Province', 'Makira-Ulawa Province', 'Malaita Province', 'Rennell and Bellona Province', 'Temotu Province', 'Western Province'];
 const mockPopulations = {
   'Central Province': 30000,
@@ -82,8 +85,11 @@ function buildFinanceSummary(projectRows = [...projects, ...completedProjects], 
 }
 async function getAdminProjectRows(req) {
   const db = req.app.locals.db;
-  if (!db) return [...projects, ...completedProjects];
+  if (!db) return getPreviewProjectRows();
   return getWorkspaceProjects(db);
+}
+function getPreviewProjectRows() {
+  return reportPreview.applyApprovedReports([...projects, ...completedProjects]);
 }
 async function getAdminPillarNames(req) {
   const db = req.app.locals.db;
@@ -153,12 +159,26 @@ function buildStatistics(region, pillar, projectRows = [...projects, ...complete
   const provinceOffsets = [[0, 0], [-3, -3], [3, 3], [-3, 3], [3, -3]];
   const provincePinIndexes = new Map();
   const mapPoints = matching.map(project => {
-    const [baseX, baseY] = mapCoordinates[project.province] || [50, 50];
-    const index = provincePinIndexes.get(project.province) || 0;
-    provincePinIndexes.set(project.province, index + 1);
-    const [offsetX, offsetY] = provinceOffsets[index % provinceOffsets.length];
+    const hasCoordinates = project.latitude != null && project.longitude != null
+      && Number.isFinite(Number(project.latitude)) && Math.abs(Number(project.latitude)) <= 90
+      && Number.isFinite(Number(project.longitude)) && Math.abs(Number(project.longitude)) <= 180;
+    let mapX;
+    let mapY;
+    if (hasCoordinates) {
+      // The map art spans the Solomon Islands from roughly 151°E to 171.5°E
+      // and 4°S to 12.5°S. Use saved coordinates directly for the pin position.
+      mapX = ((Number(project.longitude) - 151) / (171.5 - 151)) * 100;
+      mapY = ((-4 - Number(project.latitude)) / (-4 - -12.5)) * 100;
+    } else {
+      const [baseX, baseY] = mapCoordinates[project.province] || [50, 50];
+      const index = provincePinIndexes.get(project.province) || 0;
+      provincePinIndexes.set(project.province, index + 1);
+      const [offsetX, offsetY] = provinceOffsets[index % provinceOffsets.length];
+      mapX = baseX + offsetX;
+      mapY = baseY + offsetY;
+    }
     const statusClass = project.status === 'Completed' ? 'finished' : project.status === 'Planning' ? 'planning' : 'current';
-    return { ...project, mapX: Math.min(97, Math.max(3, baseX + offsetX)), mapY: Math.min(94, Math.max(6, baseY + offsetY)), statusClass };
+    return { ...project, mapX: Math.min(99, Math.max(1, mapX)), mapY: Math.min(96, Math.max(2, mapY)), hasCoordinates, statusClass };
   });
   const summarize = (key, value) => {
     const subset = matching.filter(project => project[key] === value);
@@ -177,7 +197,7 @@ function buildStatistics(region, pillar, projectRows = [...projects, ...complete
     ? [...new Set([...pillarNames, ...allProjects.map(project => project.pillar).filter(Boolean)])]
     : pillars;
   const pillarRows = pillarLabels.map(value => summarize('pillar', value));
-  const colors = ['#287568', '#d7ac50', '#718e63'];
+  const colors = ['#287568', '#d7ac50', '#43849a'];
   const completed = matching.filter(project => project.status === 'Completed').length;
   const cancelled = matching.filter(project => project.status === 'Cancelled').length;
   return {
@@ -212,17 +232,16 @@ router.use(['/dev/projects', '/dev/messages'], (req, res, next) => {
   return requireWorkspaceAccess(req, res, next);
 });
 
-router.get('/dev/projects', (req, res, next) => {
+router.get('/dev/projects', async (req, res, next) => {
   if (process.env.NODE_ENV === 'production') return next();
-  const allProjects = [...projects, ...completedProjects];
-  const availableTypes = [...new Set([...projectTypes, ...allProjects.map(project => project.category).filter(Boolean)])];
-  const type = availableTypes.includes(req.query.type) ? req.query.type : '';
+  const allProjects = getPreviewProjectRows();
+  const type = pillars.includes(req.query.type) ? req.query.type : '';
   const location = provinces.includes(req.query.location) ? req.query.location : '';
   const status = ['Planning', 'In progress', 'Completed', 'On hold', 'Cancelled'].includes(req.query.status) ? req.query.status : '';
   const query = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
   const sort = ['recent', 'budget', 'spend', 'name'].includes(req.query.sort) ? req.query.sort : 'recent';
   const searchable = project => [project.name, project.location, project.category, project.description].join(' ').toLowerCase().includes(query.toLowerCase());
-  const filteredProjects = allProjects.filter(project => (!type || project.category === type) && (!location || project.province === location) && (!status || project.status === status) && (!query || searchable(project)));
+  const filteredProjects = allProjects.filter(project => (!type || project.pillar === type) && (!location || project.province === location) && (!status || project.status === status) && (!query || searchable(project)));
   filteredProjects.sort((a, b) => {
     if (sort === 'budget') return b.budget - a.budget;
     if (sort === 'spend') return b.spent - a.spent;
@@ -232,16 +251,17 @@ router.get('/dev/projects', (req, res, next) => {
     return (Number.isNaN(bDate) ? 0 : bDate) - (Number.isNaN(aDate) ? 0 : aDate);
   });
   res.set('Cache-Control', 'no-store');
-  res.render('admin/projects', { title: 'Projects Preview', projects: filteredProjects, allProjects, activeProjectCount: projects.filter(project => !['Completed', 'Cancelled'].includes(project.status)).length, completedProjects, provinces, projectTypes: availableTypes, employeeProfiles, selectedType: type, selectedLocation: location, selectedStatus: status, searchQuery: query, selectedSort: sort, preview: true });
+  res.render('admin/projects', { title: 'Projects Preview', projects: filteredProjects, allProjects, activeProjectCount: allProjects.filter(project => !['Completed', 'Cancelled'].includes(project.status)).length, completedProjects: allProjects.filter(project => project.status === 'Completed'), provinces, projectTypes: pillars, employeeProfiles, selectedType: type, selectedLocation: location, selectedStatus: status, searchQuery: query, selectedSort: sort, preview: true });
 });
 router.get('/dev/finances', (req, res, next) => {
   if (process.env.NODE_ENV === 'production') return next();
   return res.redirect('/dev/statistics');
 });
-router.get('/dev/statistics', (req, res, next) => {
+router.get('/dev/statistics', async (req, res, next) => {
   if (process.env.NODE_ENV === 'production') return next();
+  const projectRows = getPreviewProjectRows();
   res.set('Cache-Control', 'no-store');
-  res.render('admin/statistics', { title: 'Statistics Preview', ...buildStatistics('', ''), pillarFinanceRows: buildFinanceSummary().pillarRows, preview: true, showEmployees: req.query.view === 'employees', showMap: req.query.view === 'map', employeeDirectoryUrl: statisticsLink('/dev/statistics', '', '', 'employees'), mapUrl: statisticsLink('/dev/statistics', '', '', 'map'), backToStatisticsUrl: statisticsLink('/dev/statistics', '', '') });
+  res.render('admin/statistics', { title: 'Statistics Preview', ...buildStatistics('', '', projectRows), pillarFinanceRows: buildFinanceSummary(projectRows).pillarRows, preview: true, showEmployees: req.query.view === 'employees', showMap: req.query.view === 'map', employeeDirectoryUrl: statisticsLink('/dev/statistics', '', '', 'employees'), mapUrl: statisticsLink('/dev/statistics', '', '', 'map'), backToStatisticsUrl: statisticsLink('/dev/statistics', '', '') });
 });
 router.get('/dev/projects/new', (req, res, next) => {
   if (process.env.NODE_ENV === 'production') return next();
@@ -297,10 +317,12 @@ router.post('/dev/projects/:id/delete', (req, res, next) => {
   projects.splice(projectIndex, 1);
   res.redirect('/dev/projects');
 });
-router.get('/dev/projects/:id', (req, res, next) => {
+router.get('/dev/projects/:id', async (req, res, next) => {
   if (process.env.NODE_ENV === 'production') return next();
-  const project = [...projects, ...completedProjects].find(item => item.id === req.params.id);
+  const project = getPreviewProjectRows().find(item => item.id === req.params.id);
   if (!project) return res.status(404).render('errors/message', { title: 'Project not found', message: 'We could not find that project.' });
+  project.city = String(project.location || '').split(',')[0].trim();
+  project.region = broadRegions.find(region => region.provinces.includes(project.province))?.label || '';
   res.set('Cache-Control', 'no-store');
   res.render('admin/project-detail', { title: project.name, project, team: getEmployeeProfiles(project.employees), preview: true, projectReady: isProjectReady(project) });
 });
@@ -391,17 +413,15 @@ router.get('/admin', requireWorkspaceAccess, (_req, res) => res.redirect('/admin
 router.get('/admin/projects', requireWorkspaceAccess, async (req, res) => {
   const liveData = Boolean(req.app.locals.db);
   const allProjects = await getAdminProjectRows(req);
-  const liveProjectTypes = [...new Set(allProjects.map(project => project.category).filter(Boolean))];
   const liveProvinces = [...new Set(allProjects.map(project => project.province).filter(Boolean))].sort();
-  const availableTypes = liveData ? liveProjectTypes : [...new Set([...projectTypes, ...allProjects.map(project => project.category).filter(Boolean)])];
   const availableProvinces = liveData ? liveProvinces : provinces;
-  const type = availableTypes.includes(req.query.type) ? req.query.type : '';
+  const type = pillars.includes(req.query.type) ? req.query.type : '';
   const location = availableProvinces.includes(req.query.location) ? req.query.location : '';
   const status = ['Planning', 'In progress', 'Completed', 'On hold', 'Cancelled'].includes(req.query.status) ? req.query.status : '';
   const query = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
   const sort = ['recent', 'budget', 'spend', 'name'].includes(req.query.sort) ? req.query.sort : 'recent';
   const searchable = project => [project.name, project.location, project.category, project.description].join(' ').toLowerCase().includes(query.toLowerCase());
-  const filteredProjects = allProjects.filter(project => (!type || project.category === type) && (!location || project.province === location) && (!status || project.status === status) && (!query || searchable(project)));
+  const filteredProjects = allProjects.filter(project => (!type || project.pillar === type) && (!location || project.province === location) && (!status || project.status === status) && (!query || searchable(project)));
   filteredProjects.sort((a, b) => {
     if (sort === 'budget') return b.budget - a.budget;
     if (sort === 'spend') return b.spent - a.spent;
@@ -415,7 +435,7 @@ router.get('/admin/projects', requireWorkspaceAccess, async (req, res) => {
   res.render('admin/projects', {
     title: 'Projects', projects: filteredProjects, allProjects,
     activeProjectCount: allProjects.filter(project => !['Completed', 'Cancelled'].includes(project.status)).length, completedProjects: completed,
-    provinces: availableProvinces, projectTypes: availableTypes,
+    provinces: availableProvinces, projectTypes: pillars,
     employeeProfiles: liveData ? [] : employeeProfiles,
     selectedType: type, selectedLocation: location, selectedStatus: status,
     searchQuery: query, selectedSort: sort, preview: false, liveData
@@ -433,7 +453,7 @@ async function liveProjectFormLookups(db) {
       .orderBy('account.last_name').orderBy('account.first_name')
   ]);
   return {
-    pillarOptions: pillarRows.map(row => ({ value: row.pillar_id, label: row.pillar_name })),
+    pillarOptions: pillarRows.map(row => ({ value: row.pillar_id, label: displayPillarName(row.pillar_name) })),
     employeeProfiles: employees.map(employee => ({ ...employee, id: String(employee.id) })),
   };
 }
@@ -640,15 +660,31 @@ router.post('/admin/projects/:id/delete', requireWorkspaceAccess, async (req, re
 });
 router.get('/admin/projects/:id', requireWorkspaceAccess, async (req, res) => {
   const liveData = Boolean(req.app.locals.db);
-  const project = (liveData ? await getAdminProjectRows(req) : [...projects, ...completedProjects]).find(item => item.id === req.params.id);
+  const project = (await getAdminProjectRows(req)).find(item => item.id === req.params.id);
   if (!project) return res.status(404).render('errors/message', { title: 'Project not found', message: 'We could not find that project.' });
+  project.city = project.village || String(project.location || '').split(',')[0].trim();
+  project.region = broadRegions.find(region => region.provinces.includes(project.province))?.label || '';
   const team = liveData
     ? project.employees.map(name => ({ name, role: 'Assigned project member' }))
     : getEmployeeProfiles(project.employees);
   res.render('admin/project-detail', { title: project.name, project, team, liveData, currencyLabel: liveData ? (process.env.WORKSPACE_CURRENCY_CODE || 'USD').toUpperCase() : '$', projectReady: isProjectReady(project) });
 });
-router.get('/admin/content', requireWorkspaceAccess, (req, res) => {
-  res.render('admin/edit-page', { title: 'Edit Page', editorConfig });
+router.get('/admin/content', requireWorkspaceAccess, async (req, res) => {
+  const saved = readContent().involved || {};
+  const emailTemplate = {
+    subject: saved['email-subject'] || defaultInquiryEmail.subject,
+    body: saved['email-body'] || defaultInquiryEmail.body,
+  };
+  if (req.app.locals.db) {
+    try {
+      const published = await readPublishedContent(req.app.locals.db, 'involved');
+      emailTemplate.subject = published['email-subject'] || emailTemplate.subject;
+      emailTemplate.body = published['email-body'] || emailTemplate.body;
+    } catch (error) {
+      console.error('Email template read failed:', error.code || error.name);
+    }
+  }
+  res.render('admin/edit-page', { title: 'Edit Page', editorConfig, emailTemplate });
 });
 
 router.post('/admin/content/photos', requireWorkspaceAccess, express.raw({
@@ -692,14 +728,14 @@ router.get('/admin/messages/:id', requireWorkspaceAccess, (req, res) => {
 });
 router.get('/admin/statistics', requireWorkspaceAccess, async (req, res) => {
   const liveData = Boolean(req.app.locals.db);
-  const projectRows = liveData ? await getAdminProjectRows(req) : [...projects, ...completedProjects];
+  const projectRows = liveData ? await getAdminProjectRows(req) : getPreviewProjectRows();
   const pillarNames = liveData ? await getAdminPillarNames(req) : pillars;
   const currencyLabel = liveData ? (process.env.WORKSPACE_CURRENCY_CODE || 'USD').toUpperCase() : '$';
   res.render('admin/statistics', {
     title: 'Statistics', ...buildStatistics('', '', projectRows, liveData, pillarNames),
     pillarFinanceRows: buildFinanceSummary(projectRows, liveData, pillarNames).pillarRows,
     preview: false, liveData, currencyLabel,
-    showEmployees: !liveData && req.query.view === 'employees', showMap: !liveData && req.query.view === 'map',
+    showEmployees: !liveData && req.query.view === 'employees', showMap: req.query.view === 'map',
     employeeDirectoryUrl: statisticsLink('/admin/statistics', '', '', 'employees'),
     mapUrl: statisticsLink('/admin/statistics', '', '', 'map'),
     backToStatisticsUrl: statisticsLink('/admin/statistics', '', '')

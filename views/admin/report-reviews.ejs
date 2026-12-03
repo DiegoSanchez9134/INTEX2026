@@ -1,27 +1,22 @@
 <%- include('../partials/admin-start') %>
 <section class="reviews-page">
   <% if (project) { %><p><a class="reviews-back" href="/admin/report-reviews">← All projects</a></p><% } %>
-  <div class="reviews-intro">
-    <p class="reviews-kicker">FIELD REPORTING</p>
-    <h2><%= project ? project.name : 'Reports by project' %></h2>
-    <p><%= project ? 'Open a report to see its full details and review history.' : 'Select a project to view its submitted reports and respond to the field team.' %></p>
-  </div>
   <% if (preview) { %><div class="report-notice" role="status"><strong>Sample preview:</strong> these reports are fictional. Review actions are temporary and reset when the server restarts.</div><% } %>
   <% if (reviewed === 'approved') { %><div class="report-notice" role="status">Report approved.</div><% } %>
   <% if (reviewed === 'returned') { %><div class="report-notice" role="status">Report returned with your note.</div><% } %>
   <% if (setupMessage) { %><div class="report-notice" role="status"><%= setupMessage %></div><% } %>
-  <div class="reviews-heading"><div><h3><%= project ? 'Submitted reports' : 'Projects' %></h3><p><%= project ? 'Includes reports awaiting review, returned, and approved.' : 'All projects, including those without reports.' %></p></div><span><%= data.total %> <%= project ? (data.total === 1 ? 'report' : 'reports') : (data.total === 1 ? 'project' : 'projects') %></span></div>
+  <div class="reviews-heading"><div><h3><%= project ? 'Reports awaiting review' : 'Projects awaiting review' %></h3><p><%= project ? 'Approve each report or return it to the worker with a note.' : 'Only projects with reports waiting for your decision are shown.' %></p></div><span><%= data.total %> <%= project ? (data.total === 1 ? 'report' : 'reports') : (data.total === 1 ? 'project' : 'projects') %></span></div>
   <div class="reviews-table-wrap">
     <table class="reviews-table">
       <% if (project) { %>
         <thead><tr><th scope="col">Report</th><th scope="col">Submitted by</th><th scope="col">Visit date</th><th scope="col">Submitted</th><th scope="col">People served</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead>
         <tbody><% data.items.forEach(report => { %><tr><td><strong>#<%= report.report_id %></strong></td><td><%= [report.first_name, report.last_name].filter(Boolean).join(' ') || 'Staff account' %></td><td><%= report.visit_date ? String(report.visit_date).slice(0, 10) : '—' %></td><td><%= report.submitted_at ? new Date(report.submitted_at).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' }) : '—' %></td><td><%= report.beneficiary_count ?? '—' %></td><td><span class="report-status report-status-<%= report.report_status.toLowerCase() %>"><%= report.report_status %></span></td><td><a href="/admin/report-reviews/projects/<%= encodeURIComponent(project.id) %>/reports/<%= encodeURIComponent(report.report_id) %>" aria-label="View report <%= report.report_id %>" data-view-report>View</a></td></tr><% }) %></tbody>
       <% } else { %>
-        <thead><tr><th scope="col">Project</th><th scope="col">Pillar</th><th scope="col">Location</th><th scope="col">Status</th><th scope="col">Reports</th><th scope="col">Awaiting review</th><th scope="col">Action</th></tr></thead>
-        <tbody><% data.items.forEach(item => { %><tr><td><strong><%= item.name %></strong></td><td><%= item.pillar || '—' %></td><td><%= item.location || '—' %></td><td><%= item.status || '—' %></td><td><%= item.total %></td><td><%= item.pending %></td><td><a href="/admin/report-reviews/projects/<%= encodeURIComponent(item.id) %>" aria-label="View reports for <%= item.name %>">View reports</a></td></tr><% }) %></tbody>
+        <thead><tr><th scope="col">Project</th><th scope="col">Pillar</th><th scope="col">Location</th><th scope="col">Awaiting review</th><th scope="col">Action</th></tr></thead>
+        <tbody><% data.items.forEach(item => { %><tr><td><strong><%= item.name %></strong></td><td><%= item.pillar || '—' %></td><td><%= item.location || '—' %></td><td><%= item.pending %></td><td><a href="/admin/report-reviews/projects/<%= encodeURIComponent(item.id) %>" aria-label="Review reports for <%= item.name %>">Review reports</a></td></tr><% }) %></tbody>
       <% } %>
     </table>
-    <% if (!data.items.length) { %><div class="reviews-empty"><strong><%= project ? 'No submitted reports' : 'No projects available' %></strong><p><%= project ? 'Reports submitted to this project will appear here.' : 'Projects will appear here when available.' %></p></div><% } %>
+    <% if (!data.items.length) { %><div class="reviews-empty"><strong><%= project ? 'No reports awaiting review' : 'No reports awaiting review' %></strong><p><%= project ? 'Approved reports are available from the project page.' : 'New field reports will appear here when workers submit them.' %></p><% if (project) { %><p><a href="/admin/projects/<%= encodeURIComponent(project.id) %>">Open project and approved reports →</a></p><% } %></div><% } %>
   </div>
   <% const base = project ? '/admin/report-reviews/projects/' + encodeURIComponent(project.id) : '/admin/report-reviews'; %>
   <div class="reviews-pagination"><p><%= data.total %> <%= project ? (data.total === 1 ? 'report' : 'reports') : (data.total === 1 ? 'project' : 'projects') %> · Page <%= data.page %> of <%= data.pages %> · 15 per page</p><nav aria-label="<%= project ? 'Report' : 'Project' %> pages"><% if (data.page > 1) { %><a href="<%= base %>?page=<%= data.page - 1 %>">Previous</a><% } else { %><span aria-disabled="true">Previous</span><% } %><% if (data.page < data.pages) { %><a href="<%= base %>?page=<%= data.page + 1 %>">Next</a><% } else { %><span aria-disabled="true">Next</span><% } %></nav></div>

@@ -224,22 +224,22 @@ async function reviewProjectReports(db, actor, projectId) {
     .join('field_report_detail as d', 'd.report_id', 'r.report_id')
     .join('user_account as u', 'u.user_id', 'r.user_id')
     .where('r.project_id', projectId)
-    .whereIn('r.report_status', ['Submitted', 'Returned', 'Approved'])
+    .where('r.report_status', 'Submitted')
     .select('r.report_id', 'r.report_status', 'r.submitted_at', 'r.beneficiary_count',
       'u.first_name', 'u.last_name', db.raw("to_char(d.visit_date, 'YYYY-MM-DD') as visit_date"))
     .orderBy('r.submitted_at', 'desc').orderBy('r.report_id', 'desc');
 }
 async function reviewProjectCounts(db, actor) {
   await requireReportReviewer(db, actor);
-  return db('field_report').whereIn('report_status', ['Submitted', 'Returned', 'Approved'])
+  return db('field_report').where('report_status', 'Submitted')
     .select('project_id').count({ total: '*' })
-    .count({ pending: db.raw("CASE WHEN report_status = 'Submitted' THEN 1 END") })
+    .count({ pending: '*' })
     .groupBy('project_id');
 }
 async function reviewDetail(db, actor, projectId, reportId) {
   await requireReportReviewer(db, actor);
   const report = await getReport(db, actor, reportId, true);
-  if (String(report.project_id) !== String(projectId) || !['Submitted', 'Returned', 'Approved'].includes(report.report_status)) {
+  if (String(report.project_id) !== String(projectId) || report.report_status !== 'Submitted') {
     throw new ReportError('This report could not be found.', 404);
   }
   return report;

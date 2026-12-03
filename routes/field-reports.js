@@ -76,6 +76,7 @@ router.get('/admin/report-reviews', requireWorkspaceAccess, async (req, res, nex
     const { preview, projects, counts, setupMessage } = await reviewData(req);
     const countsByProject = new Map(counts.map(row => [String(row.project_id), row]));
     const rows = projects.map(project => ({ ...project, total: Number(countsByProject.get(String(project.id))?.total || 0), pending: Number(countsByProject.get(String(project.id))?.pending || 0) }))
+      .filter(project => project.pending > 0)
       .sort((a, b) => a.name.localeCompare(b.name));
     return res.render('admin/report-reviews', { title: 'Report Reviews', preview, setupMessage, project: null, data: pageOf(rows, req.query.page), reviewed: req.query.reviewed || '' });
   } catch (error) { return fail(error, res, next); }

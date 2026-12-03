@@ -1,4 +1,5 @@
 const { PAGE_SIZE } = require('./user-directory');
+const { displayPillarName } = require('./pillar-labels');
 
 const ACTIVE = ['Unresolved', 'Contacted'];
 const PAST = ['Closed', 'Converted'];
@@ -29,7 +30,7 @@ async function getInquiries(db, query) {
     .select(db.raw("coalesce((select json_agg(json_build_object('type', s.support_type, 'description', s.support_description) order by s.inquiry_support_id) from inquiry_support s where s.inquiry_id = i.inquiry_id), '[]'::json) as support"))
     .orderBy('i.submitted_at', 'desc').orderBy('i.inquiry_id', 'desc')
     .limit(PAGE_SIZE).offset((page - 1) * PAGE_SIZE);
-  return { tab, risk, counts, total, pages, page, inquiries };
+  return { tab, risk, counts, total, pages, page, inquiries: inquiries.map(item => ({ ...item, pillars: (item.pillars || []).map(displayPillarName) })) };
 }
 module.exports = { getInquiries, inquiryTab, inquiryPage, ACTIVE, PAST };
 
@@ -88,7 +89,10 @@ async function changeInquiryWorkflow(db, id, value, previousStatus, previousOutc
     await trx('audit_log').insert({ user_id: null, action_type: 'Updated status', entity_name: 'inquiry', record_id: id, change_summary: `Local demo; no authenticated staff identity; status ${current.inquiry_status} -> ${next.inquiry_status}; outcome ${current.resolution_type || 'none'} -> ${next.resolution_type || 'none'}.` });
   });
 }
-async function listPillars(db) { return db('pillar').select('pillar_id', 'pillar_name').orderBy('pillar_name'); }
+async function listPillars(db) {
+  const rows = await db('pillar').select('pillar_id', 'pillar_name').orderBy('pillar_name');
+  return rows.map(row => ({ ...row, pillar_name: displayPillarName(row.pillar_name) }));
+}
 async function saveInquiry(db, id, input, options = {}) {
   const { fields, pillars, support } = parseInquiry(input, options);
   return db.transaction(async trx => {

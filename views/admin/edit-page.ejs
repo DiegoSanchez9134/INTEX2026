@@ -1,6 +1,5 @@
 <%- include('../partials/admin-start') %>
 <div class="page-editor" data-page-editor data-config="<%= JSON.stringify(typeof editorConfig === 'undefined' ? {} : editorConfig) %>">
-  <p>Hover over text or a photo and choose Edit. Save each edit to your draft, then publish when you’re ready.</p>
   <div class="editor-toolbar">
     <label for="editor-page">Page
       <select id="editor-page">
@@ -21,5 +20,18 @@
     <iframe title="Editable website preview" sandbox="allow-same-origin" src="/"></iframe>
   </div>
 </div>
+<section class="email-template-editor" aria-labelledby="email-template-heading" data-email-template-editor>
+  <p class="eyebrow">PARTNER FOLLOW-UP</p>
+  <h2 id="email-template-heading">Automated email draft</h2>
+  <p>Set the subject and thank-you message used by the Gmail and Outlook draft buttons on Partner Inquiries. Drafts open for staff to review; they are not sent automatically. Use <code>{{name}}</code> where the contact’s name should appear.</p>
+  <form data-email-template-form>
+    <label for="email-template-subject">Email subject</label>
+    <input id="email-template-subject" name="subject" type="text" maxlength="160" required value="<%= emailTemplate.subject %>">
+    <label for="email-template-body">Email message</label>
+    <textarea id="email-template-body" name="body" rows="9" maxlength="4000" required><%= emailTemplate.body %></textarea>
+    <div class="email-template-actions"><button class="button" type="submit">Save email draft</button><span data-email-template-status role="status" aria-live="polite"></span></div>
+  </form>
+</section>
 <script src="/js/page-editor.js" defer></script>
+<script src="/js/inquiry-email-editor.js" defer></script>
 <%- include('../partials/admin-end') %>

@@ -74,7 +74,9 @@ const pages = {
           text('path-' + index + '-copy', 'Option ' + index + ' description', card + ' p')];
       }),
       text('inquiry-title', 'Inquiry form heading', '#inquiry-heading', true),
-      text('inquiry', 'Inquiry form introduction', '#inquiry-heading + p')
+      text('inquiry', 'Inquiry form introduction', '#inquiry-heading + p'),
+      text('email-subject', 'Thank-you email subject', '#automated-email-subject', true),
+      text('email-body', 'Thank-you email message', '#automated-email-body')
     ]
   }
 };
