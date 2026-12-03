@@ -94,7 +94,7 @@ test('brand uses the configured CDN and falls back to local assets', async () =>
 });
 test('workspace templates render with their locked navigation', async () => {
   const cases = [
-    ['admin/overview', '/admin', ['Overview', 'Projects', 'Statistics', 'Finances', 'User Management', 'Partner Inquiries', 'Edit Page', 'Communications', 'My Profile']],
+    ['admin/overview', '/admin', ['Overview', 'Projects', 'Statistics', 'User Management', 'Partner Inquiries', 'Edit Page', 'Communications', 'My Profile']],
     ['admin/users', '/admin/users'],
     ['admin/partner-inquiries', '/admin/partner-inquiries'], ['admin/edit-page', '/admin/content'], ['admin/communications', '/admin/communications'],
     ['field/home', '/field', ['Home', 'Projects', 'Reporting']], ['field/projects', '/field/projects'], ['field/project-detail', '/field/projects/1'], ['field/reporting', '/field/reporting'], ['auth/profile', '/profile']
