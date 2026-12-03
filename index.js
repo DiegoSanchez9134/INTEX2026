@@ -82,6 +82,8 @@ app.use(require('./routes/users'));
 
 app.use(workspaceRoutes);
 
+app.use(require('./srca-photo-routes')(db));
+
 app.use((req, res) => 
   res.status(404).render('errors/message', 
     { 
