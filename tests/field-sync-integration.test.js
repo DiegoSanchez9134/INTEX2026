@@ -1,0 +1,48 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const knex=require('knex');
+const {randomUUID,randomBytes}=require('crypto');
+const sharp=require('sharp');
+const sync=require('../services/field-sync');
+const reports=require('../services/field-reports');
+const name=process.env.SRCA_FIELD_TEST_DB;
+test('sync resumes chunks, prevents duplicates, and resolves conflicts without losing attachments',{skip:!name},async()=>{
+  assert.match(name,/^srca_field_test_[a-f0-9]+$/);
+  const db=knex({client:'pg',connection:{host:process.env.SRCA_TEST_PG_HOST||'127.0.0.1',port:Number(process.env.SRCA_TEST_PG_PORT||5432),user:process.env.SRCA_TEST_PG_USER||'postgres',password:process.env.SRCA_TEST_PG_PASSWORD,database:name}});
+  try{
+    const [{user_id}]=await db('user_account').insert({email:'sync@example.test'}).returning('user_id');const actor={id:user_id,source:'demo'};
+    const [{pillar_id}]=await db('pillar').insert({pillar_name:'Sync Education'}).returning('pillar_id');
+    const [{project_id}]=await db('project').insert({pillar_id,project_name:'Sync project',created_by:user_id}).returning('project_id');
+    await db('project_form_version').insert({project_id,version_number:1,version_status:'Published'});
+    const image=await sharp({create:{width:8,height:8,channels:3,background:'red'}}).png().toBuffer();
+    const pdf=Buffer.concat([Buffer.from('%PDF-1.4\n'),randomBytes(sync.CHUNK_SIZE+10)]);
+    const manifest={operationId:randomUUID(),action:'create',serverId:null,baseVersion:null,fields:{project_id:String(project_id),visit_date:'2026-12-02',note:'Offline report',child_consent_obtained:'on'},baseAttachmentIds:[],keptAttachmentIds:[],files:[{kind:'photos',name:'photo.png',type:'image/png',size:image.length},{kind:'consent_files',name:'consent.pdf',type:'application/pdf',size:pdf.length}]};
+    assert.equal((await sync.start(db,actor,manifest)).completed,false);
+    await sync.upload(db,actor,manifest.operationId,1,1,pdf.subarray(sync.CHUNK_SIZE));
+    assert.deepEqual((await sync.status(db,actor,manifest.operationId)).chunks.map(x=>[x.file_index,x.chunk_index]),[[1,1]]);
+    await assert.rejects(sync.finish(db,actor,manifest.operationId,{}),/missing/);
+    await sync.upload(db,actor,manifest.operationId,1,0,pdf.subarray(0,sync.CHUNK_SIZE));
+    await sync.upload(db,actor,manifest.operationId,1,0,pdf.subarray(0,sync.CHUNK_SIZE));
+    await assert.rejects(sync.upload(db,actor,manifest.operationId,1,0,Buffer.alloc(sync.CHUNK_SIZE)),/differs/);
+    await sync.upload(db,actor,manifest.operationId,0,0,image);
+    const result=await sync.finish(db,actor,manifest.operationId,{});assert.equal(result.action,'create');
+    assert.deepEqual(await sync.finish(db,actor,manifest.operationId,{}),JSON.parse(JSON.stringify(result)));
+    assert.equal((await db('field_report').where('user_id',user_id)).length,1);
+    assert.equal((await sync.start(db,actor,manifest)).completed,true);
+    assert.equal((await db('field_sync_chunk')).length,0);
+    await assert.rejects(sync.start(db,actor,{...manifest,fields:{...manifest.fields,note:'Changed'}}),/does not match/);
+    const before=await reports.getReport(db,actor,result.reportId);const ids=before.attachments.map(x=>x.attachment_id);
+    const legacy={operationId:randomUUID(),action:'update',serverId:result.reportId,baseVersion:String(before.updated_at.getTime()),fields:{...manifest.fields,note:'Legacy edit'},baseAttachmentIds:ids,keptAttachmentIds:ids,files:[]};
+    await sync.start(db,actor,legacy);assert.equal((await sync.finish(db,actor,legacy.operationId,{})).conflict,true);assert.equal((await sync.cancel(db,actor,legacy.operationId)).cancelled,true);
+    const [{user_id:otherId}]=await db('user_account').insert({email:'other-sync@example.test'}).returning('user_id');
+    await assert.rejects(sync.status(db,{id:otherId,source:'demo'},manifest.operationId),/not found/);
+    const update={operationId:randomUUID(),action:'update',serverId:result.reportId,baseVersion:String(before.updated_at.getTime()),baseRevision:String(before.report_revision),fields:{...manifest.fields,note:'Offline edit'},baseAttachmentIds:ids,keptAttachmentIds:ids,files:[]};
+    await sync.start(db,actor,update);
+    await reports.saveReport(db,actor,result.reportId,{...manifest.fields,note:'Server edit',version:update.baseVersion},[{fieldname:'photos',originalname:'new.png',buffer:image}]);
+    const conflict=await sync.finish(db,actor,update.operationId,{});assert.equal(conflict.conflict,true);assert.equal(conflict.current.note,'Server edit');
+    const done=await sync.finish(db,actor,update.operationId,{choice:'local',expectedRevision:String(conflict.current.report_revision)});assert.equal(done.reportId,result.reportId);
+    const updated=await reports.getReport(db,actor,result.reportId);assert.equal(updated.note,'Offline edit');assert.equal(updated.attachments.length,3);
+    const deletion={operationId:randomUUID(),action:'delete',serverId:result.reportId,baseVersion:String(updated.updated_at.getTime()),baseRevision:String(updated.report_revision),fields:{},baseAttachmentIds:ids,keptAttachmentIds:ids,files:[]};
+    await sync.start(db,actor,deletion);await sync.finish(db,actor,deletion.operationId,{});assert.equal((await db('field_report').where('report_id',result.reportId)).length,0);assert.equal((await sync.finish(db,actor,deletion.operationId,{})).action,'delete');
+  }finally{await db.destroy();}
+});

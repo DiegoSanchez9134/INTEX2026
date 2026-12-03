@@ -1,0 +1,104 @@
+const express = require('express');
+const multer = require('multer');
+const { randomBytes, timingSafeEqual } = require('node:crypto');
+const requireWorkspaceAccess = require('../middleware/workspace-access');
+const reports = require('../services/field-reports');
+const sync = require('../services/field-sync');
+const router = express.Router();
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024, files: 10, fields: 30, fieldSize: 4096, parts: 40 } }).fields([{ name: 'photos', maxCount: 10 }, { name: 'consent_files', maxCount: 10 }]);
+const context = req => ({ db: req.app.locals.localUserDirectoryDb, actor: req.app.locals.localUserActorId ? { id: req.app.locals.localUserActorId, source: 'demo' } : null });
+function token(req) { return req.session.reportCsrf ||= randomBytes(32).toString('hex'); }
+function checkToken(req) { const value = req.body?.csrf; return typeof value === 'string' && /^[a-f0-9]{64}$/.test(value) && typeof req.session.reportCsrf === 'string' && timingSafeEqual(Buffer.from(value, 'hex'), Buffer.from(req.session.reportCsrf, 'hex')); }
+function parseId(value) { if (!/^[1-9]\d{0,9}$/.test(value || '') || Number(value) > 2147483647) throw new reports.ReportError('This report could not be found.',404); return Number(value); }
+function available(req, res, next) { const {db,actor} = context(req); if (!db || !actor) return res.status(503).render('errors/message',{ title:'Reporting unavailable',message:'Configure the local user directory and its demo actor to use reporting.' }); next(); }
+function fail(error,res,next) { if (error instanceof reports.ReportError) return res.status(error.status).render('errors/message',{title:'Report unavailable',message:error.message}); console.error('Field reporting failed:',error.code || error.name); return res.status(503).render('errors/message',{title:'Reporting unavailable',message:'The database or reporting schema is unavailable. Check the local database and migrations.'}); }
+router.get('/field/reporting', requireWorkspaceAccess, async (req,res,next) => {
+  const {db,actor} = context(req);
+  if (!db || !actor) return res.render('field/reporting',{title:'Reporting', unavailable:true, items:[], csrf:null});
+  try { return res.render('field/reporting',{title:'Reporting', unavailable:false, items:await reports.listReports(db,actor), csrf:token(req), saved:req.query.saved === '1', deleted:req.query.deleted === '1'}); } catch (error) { return fail(error,res,next); }
+});
+async function form(req,res,next, input, errorMessage, status = 200) {
+  try {
+    const {db,actor} = context(req);
+    const report = req.params.id ? await reports.getReport(db,actor,parseId(req.params.id)) : null;
+    if (report && !['Submitted','Returned'].includes(report.report_status)) throw new reports.ReportError('This report can no longer be edited.',409);
+    const options = await reports.projects(db,actor);
+    return res.status(status).render('field/report-form',{title:report ? 'Edit report' : 'New report', report, values:input || report || {}, options, csrf:token(req), errorMessage, reportingVersion:'5'});
+  } catch(error) { return fail(error,res,next); }
+}
+function validSyncToken(req,res,next) {
+  const value=req.get('X-Report-CSRF');
+  if (typeof value !== 'string' || !/^[a-f0-9]{64}$/.test(value) || typeof req.session.reportCsrf !== 'string' || !timingSafeEqual(Buffer.from(value,'hex'),Buffer.from(req.session.reportCsrf,'hex'))) return res.status(403).json({error:'Session expired. Sign in and try again.'});
+  next();
+}
+function syncError(error,res) {
+  if(error instanceof reports.ReportError) return res.status(error.status).json({error:error.message});
+  console.error('Field sync failed:',error.code || error.name);
+  return res.status(503).json({error:'Sync could not finish. Your report remains on this device.'});
+}
+router.get('/field/reporting/sync/token',requireWorkspaceAccess,available,(req,res)=>res.json({csrf:token(req)}));
+router.get('/field/reporting/sync/snapshot',requireWorkspaceAccess,available,async(req,res)=>{
+  try {
+    const {db,actor}=context(req); const after=req.query.after || '0';
+    if(typeof after !== 'string' || !/^\d{1,10}$/.test(after) || Number(after)>2147483647) throw new reports.ReportError('Invalid sync cursor.');
+    const rows=await db('field_report as r').join('field_report_detail as d','d.report_id','r.report_id').where('r.user_id',actor.id).where('r.report_id','>',Number(after)).orderBy('r.report_id').limit(51).select('r.report_id');
+    const more=rows.length>50; const page=rows.slice(0,50); const records=await Promise.all(page.map(row=>reports.getReport(db,actor,row.report_id)));
+    return res.json({scope:'local-demo',version:5,projects:Number(after)===0 ? await reports.projects(db,actor) : [],reports:records,next:more ? page.at(-1).report_id : null});
+  } catch(error) { return syncError(error,res); }
+});
+router.post('/field/reporting/sync/start',requireWorkspaceAccess,available,express.json({limit:'64kb'}),validSyncToken,async(req,res)=>{
+  try {const {db,actor}=context(req);return res.json(await sync.start(db,actor,req.body));} catch(error){return syncError(error,res);}
+});
+router.get('/field/reporting/sync/:operationId',requireWorkspaceAccess,available,async(req,res)=>{
+  try {const {db,actor}=context(req);return res.json(await sync.status(db,actor,req.params.operationId));} catch(error){return syncError(error,res);}
+});
+router.put('/field/reporting/sync/:operationId/files/:file/chunks/:chunk',requireWorkspaceAccess,available,validSyncToken,express.raw({type:'application/octet-stream',limit:'512kb'}),async(req,res)=>{
+  try {const {db,actor}=context(req); if(!/^\d+$/.test(req.params.file) || !/^\d+$/.test(req.params.chunk)) throw new reports.ReportError('Invalid upload part.'); await sync.upload(db,actor,req.params.operationId,Number(req.params.file),Number(req.params.chunk),req.body);return res.json({ok:true});} catch(error){return syncError(error,res);}
+});
+router.delete('/field/reporting/sync/:operationId',requireWorkspaceAccess,available,validSyncToken,async(req,res)=>{
+  try {const {db,actor}=context(req);return res.json(await sync.cancel(db,actor,req.params.operationId));} catch(error){return syncError(error,res);}
+});
+router.post('/field/reporting/sync/:operationId/finish',requireWorkspaceAccess,available,express.json({limit:'4kb'}),validSyncToken,async(req,res)=>{
+  try {const {db,actor}=context(req);const result=await sync.finish(db,actor,req.params.operationId,req.body);return res.status(result.conflict?409:200).json(result);} catch(error){return syncError(error,res);}
+});
+router.get('/field/reporting/offline-config',requireWorkspaceAccess,available,async (req,res,next)=>{ try { const {db,actor}=context(req); const [projects, summaries] = await Promise.all([reports.projects(db,actor), reports.listReports(db,actor)]); const records = await Promise.all(summaries.map(row => reports.getReport(db,actor,row.report_id))); return res.json({scope:'local-demo',version:5,projects,reports:records}); } catch(error) { return fail(error,res,next); } });
+router.get('/field/reporting/new',requireWorkspaceAccess,available,(req,res,next)=>form(req,res,next));
+router.get('/field/reporting/:id/edit',requireWorkspaceAccess,available,(req,res,next)=>form(req,res,next));
+router.post(['/field/reporting','/field/reporting/:id/update'],requireWorkspaceAccess,available,(req,res,next) => {
+  upload(req,res,async error => {
+    if (error) return res.status(400).render('errors/message',{title:'Upload not saved',message:'Choose at most 10 files, each no larger than 10 MB. Please select the files again.'});
+    if (!checkToken(req)) return res.status(403).send('Invalid request token. Reload the page and try again.');
+    try {
+      const {db,actor} = context(req); const id = req.params.id ? parseId(req.params.id) : null;
+      await reports.saveReport(db,actor,id,req.body,Object.values(req.files || {}).flat());
+      return res.redirect(303,'/field/reporting?saved=1');
+    } catch(error) {
+      if (error instanceof reports.ReportError && [400,409].includes(error.status)) return form(req,res,next,req.body,error.message + ' Please select any new files again.',error.status);
+      return fail(error,res,next);
+    }
+  });
+});
+router.post('/field/reporting/:id/delete',requireWorkspaceAccess,available,async (req,res,next) => {
+  if (!checkToken(req)) return res.status(403).send('Invalid request token. Reload the page and try again.');
+  try { if (req.body.confirm !== 'yes') throw new reports.ReportError('Confirm deletion before continuing.'); const {db,actor}=context(req); await reports.deleteReport(db,actor,parseId(req.params.id),req.body.version); return res.redirect(303,'/field/reporting?deleted=1'); } catch(error) { return fail(error,res,next); }
+});
+router.get(['/field/reporting/:id','/admin/field-reports/:id'],requireWorkspaceAccess,available,async (req,res,next)=>{
+  try { const {db,actor}=context(req); const admin=req.path.startsWith('/admin/'); const report=await reports.getReport(db,actor,parseId(req.params.id),admin); res.render('field/report-detail',{title:'Report details',report,admin,csrf:token(req)}); } catch(error) { return fail(error,res,next); }
+});
+router.get(['/field/reporting/:id/attachments/:attachment','/admin/field-reports/:id/attachments/:attachment'],requireWorkspaceAccess,available,async (req,res,next)=>{
+  try { const {db,actor}=context(req); const id=parseId(req.params.id); await reports.getReport(db,actor,id,req.path.startsWith('/admin/')); const file=await db('field_report_attachment').where({report_id:id,attachment_id:parseId(req.params.attachment)}).first(); if(!file) throw new reports.ReportError('This attachment could not be found.',404); res.set({'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Content-Disposition':'attachment'}).type(file.content_type).send(file.content); } catch(error) { return fail(error,res,next); }
+});
+router.get('/admin/field-reports',requireWorkspaceAccess,available,async(req,res,next)=>{ try { const {db,actor}=context(req); res.render('admin/field-reports',{title:'Field reports',items:await reports.listReports(db,actor,true)}); } catch(error) {return fail(error,res,next);} });
+router.get('/admin/child-consent-forms',requireWorkspaceAccess,available,async(req,res,next)=>{
+  try {
+    const {db}=context(req); const search = typeof req.query.q === 'string' ? req.query.q.trim().slice(0,100) : '';
+    const files = await reports.listConsentForms(db,search);
+    const grouped = new Map();
+    for (const file of files) {
+      if (!grouped.has(file.report_id)) grouped.set(file.report_id,{...file, attachments:[]});
+      grouped.get(file.report_id).attachments.push(file);
+    }
+    res.render('admin/child-consent-forms',{title:'Received child consent forms',items:[...grouped.values()],search});
+  } catch(error) { return fail(error,res,next); }
+});
+module.exports=router;

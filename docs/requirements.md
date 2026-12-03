@@ -42,6 +42,8 @@ Codex inspected the supplied V13 specification, prototype and assignment, and ge
 
 ## Partner Inquiries
 
+Unresolved and Contacted records appear as active; Closed and Converted records appear as past. A status selector moves inquiries between tabs and records a specific outcome separately from the submitted inquiry type. Older converted records without an outcome become unresolved. The demo uses fictional examples unless explicitly connected to a local database. When the local database is enabled, the Get Involved form submits inquiries. Production access remains disabled until the public and staff integrations are secured.
+
 ## Donor page decision and data integration
 
 The current team request narrows this page to users with the Donor role and adds a per-donor giving history. This supersedes the V13 donor-page direction to include Funders and avoid individual attribution unless a relationship was adopted. The preview only attributes a donation where a ledger transaction carries an explicit donor user ID. It excludes grants, unlinked donations and other roles; a zero linked total does not establish that the person never gave. No name or email matching is used.
@@ -52,8 +54,6 @@ The normal admin route is limited to development access and remains closed in pr
 
 
 The latest design request changes the donor directory into personal, About-style spotlights for major organizational supporters, rather than individual donors. The preview uses an explicit, fictional curated spotlight list and requires a Donor-role account with an organization. It does not infer inclusion from giving amount; the team must decide the actual eligibility, approval workflow, and data model once the ERD is available. Spotlight narratives and visual initials are illustrative; real stories, images, and permissions need to be supplied and verified. This remains an admin-only concept and is not a public donor page.
-
-Unresolved and Contacted records appear as active; Closed and Converted records appear as past. A status selector moves inquiries between tabs and records a specific outcome separately from the submitted inquiry type. Older converted records retain an unspecified outcome until reviewed. The demo uses fictional examples unless explicitly connected to a local database. When the local database is enabled, the Get Involved form submits inquiries. Production access remains disabled until the public and staff integrations are secured.
 
 ## Temporary development access
 

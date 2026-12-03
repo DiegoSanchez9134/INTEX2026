@@ -47,7 +47,7 @@ test('preview shows details and moves an inquiry only with a session token', asy
     assert.match(page, /Fictional preview/);
     assert.match(page, /Iris Bell/);
     assert.match(page, /Learning materials/);
-    assert.doesNotMatch(page, /Maya Ross/);
+    assert.match(page, /Maya Ross/);
     const token = page.match(/name="csrf" value="([a-f0-9]{64})"/)[1];
     const url = base + '/admin/partner-inquiries/1/status';
     assert.equal((await fetch(url, { method: 'POST', headers, redirect: 'manual' })).status, 403);
@@ -58,7 +58,7 @@ test('preview shows details and moves an inquiry only with a session token', asy
     const past = await (await fetch(base + '/admin/partner-inquiries?tab=past', { headers })).text();
     assert.doesNotMatch(active, /Iris Bell/);
     assert.match(past, /Iris Bell/);
-    assert.match(past, /Maya Ross/);
+    assert.doesNotMatch(past, /Maya Ross/);
     assert.equal((await fetch(url, { method: 'POST', headers, body: new URLSearchParams({ csrf: token, workflow: 'Closed', previous_status: 'Unresolved' }), redirect: 'manual' })).status, 409);
     const previous = app.get('env'); app.set('env', 'production');
     try { assert.equal((await fetch(base + '/admin/partner-inquiries', { headers })).status, 503); }

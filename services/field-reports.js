@@ -1,0 +1,138 @@
+const sharp = require('sharp');
+class ReportError extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
+function parseReport(body) {
+  const date = typeof body.visit_date === 'string' ? body.visit_date : '';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date + 'T00:00:00Z')) || new Date(date + 'T00:00:00Z').toISOString().slice(0, 10) !== date) throw new ReportError('Enter a valid visit date.');
+  const note = typeof body.note === 'string' ? body.note.trim() : '';
+  if (!note || note.length > 2000) throw new ReportError('Enter a note of up to 2,000 characters.');
+  const number = (name, max, integer = false) => {
+    const value = body[name];
+    if (value === '' || value === undefined) return null;
+    if (typeof value !== 'string' || !/^\d+(?:\.\d{1,2})?$/.test(value) || Number(value) > max || integer && !/^\d+$/.test(value)) throw new ReportError('Enter valid non-negative numbers for the counts, hours, and revenue.');
+    return Number(value);
+  };
+  const coordinate = (name, max) => {
+    const value = body[name];
+    if (value === '' || value === undefined) return null;
+    if (typeof value !== 'string' || !/^-?\d+(?:\.\d{1,6})?$/.test(value) || Math.abs(Number(value)) > max) throw new ReportError('Enter valid GPS coordinates with up to six decimal places.');
+    return Number(value);
+  };
+  const students_assigned = number('students_assigned', 2147483647, true), students_attended = number('students_attended', 2147483647, true);
+  if (students_assigned !== null && students_attended !== null && students_attended > students_assigned) throw new ReportError('Students who attended school cannot exceed the number assigned to the project.');
+  const latitude = coordinate('latitude', 90), longitude = coordinate('longitude', 180);
+  if ((latitude === null) !== (longitude === null)) throw new ReportError('Enter both latitude and longitude, or leave both blank.');
+  if (!/^[1-9]\d{0,9}$/.test(body.project_id || '') || Number(body.project_id) > 2147483647) throw new ReportError('Choose a project.');
+  return { project_id: Number(body.project_id), beneficiary_count: number('beneficiary_count', 2147483647, true), visit_date: date, note, employee_count: number('employee_count', 2147483647, true), hours_worked: number('hours_worked', 9999999999.99), monthly_revenue: number('monthly_revenue', 999999999999.99), students_assigned, students_attended, latitude, longitude, child_consent_obtained: body.child_consent_obtained === 'on' };
+}
+async function prepareFiles(files) {
+  const prepared = [];
+  for (const file of files || []) {
+    const kind = file.fieldname === 'consent_files' ? 'child_consent' : 'photo';
+    const name = file.originalname.replace(/[\x00-\x1f\x7f/\\]/g, '_').slice(0, 180) || 'attachment';
+    if (kind === 'child_consent' && file.buffer.subarray(0, 5).toString() === '%PDF-') {
+      prepared.push({ kind, file_name: name, content_type: 'application/pdf', content: file.buffer });
+      continue;
+    }
+    try {
+      const img = sharp(file.buffer, { limitInputPixels: 40000000, failOn: 'warning' });
+      const meta = await img.metadata();
+      if (!['jpeg', 'png', 'webp'].includes(meta.format) || (meta.pages || 1) !== 1) throw new Error('Unsupported image');
+      const content = await img.rotate().resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 78 }).toBuffer();
+      prepared.push({ kind, file_name: name.replace(/\.[^.]*$/, '') + '.jpg', content_type: 'image/jpeg', content });
+    } catch { throw new ReportError('Use valid JPEG, PNG, or WebP images. Consent forms may also be PDFs.'); }
+  }
+  return prepared;
+}
+async function canUseAllProjects(db, actor) {
+  if (actor?.source === 'demo') return Boolean(await db('user_account').where('user_id', actor.id).first('user_id'));
+  if (actor?.source !== 'verified' || !Number.isSafeInteger(actor.id) || actor.id < 1) return false;
+  return Boolean(await db('user_account as u').join('user_role as ur', 'ur.user_id', 'u.user_id').join('role as r', 'r.role_id', 'ur.role_id')
+    .where({ 'u.user_id': actor.id, 'u.account_status': 'Active' }).whereNull('u.removed_at')
+    .whereIn('r.role_name', ['Tech/Admin Staff', 'Leadership / Administrator']).first('u.user_id'));
+}
+async function projects(db, actor) {
+  const all = await canUseAllProjects(db, actor);
+  const query = db('project as p').join('pillar as l','l.pillar_id','p.pillar_id').select('p.project_id', 'p.project_name','l.pillar_name').whereExists(db('project_form_version as v').select(db.raw('1')).whereRaw('v.project_id = p.project_id').where('v.version_status', 'Published')).orderBy('p.project_name');
+  if (!all) {
+    if (actor?.source !== 'verified' || !await require('./access-control').hasPermission(db, actor.id, 'Submit field reports')) return [];
+    query.whereExists(db('worker_project_assignment as w').select(db.raw('1')).whereRaw('w.project_id = p.project_id').where({ 'w.user_id': actor.id, 'w.assignment_status': 'Active' }));
+  }
+  return query;
+}
+async function listReports(db, actor, all = false) {
+  let q = db('field_report as r').join('field_report_detail as d', 'd.report_id', 'r.report_id').join('project as p', 'p.project_id', 'r.project_id').select('r.report_id','r.report_status','r.submitted_at',db.raw("to_char(d.visit_date, 'YYYY-MM-DD') as visit_date"),'p.project_name').orderBy('r.report_id','desc').limit(100);
+  if (!all) q = q.where('r.user_id', actor.id);
+  return q;
+}
+async function listConsentForms(db, search = '') {
+  const term = typeof search === 'string' ? search.trim().slice(0, 100) : '';
+  const query = db('field_report as r')
+    .join('field_report_detail as d', 'd.report_id', 'r.report_id')
+    .join('project as p', 'p.project_id', 'r.project_id')
+    .join('field_report_attachment as a', 'a.report_id', 'r.report_id')
+    .where('d.child_consent_obtained', true).where('a.kind', 'child_consent')
+    .select('r.report_id', 'r.report_status', 'p.project_name', 'a.attachment_id', 'a.file_name', db.raw("to_char(d.visit_date, 'YYYY-MM-DD') as visit_date"))
+    .orderBy('d.visit_date', 'desc').orderBy('r.report_id', 'desc').orderBy('a.attachment_id');
+  if (term) query.where(function () {
+    this.whereILike('p.project_name', `%${term}%`).orWhereRaw('CAST(r.report_id AS text) = ?', [term])
+      .orWhereExists(db('field_report_attachment as match').select(db.raw('1')).whereRaw('match.report_id = r.report_id').where('match.kind', 'child_consent').whereILike('match.file_name', `%${term}%`));
+  });
+  return query;
+}
+async function getReport(db, actor, id, all = false) {
+  let q = db('field_report as r').join('field_report_detail as d','d.report_id','r.report_id').join('project as p','p.project_id','r.project_id').join('pillar as pillar','pillar.pillar_id','p.pillar_id').join('user_account as creator','creator.user_id','r.user_id').select('r.*','d.*','p.project_name','pillar.pillar_name','creator.first_name as creator_first_name','creator.last_name as creator_last_name',db.raw("to_char(d.visit_date, 'YYYY-MM-DD') as visit_date")).where('r.report_id', id);
+  if (!all) q = q.where('r.user_id', actor.id);
+  const report = await q.first();
+  if (!report) throw new ReportError('This report could not be found.', 404);
+  report.edits = await db('field_report_edit as e').leftJoin('user_account as u','u.user_id','e.edited_by').where('e.report_id',id).select('e.edited_at','e.actor_source','u.first_name','u.last_name').orderBy('e.edit_id','desc');
+  report.attachments = await db('field_report_attachment').select('attachment_id','kind','file_name').where('report_id', id).orderBy('attachment_id');
+  return report;
+}
+async function saveReport(db, actor, id, body, files) {
+  const data = parseReport(body);
+  const prepared = await prepareFiles(files);
+  return db.transaction(async trx => {
+    let existing;
+    if (id) {
+      existing = await trx('field_report as r').join('field_report_detail as d', 'd.report_id','r.report_id').select('r.*').where({ 'r.report_id': id, 'r.user_id': actor.id }).forUpdate().first();
+      if (!existing) throw new ReportError('This report could not be found.', 404);
+      if (!['Submitted','Returned'].includes(existing.report_status)) throw new ReportError('This report can no longer be edited.', 409);
+      if (String(existing.updated_at.getTime()) !== body.version) throw new ReportError('This report changed since you opened it. Reload it before editing.', 409);
+      if (existing.project_id !== data.project_id) throw new ReportError('A report’s project cannot be changed.');
+    }
+    const availableProjects = await projects(trx, actor);
+    const selectedProject = availableProjects.find(project => project.project_id === data.project_id);
+    if (!selectedProject) throw new ReportError('You do not have access to report on this project.', 403);
+    if (selectedProject.pillar_name.trim().toLowerCase() !== 'education' && (data.students_assigned !== null || data.students_attended !== null)) throw new ReportError('Student counts are only available for education projects.');
+    const version = id ? { form_version_id: existing.form_version_id } : await trx('project_form_version').where({ project_id: data.project_id, version_status: 'Published' }).orderBy('version_number','desc').orderBy('form_version_id','desc').first('form_version_id');
+    if (!version) throw new ReportError('This project does not have a published form.');
+    const remove = body.remove_attachment === undefined ? [] : [].concat(body.remove_attachment);
+    if (remove.some(x => typeof x !== 'string' || !/^[1-9]\d{0,9}$/.test(x))) throw new ReportError('Invalid attachment selection.');
+    const kept = id ? await trx('field_report_attachment').where('report_id',id).whereNotIn('attachment_id',remove.map(Number)).select('kind') : [];
+    if (kept.length + prepared.length > 10) throw new ReportError('A report can have at most 10 attachments.');
+    if (data.child_consent_obtained && ![...kept,...prepared].some(f => f.kind === 'child_consent')) throw new ReportError('Please upload the child consent form in addition to any photos.');
+    if (!data.child_consent_obtained && [...kept,...prepared].some(f => f.kind === 'child_consent')) throw new ReportError('Select Obtained Child Consent Form or remove the consent document.');
+    const { project_id, beneficiary_count, ...detail } = data;
+    if (id) {
+      await trx('field_report').where('report_id',id).update({ beneficiary_count, report_status:'Submitted', submitted_at: trx.fn.now(), updated_at: trx.fn.now() });
+      await trx('field_report_detail').where('report_id',id).update(detail);
+      await trx('field_report_edit').insert({report_id:id, edited_by:actor.source === 'verified' ? actor.id : null, actor_source:actor.source});
+      if (remove.length) await trx('field_report_attachment').where('report_id',id).whereIn('attachment_id',remove.map(Number)).delete();
+    } else {
+      id = (await trx('field_report').insert({project_id,user_id:actor.id,form_version_id:version.form_version_id,beneficiary_count,report_status:'Submitted',submitted_at:trx.fn.now()}).returning('report_id'))[0].report_id;
+      await trx('field_report_detail').insert({report_id:id,...detail,created_by_verified:actor.source === 'verified'});
+    }
+    if (prepared.length) await trx('field_report_attachment').insert(prepared.map(f => ({ ...f, report_id:id })));
+    return id;
+  });
+}
+async function deleteReport(db, actor, id, version) {
+  return db.transaction(async trx => {
+    const row = await trx('field_report as r').join('field_report_detail as d','d.report_id','r.report_id').select('r.*').where({'r.report_id':id,'r.user_id':actor.id}).forUpdate().first();
+    if (!row) throw new ReportError('This report could not be found.',404);
+    if (!['Submitted','Returned'].includes(row.report_status) || String(row.updated_at.getTime()) !== version) throw new ReportError('This report changed or can no longer be deleted. Reload the page.',409);
+    await trx('field_report_detail').where('report_id',id).delete();
+    await trx('field_report').where('report_id',id).delete();
+  });
+}
+module.exports = { ReportError, parseReport, prepareFiles, projects, listReports, listConsentForms, getReport, saveReport, deleteReport };

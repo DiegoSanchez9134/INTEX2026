@@ -9,6 +9,7 @@ test('inquiry submission and management use PostgreSQL', { skip: !testDb }, asyn
   const db = knex({ client: 'pg', connection: { host: process.env.SRCA_TEST_PG_HOST || '127.0.0.1', port: Number(process.env.SRCA_TEST_PG_PORT || 5432), user: process.env.SRCA_TEST_PG_USER || 'postgres', password: process.env.SRCA_TEST_PG_PASSWORD, database: testDb } });
   let server;
   try {
+    await db.schema.createTable('user_account', table => { table.increments('user_id'); table.text('email').notNullable(); });
     await db.raw(require('node:fs').readFileSync(require('node:path').join(__dirname, '../migrations/003_inquiry_type.sql'), 'utf8'));
     const [{ inquiry_id: oldId }] = await db('inquiry').insert({ email: 'old@example.test', inquiry_status: 'New' }).returning('inquiry_id');
     const migration = require('node:fs').readFileSync(require('node:path').join(__dirname, '../migrations/004_inquiry_notes_and_unresolved.sql'), 'utf8');
@@ -17,6 +18,16 @@ test('inquiry submission and management use PostgreSQL', { skip: !testDb }, asyn
     const outcomeMigration = require('node:fs').readFileSync(require('node:path').join(__dirname, '../migrations/005_inquiry_outcome.sql'), 'utf8');
     await db.raw(outcomeMigration);
     await db.raw(outcomeMigration);
+    const [unknown] = await db('inquiry').insert({ email: 'unknown@example.test', inquiry_status: 'Converted', notes: 'Keep this history' }).returning('inquiry_id');
+    const [known] = await db('inquiry').insert({ email: 'known@example.test', inquiry_status: 'Converted', resolution_type: 'donor' }).returning('inquiry_id');
+    const unresolvedMigration = require('node:fs').readFileSync(require('node:path').join(__dirname, '../migrations/006_unresolved_without_outcome.sql'), 'utf8');
+    await db.raw(unresolvedMigration);
+    await db.raw(unresolvedMigration);
+    const unknownAfter = await db('inquiry').where('inquiry_id', unknown.inquiry_id).first();
+    assert.equal(unknownAfter.inquiry_status, 'Unresolved');
+    assert.equal(unknownAfter.notes, 'Keep this history');
+    assert.equal((await db('inquiry').where('inquiry_id', known.inquiry_id).first()).inquiry_status, 'Converted');
+    await assert.rejects(db('inquiry').insert({ email: 'invalid@example.test', inquiry_status: 'Converted' }), error => error.code === '23514');
     assert.equal((await db('inquiry').where('inquiry_id', oldId).first()).inquiry_status, 'Unresolved');
     const [{ pillar_id }] = await db('pillar').insert({ pillar_name: 'Clean Water' }).returning('pillar_id');
     app.locals.localInquiriesDb = db;
@@ -82,5 +93,8 @@ test('inquiry submission and management use PostgreSQL', { skip: !testDb }, asyn
     assert.equal((await fetch(`${base}/admin/partner-inquiries/${pastRecord.inquiry_id}/status`, { method: 'POST', headers, body: change('Closed', 'Unresolved') })).status, 200);
     assert.equal((await fetch(`${base}/admin/partner-inquiries/${pastRecord.inquiry_id}/delete`, { method: 'POST', headers, body: tokenOnly })).status, 200);
     assert.equal(await db('inquiry').where('inquiry_id', pastRecord.inquiry_id).first(), undefined);
+    const teamScript = require('node:fs').readFileSync(require('node:path').join(__dirname, '../docs/team-database-update.sql'), 'utf8');
+    await db.raw(teamScript);
+    await db.raw(teamScript);
   } finally { delete app.locals.localInquiriesDb; if (server) { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); } await db.destroy(); }
 });

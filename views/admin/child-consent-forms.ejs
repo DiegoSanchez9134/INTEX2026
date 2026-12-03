@@ -1,0 +1,18 @@
+<%- include('../partials/admin-start') %>
+<p><a href="/admin/field-reports">← Back to field reports</a></p>
+<p>Find consent forms marked as received, grouped by the report they were submitted with.</p>
+<form method="get" action="/admin/child-consent-forms">
+  <label for="consent-search">Search by project, report number, or filename</label>
+  <input id="consent-search" type="search" name="q" maxlength="100" value="<%= search %>">
+  <button class="report-secondary" type="submit">Search</button>
+  <% if (search) { %><a href="/admin/child-consent-forms">Clear search</a><% } %>
+</form>
+<% if (!items.length) { %><p>No received consent forms found.</p><% } %>
+<ul class="report-list"><% items.forEach(item => { %>
+  <li class="consent-result">
+    <strong><a href="/admin/field-reports/<%= item.report_id %>"><%= item.project_name %> · Report #<%= item.report_id %></a></strong>
+    <span><%= item.visit_date %> · <%= item.report_status %> · Consent form received</span>
+    <ul><% item.attachments.forEach(file => { %><li><a href="/admin/field-reports/<%= item.report_id %>/attachments/<%= file.attachment_id %>"><%= file.file_name %></a></li><% }) %></ul>
+  </li>
+<% }) %></ul>
+<%- include('../partials/admin-end') %>

@@ -19,7 +19,8 @@ const { createDatabase, LOOPBACK_HOSTS } = require('./config/database');
 
 // Used by the directory to detect an old running server serving newer assets.
 app.locals.userManagementVersion = '3';
-app.locals.inquiryManagementVersion = '3';
+app.locals.inquiryManagementVersion = '4';
+app.locals.fieldSyncVersion = '1';
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
 
@@ -79,6 +80,8 @@ app.use(publicRoutes);
 app.use(require('./routes/inquiries'));
 
 app.use(require('./routes/users'));
+
+app.use(require('./routes/field-reports'));
 
 app.use(workspaceRoutes);
 

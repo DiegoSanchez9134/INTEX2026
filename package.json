@@ -8,7 +8,8 @@
     "start": "node index.js",
     "test": "node --test",
     "test:users:db": "node scripts/test-user-integration.js",
-    "test:inquiries:db": "node scripts/test-inquiry-integration.js"
+    "test:inquiries:db": "node scripts/test-inquiry-integration.js",
+    "test:field:db": "node scripts/test-field-report-integration.js"
   },
   "engines": {
     "node": ">=20"
@@ -22,6 +23,8 @@
     "express": "^5.3.0",
     "express-session": "^1.19.0",
     "knex": "^3.3.0",
-    "pg": "^8.23.1"
+    "multer": "^2.5.0",
+    "pg": "^8.23.1",
+    "sharp": "^0.35.6"
   }
 }

@@ -1,7 +1,7 @@
 (() => {
   const page = document.querySelector('.inquiries-page');
   if (!page) return;
-  if (page.dataset.inquiriesVersion !== '3') {
+  if (page.dataset.inquiriesVersion !== '4') {
     const warning = document.createElement('div'); warning.className = 'inquiry-error'; warning.setAttribute('role', 'alert');
     warning.textContent = 'This server is running an older version. Stop it with Ctrl+C and restart node index.js before managing inquiries.';
     page.querySelector('.inquiries-intro')?.after(warning);
