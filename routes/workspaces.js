@@ -5,6 +5,7 @@ const editorConfig = require('../data/page-editor');
 const { publishDatabaseContent } = require('../services/cms-content');
 const { publishContent, validateChanges, storePhoto, uploadLimit } = require('../services/page-content');
 const { getWorkspacePillars, getWorkspaceProjects } = require('../services/workspace-data');
+const { localAdminDatabase, updateAccountSettings } = require('../services/admin-access');
 const router = express.Router();
 
 const projects = [
@@ -351,15 +352,41 @@ router.get('/field/projects/:id', async (req, res) => {
 
 // Workspace routes use the shared workspace guard.
 const pages = [
-  ['/profile', 'auth/profile', 'My Profile'],
   ['/admin/users', 'admin/users', 'User Management'],
-  ['/admin/communications', 'admin/communications', 'Communications'],
   ['/field/projects', 'field/projects', 'Projects'],
   ['/field/reporting', 'field/reporting', 'Reporting']
 ];
 pages.forEach(([url, view, title]) => {
   router.get(url, requireWorkspaceAccess, (req, res) => res.render(view, { title, projects, allProjects: [...projects, ...completedProjects], activeProjectCount: projects.length, completedProjects, provinces, projectTypes, employeeProfiles, selectedType: '', selectedLocation: '', selectedStatus: '', searchQuery: '', selectedSort: 'recent' }));
 });
+router.get('/profile', requireWorkspaceAccess, (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  return res.render('auth/profile', {
+    title: 'My Profile',
+    profileMessage: req.query.updated === '1' ? 'Your account settings were updated.' : '',
+    profileError: '',
+    settingsAvailable: Boolean(localAdminDatabase(req.app) && req.session.adminUserId),
+  });
+});
+router.post('/profile', requireWorkspaceAccess, async (req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  const { email, currentPassword, newPassword, confirmPassword } = req.body || {};
+  const renderError = (status, message) => res.status(status).render('auth/profile', {
+    title: 'My Profile', profileMessage: '', profileError: message,
+    settingsAvailable: Boolean(localAdminDatabase(req.app) && req.session.adminUserId),
+  });
+  if (newPassword && newPassword !== confirmPassword) return renderError(422, 'The new passwords do not match.');
+  const db = localAdminDatabase(req.app);
+  if (!db || !req.session.adminUserId) return renderError(403, 'Account changes are available after signing in with a database-backed staff account.');
+  try {
+    await updateAccountSettings(db, req.session.adminUserId, { email, currentPassword, newPassword });
+    return res.redirect(303, '/profile?updated=1');
+  } catch (error) {
+    if (error.status) return renderError(error.status, error.message);
+    return next(error);
+  }
+});
+router.get('/admin/communications', requireWorkspaceAccess, (_req, res) => res.redirect('/admin/projects'));
 router.get('/admin', requireWorkspaceAccess, (_req, res) => res.redirect('/admin/projects'));
 router.get('/admin/projects', requireWorkspaceAccess, async (req, res) => {
   const liveData = Boolean(req.app.locals.db);

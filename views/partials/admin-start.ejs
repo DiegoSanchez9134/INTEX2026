@@ -12,7 +12,6 @@
         ['/admin/users', 'User Management'],
         ['/admin/partner-inquiries', 'Partner Inquiries'],
         ['/admin/content', 'Edit Page'],
-        ['/admin/communications', 'Communications'],
         ['/profile', 'My Profile']
       ].forEach(([href, label]) => {
         const target = mockWorkspace && previewTargets[href] ? previewTargets[href] : href;
@@ -21,9 +20,6 @@
       <a href="<%= target %>" <%= active ? 'aria-current=page' : '' %>><%= label %></a>
       <% }) %>
     </nav>
-    <% if (typeof developmentWorkspace !== 'undefined' && developmentWorkspace && !mockWorkspace) { %>
-    <div class="dev-workspace-links"><a href="/field">Field workspace ↗</a><a href="/">Public website ↗</a></div>
-    <% } %>
   </aside>
   <main id="main" class="workspace-main">
     <% if (typeof demoUser !== 'undefined' && demoUser) { %>
@@ -31,6 +27,4 @@
     <% } %>
     <header class="workspace-heading">
       <div><p class="eyebrow"><%= mockWorkspace ? 'LOCAL MOCK PREVIEW' : 'ADMIN WORKSPACE' %></p><h1><%= title %></h1></div>
-      <% if (!mockWorkspace) { %><a href="/profile">My profile</a><% } %>
     </header>
-    <%- include('workspace-account', { sessionInHeader: true }) %>

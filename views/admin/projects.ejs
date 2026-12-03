@@ -9,7 +9,6 @@
 <form class="project-filters" method="get" action="<%= isPreview ? '/dev/projects' : '/admin/projects' %>">
   <label>Search projects<input type="search" name="q" value="<%= searchQuery || '' %>" placeholder="Name, location, or keyword"></label>
   <label>Project type<select name="type"><option value="">All types</option><% (projectTypes || []).forEach(category => { %><option value="<%= category %>" <%= selectedType === category ? 'selected' : '' %>><%= category === 'WATER & SANITATION' ? 'Water & sanitation' : category.charAt(0) + category.slice(1).toLowerCase() %></option><% }) %></select></label>
-  <label>Island / province<select name="location"><option value="">All islands and provinces</option><% (provinces || []).forEach(province => { %><option value="<%= province %>" <%= selectedLocation === province ? 'selected' : '' %>><%= province %></option><% }) %></select></label>
   <label>Status<select name="status"><option value="">All statuses</option><% ['Planning', 'In progress', 'Completed', 'On hold', 'Cancelled'].forEach(status => { %><option value="<%= status %>" <%= selectedStatus === status ? 'selected' : '' %>><%= status %></option><% }) %></select></label>
   <label>Sort by<select name="sort"><% [['recent','Recently updated'],['budget','Highest budget'],['spend','Most spent'],['name','Project name A–Z']].forEach(([value, label]) => { %><option value="<%= value %>" <%= selectedSort === value ? 'selected' : '' %>><%= label %></option><% }) %></select></label>
   <button type="submit" class="filter-button">Apply filters</button>

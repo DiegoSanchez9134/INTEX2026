@@ -14,6 +14,8 @@ The application creates one configured PostgreSQL pool. User Management uses the
 
 For local use, copy `.env.example` to `.env.local`, update its settings, and run `node index.js`. That file is ignored by Git and loaded only in development, not in production or Node's test runner. Explicit environment variables override it. Never commit real credentials.
 
+The app does not connect to PostgreSQL automatically. If you do not have database credentials, omit the `DATABASE_*` settings and the local admin pages use fictional sample data. To work with a partner's database, request credentials through your team's approved secret-sharing method and add them to your private `.env.local` file.
+
 On AWS, set the same variables in the runtime environment and provide the password through the deployment's secret management. Network routing, security groups and the database login must allow the app to connect. `/health/ready` executes `SELECT 1`; it confirms connectivity only, not the schema, permissions, or the health of every feature.
 
 The supplied schema must already be installed. Apply SQL migrations deliberately in order to the target database after reviewing them and taking an appropriate backup. The app does not automatically run migrations or insert seed data. `migrations/001_case_insensitive_account_email.sql` adds a normalized email uniqueness index and stops if existing emails conflict.

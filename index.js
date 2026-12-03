@@ -1,6 +1,5 @@
 const express = require('express');
 const path = require('path');
-const { userInfo } = require('node:os');
 
 // Local developer settings are optional and never override the process environment.
 // Production and Node's test runner do not load the developer's private settings.
@@ -38,14 +37,10 @@ app.use((req, res, next) => {
 
 app.get('/health/live', (req, res) => res.json({ status: 'ok' }));
 
-// One configured pool is shared by database-backed services.
-const useLocalDefaults = require.main === module && app.get('env') === 'development'
-  && !['HOST', 'PORT', 'NAME', 'USER', 'PASSWORD'].some(key => process.env['DATABASE_' + key] !== undefined);
-const databaseEnv = useLocalDefaults
-  ? { ...process.env, DATABASE_HOST: '127.0.0.1', DATABASE_NAME: 'srca', DATABASE_USER: userInfo().username }
-  : process.env;
-const db = createDatabase(databaseEnv);
-app.locals.localDatabase = app.get('env') === 'development' && LOOPBACK_HOSTS.has(databaseEnv.DATABASE_HOST);
+// Connect only when database settings were explicitly provided. Developers without
+// database credentials can still use the local demo fixtures and admin screens.
+const db = createDatabase(process.env);
+app.locals.localDatabase = app.get('env') === 'development' && LOOPBACK_HOSTS.has(process.env.DATABASE_HOST);
 app.locals.db = db;
 
 // This prototype directory is available only with an explicit opt-in and a local database.

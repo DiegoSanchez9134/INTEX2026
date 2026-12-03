@@ -1,20 +1,38 @@
 <%- include('../partials/admin-start') %>
-<% if (typeof demoUser !== 'undefined' && demoUser) { %>
-  <div class="simple-card">
+<% if (profileMessage) { %><div class="profile-message" role="status"><%= profileMessage %></div><% } %>
+<% if (profileError) { %><div class="profile-error" role="alert"><%= profileError %></div><% } %>
+<div class="profile-settings-grid">
+  <section class="simple-card profile-account-card">
+    <p class="eyebrow">ACCOUNT</p>
     <dl class="profile-details">
-      <div>
-        <dt>Name</dt>
-        <dd><%= demoUser.firstName %> <%= demoUser.lastName %></dd>
-      </div>
-      <div>
-        <dt>Email</dt>
-        <dd><%= demoUser.email %></dd>
-      </div>
-      <div>
-        <dt>Role</dt>
-        <dd><%= demoUser.role %></dd>
-      </div>
+      <div><dt>Email</dt><dd><%= demoUser ? demoUser.email : 'Signed in account' %></dd></div>
+      <div><dt>Password</dt><dd aria-label="Password hidden">****</dd></div>
+      <% if (demoUser && demoUser.role) { %><div><dt>Role</dt><dd><%= demoUser.role %></dd></div><% } %>
     </dl>
-  </div>
-<% } %>
+    <% if (!settingsAvailable) { %><p class="profile-settings-note">Email and password changes require a database-backed staff account.</p><% } %>
+  </section>
+  <section class="simple-card profile-edit-card">
+    <p class="eyebrow">CHANGE EMAIL</p>
+    <form method="post" action="/profile" class="profile-form">
+      <label for="profile-email">New email</label>
+      <input id="profile-email" name="email" type="email" maxlength="254" autocomplete="email" required value="<%= demoUser ? demoUser.email : '' %>" <%= settingsAvailable ? '' : 'disabled' %>>
+      <label for="email-current-password">Current password</label>
+      <input id="email-current-password" name="currentPassword" type="password" maxlength="128" autocomplete="current-password" required <%= settingsAvailable ? '' : 'disabled' %>>
+      <button type="submit" <%= settingsAvailable ? '' : 'disabled' %>>Save email</button>
+    </form>
+  </section>
+  <section class="simple-card profile-edit-card">
+    <p class="eyebrow">CHANGE PASSWORD</p>
+    <form method="post" action="/profile" class="profile-form">
+      <label for="password-current-password">Current password</label>
+      <input id="password-current-password" name="currentPassword" type="password" maxlength="128" autocomplete="current-password" required <%= settingsAvailable ? '' : 'disabled' %>>
+      <label for="new-password">New password</label>
+      <input id="new-password" name="newPassword" type="password" minlength="12" maxlength="128" autocomplete="new-password" required <%= settingsAvailable ? '' : 'disabled' %>>
+      <label for="confirm-password">Confirm new password</label>
+      <input id="confirm-password" name="confirmPassword" type="password" minlength="12" maxlength="128" autocomplete="new-password" required <%= settingsAvailable ? '' : 'disabled' %>>
+      <input type="hidden" name="email" value="<%= demoUser ? demoUser.email : '' %>">
+      <button type="submit" <%= settingsAvailable ? '' : 'disabled' %>>Save password</button>
+    </form>
+  </section>
+</div>
 <%- include('../partials/admin-end') %>
