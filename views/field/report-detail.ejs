@@ -1,5 +1,6 @@
 <% if (admin) { %><%- include('../partials/admin-start') %><% } else { %><%- include('../partials/field-start') %><% } %>
-<p><a class="report-back" href="<%= admin ? '/admin/field-reports' : '/field/reporting' %>">← All reports</a></p>
+<% const fromReviews = typeof reviewProject !== 'undefined' && reviewProject; %>
+<p><a class="report-back" href="<%= fromReviews ? '/admin/report-reviews/projects/' + encodeURIComponent(reviewProject.id) : admin ? '/admin/field-reports' : '/field/reporting' %>">← <%= fromReviews ? 'Back to ' + reviewProject.name + ' reports' : 'All reports' %></a></p>
 <article class="report-detail">
   <header class="report-summary">
     <p class="report-kicker">FIELD REPORT · #<%= report.report_id %></p>
@@ -19,6 +20,7 @@
     <% if (report.edits.length) { %><h4>Edits</h4><ul class="report-activity-list"><% report.edits.forEach(edit => { %><li><strong><%= edit.actor_source === 'verified' ? ([edit.first_name,edit.last_name].filter(Boolean).join(' ') || 'Staff account') : 'Local demo · unverified identity' %></strong><br><span><%= edit.edited_at.toISOString().replace('T',' ').slice(0,16) %> UTC</span></li><% }) %></ul><% } else { %><p class="report-muted">No recorded edits.</p><% } %>
   </section>
 </article>
+<% if (fromReviews && report.report_status === 'Submitted') { %><%- include('../partials/report-review-actions', { reportId: report.report_id, projectId: reviewProject.id, csrf }) %><% } %>
 <% if (!admin && ['Submitted','Returned'].includes(report.report_status)) { %><div class="report-actions"><a class="report-button" href="/field/reporting/<%= report.report_id %>/edit">Edit report</a><form method="post" action="/field/reporting/<%= report.report_id %>/delete" id="delete-report" data-report-id="<%= report.report_id %>"><input type="hidden" name="csrf" value="<%= csrf %>"><input type="hidden" name="version" value="<%= report.updated_at.getTime() %>"><input type="hidden" name="confirm" value="yes"><button class="report-delete" type="button" id="confirm-delete">Delete report</button></form></div><script src="/js/field-offline.js?v=5" defer></script><script src="/js/report-detail.js" defer></script><% } %>
 <% if (report && !admin) { %><script type="application/json" id="server-report-snapshot"><%- JSON.stringify(report).replace(/</g, '\\u003c') %></script><% } %>
 <% if (admin) { %><%- include('../partials/admin-end') %><% } else { %><%- include('../partials/field-end') %><% } %>

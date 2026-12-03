@@ -1,18 +1,20 @@
 (() => {
   const page = document.querySelector('.inquiries-page');
   if (!page) return;
-  if (page.dataset.inquiriesVersion !== '4') {
+  if (page.dataset.inquiriesVersion !== '5') {
     const warning = document.createElement('div'); warning.className = 'inquiry-error'; warning.setAttribute('role', 'alert');
     warning.textContent = 'This server is running an older version. Stop it with Ctrl+C and restart node index.js before managing inquiries.';
     page.querySelector('.inquiries-intro')?.after(warning);
     page.addEventListener('click', event => { if (event.target.closest('[data-add-inquiry], [data-view-inquiry], [data-edit-inquiry], [data-delete-inquiry], [data-workflow]')) { event.preventDefault(); warning.scrollIntoView({ block: 'nearest' }); } });
-    page.addEventListener('submit', event => { if (event.target.matches('[data-workflow-form]')) event.preventDefault(); });
+    page.addEventListener('submit', event => { if (event.target.matches('[data-workflow-form], [data-clear-flag-form]')) { event.preventDefault(); warning.scrollIntoView({ block: 'nearest' }); } });
     return;
   }
   page.addEventListener('change', async event => {
     const select = event.target.closest('[data-workflow]');
     if (!select) return;
     const form = select.form, previous = select.dataset.previousValue;
+    const dialogError = select.closest('[data-view-dialog]')?.querySelector('[data-view-error]');
+    if (dialogError) dialogError.hidden = true;
     select.disabled = true;
     let saved = false;
     try {
@@ -24,11 +26,15 @@
       const result = (response.headers.get('content-type') || '').includes('application/json') ? await response.json() : null;
       if (!response.ok || !result?.ok) throw new Error(result?.error || 'Could not update this inquiry.');
       saved = true;
+      select.dataset.previousValue = select.value;
+      form.elements.previous_status.value = select.value.startsWith('outcome:') ? 'Converted' : select.value;
+      form.elements.previous_outcome.value = select.value.startsWith('outcome:') ? select.value.slice(8) : '';
       await refresh(location.href);
       message('Inquiry status updated.');
     } catch (error) {
-      if (!saved) { select.value = previous; message(error.message || 'Could not update this inquiry.'); }
-      else message('The status was saved, but the table could not refresh. Reload the page.');
+      const text = !saved ? error.message || 'Could not update this inquiry.' : 'The status was saved, but the list could not refresh. Reload the page.';
+      if (!saved) select.value = previous;
+      if (dialogError) showError(dialogError, text); else message(text);
     } finally { select.disabled = false; }
   });
   const view = page.querySelector('[data-view-dialog]');
@@ -50,6 +56,8 @@
       if (!response.ok || !next) throw new Error('Could not refresh inquiries.');
       if (current !== serial) return;
       region.replaceWith(next);
+      const addButton = page.querySelector('[data-add-inquiry]');
+      if (addButton) addButton.hidden = new URL(url, location.href).searchParams.get('tab') === 'spam';
       if (push) history.pushState({}, '', url);
     } finally { if (current === serial) page.querySelector('[data-inquiries-region]')?.setAttribute('aria-busy', 'false'); }
   }
@@ -65,9 +73,11 @@
     if (close) { close.closest('dialog').close(); return; }
     const action = event.target.closest('[data-view-inquiry], [data-edit-inquiry], [data-delete-inquiry], [data-add-inquiry]');
     if (!action) return;
-    trigger = action;
-    const row = action.closest('[data-inquiry-row]');
+    const id = action.dataset.inquiryId;
+    const row = action.closest('[data-inquiry-row]') || (id && /^\d+$/.test(id) ? page.querySelector(`[data-inquiry-row][data-inquiry-id="${id}"]`) : null);
     const item = row ? JSON.parse(row.dataset.inquiry) : null;
+    if (!item && !action.matches('[data-add-inquiry]')) { message('This inquiry is no longer available. Refresh the page.'); return; }
+    trigger = action.closest('[data-view-dialog]') ? row.querySelector('[data-view-inquiry]') : action;
     if (action.matches('[data-view-inquiry]')) {
       const content = page.querySelector('[data-view-content]');
       const template = page.querySelector(`template[data-detail-id="${item.inquiry_id}"]`);
@@ -75,9 +85,16 @@
       view.querySelector('[data-view-error]').hidden = true;
       view.showModal();
     } else if (action.matches('[data-delete-inquiry]')) {
+      const spam = action.hasAttribute('data-spam-delete');
       remove.querySelector('[data-delete-name]').textContent = `${item.first_name || ''} ${item.last_name || ''}`.trim() || item.email;
-      remove.querySelector('[data-delete-form]').action = `/admin/partner-inquiries/${item.inquiry_id}/delete`;
+      const form = remove.querySelector('[data-delete-form]');
+      form.action = `/admin/partner-inquiries/${item.inquiry_id}/delete`;
+      form.elements.deletion_reason.value = spam ? 'spam' : '';
+      remove.querySelector('[data-delete-title]').textContent = spam ? 'Mark as spam and delete?' : 'Delete inquiry?';
+      remove.querySelector('[data-delete-prompt]').textContent = spam ? 'Mark as spam and permanently delete the inquiry from' : 'Permanently delete the inquiry from';
+      remove.querySelector('[data-delete-submit]').textContent = spam ? 'Mark as spam & delete' : 'Delete Inquiry';
       remove.querySelector('[data-delete-error]').hidden = true;
+      if (view?.open) view.close();
       remove.showModal();
     } else {
       const form = edit.querySelector('[data-inquiry-form]');

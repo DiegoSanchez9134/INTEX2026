@@ -6,6 +6,7 @@ const reports = require('../services/field-reports');
 const sync = require('../services/field-sync');
 const reportPreview = require('../data/report-preview');
 const { getWorkspaceProjects } = require('../services/workspace-data');
+const { getAdminProjectRows } = require('./workspaces');
 const router = express.Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024, files: 10, fields: 30, fieldSize: 4096, parts: 40 } }).fields([{ name: 'photos', maxCount: 10 }, { name: 'consent_files', maxCount: 10 }]);
 const context = req => {
@@ -46,18 +47,60 @@ async function showProjectReport(req, res, next) {
 }
 router.get('/admin/projects/:id/reports/latest', requireWorkspaceAccess, (req, res, next) => showProjectReport(req, res, next));
 router.get('/dev/projects/:id/reports/latest', requireWorkspaceAccess, (req, res, next) => showProjectReport(req, res, next));
-router.get('/admin/report-reviews', requireWorkspaceAccess, async (req, res, next) => {
+function pageOf(items, requested) {
+  const pages = Math.max(1, Math.ceil(items.length / 15));
+  const value = typeof requested === 'string' && /^\d+$/.test(requested) ? Number(requested) : 1;
+  const page = Math.min(pages, Math.max(1, value || 1));
+  return { items: items.slice((page - 1) * 15, page * 15), page, pages, total: items.length };
+}
+async function reviewData(req) {
   const { db, actor } = context(req);
-  if (!db || !actor) {
-    const preview = !req.app.locals.db;
-    return res.render('admin/report-reviews', { title: 'Report Reviews', reports: preview ? reportPreview.queue() : [], csrf: token(req), reviewed: req.query.reviewed || '', preview, setupMessage: preview ? '' : 'Report review is disabled until a verified Board Member identity is connected.' });
-  }
+  const preview = !req.app.locals.db && !db;
+  if (!preview && (!db || !actor)) return { preview, projects: [], counts: [], setupMessage: 'Report review is disabled until a verified account with review permission is connected.' };
+  const projects = preview ? await getAdminProjectRows(req) : await getWorkspaceProjects(db);
+  const counts = preview ? reportPreview.counts() : await reports.reviewProjectCounts(db, actor);
+  return { preview, projects, counts, setupMessage: '' };
+}
+router.get('/admin/report-reviews', requireWorkspaceAccess, async (req, res, next) => {
   try {
-    const queue = await reports.reviewQueue(db, actor);
-    res.set('Cache-Control', 'no-store');
-    return res.render('admin/report-reviews', { title: 'Report Reviews', reports: queue, csrf: token(req), reviewed: req.query.reviewed || '', preview: false, setupMessage: '' });
+    const { preview, projects, counts, setupMessage } = await reviewData(req);
+    const countsByProject = new Map(counts.map(row => [String(row.project_id), row]));
+    const rows = projects.map(project => ({ ...project, total: Number(countsByProject.get(String(project.id))?.total || 0), pending: Number(countsByProject.get(String(project.id))?.pending || 0) }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    return res.render('admin/report-reviews', { title: 'Report Reviews', preview, setupMessage, project: null, data: pageOf(rows, req.query.page), reviewed: req.query.reviewed || '' });
   } catch (error) { return fail(error, res, next); }
 });
+router.get('/admin/report-reviews/projects/:projectId', requireWorkspaceAccess, async (req, res, next) => {
+  try {
+    const { preview, projects, setupMessage } = await reviewData(req);
+    const project = projects.find(item => String(item.id) === req.params.projectId);
+    if (!project) throw new reports.ReportError('This project could not be found.', 404);
+    const { db, actor } = context(req);
+    const rows = preview ? reportPreview.forProject(project.id) : await reports.reviewProjectReports(db, actor, project.id);
+    return res.render('admin/report-reviews', { title: 'Report Reviews', preview, setupMessage, project, data: pageOf(rows, req.query.page), reviewed: req.query.reviewed || '' });
+  } catch (error) { return fail(error, res, next); }
+});
+router.get('/admin/report-reviews/projects/:projectId/reports/:id', requireWorkspaceAccess, async (req, res, next) => {
+  try {
+    const { preview, projects } = await reviewData(req);
+    const project = projects.find(item => String(item.id) === req.params.projectId);
+    if (!project) throw new reports.ReportError('This project could not be found.', 404);
+    if (preview) {
+      const report = reportPreview.forProject(project.id).find(item => item.report_id === req.params.id);
+      if (!report) throw new reports.ReportError('This report could not be found.', 404);
+      if (req.query.modal === '1') return res.render('partials/report-review-modal', { project, report, preview: true, csrf: token(req) });
+      return res.render('admin/report-review-preview', { title: 'Report Details', project, report, csrf: token(req) });
+    }
+    const { db, actor } = context(req);
+    const report = await reports.reviewDetail(db, actor, project.id, parseId(req.params.id));
+    if (req.query.modal === '1') return res.render('partials/report-review-modal', { project, report, preview: false, csrf: token(req) });
+    return res.render('field/report-detail', { title: 'Report Details', report, admin: true, csrf: token(req), reviewProject: project });
+  } catch (error) { return fail(error, res, next); }
+});
+function reviewRedirect(req, result) {
+  const projectId = typeof req.body.project_id === 'string' && /^[a-zA-Z0-9-]{1,100}$/.test(req.body.project_id) ? req.body.project_id : '';
+  return `/admin/report-reviews${projectId ? '/projects/' + encodeURIComponent(projectId) : ''}?reviewed=${result}`;
+}
 router.post('/admin/report-reviews/:id', requireWorkspaceAccess, async (req, res, next) => {
   if (!checkToken(req)) return res.status(403).render('errors/message', { title: 'Review not saved', message: 'This form expired. Reload the page and try again.' });
   const { db, actor } = context(req);
@@ -67,11 +110,11 @@ router.post('/admin/report-reviews/:id', requireWorkspaceAccess, async (req, res
     const note = typeof req.body.review_notes === 'string' ? req.body.review_notes.trim().slice(0, 1000) : '';
     if (!decision || (decision === 'Returned' && !note)) return res.status(400).render('errors/message', { title: 'Review not saved', message: 'Choose an action and add a note if you are returning the sample report.' });
     if (!reportPreview.review(req.params.id, decision, note)) return res.status(409).render('errors/message', { title: 'Review not saved', message: 'That sample report is no longer waiting for review.' });
-    return res.redirect(303, `/admin/report-reviews?reviewed=${decision === 'Approved' ? 'approved' : 'returned'}`);
+    return res.redirect(303, reviewRedirect(req, decision === 'Approved' ? 'approved' : 'returned'));
   }
   try {
     await reports.reviewReport(db, actor, req.params.id, req.body.decision, req.body.review_notes);
-    return res.redirect(303, `/admin/report-reviews?reviewed=${req.body.decision === 'approve' ? 'approved' : 'returned'}`);
+    return res.redirect(303, reviewRedirect(req, req.body.decision === 'approve' ? 'approved' : 'returned'));
   } catch (error) { return fail(error, res, next); }
 });
 router.get('/field/reporting', requireWorkspaceAccess, async (req,res,next) => {
@@ -148,12 +191,12 @@ router.get(['/field/reporting/:id','/admin/field-reports/:id'],requireWorkspaceA
   try { const {db,actor}=context(req); const admin=req.path.startsWith('/admin/'); const report=await reports.getReport(db,actor,parseId(req.params.id),admin); res.render('field/report-detail',{title:'Report details',report,admin,csrf:token(req)}); } catch(error) { return fail(error,res,next); }
 });
 router.get(['/field/reporting/:id/attachments/:attachment','/admin/field-reports/:id/attachments/:attachment'],requireWorkspaceAccess,available,async (req,res,next)=>{
-  try { const {db,actor}=context(req); const id=parseId(req.params.id); await reports.getReport(db,actor,id,req.path.startsWith('/admin/')); const file=await db('field_report_attachment').where({report_id:id,attachment_id:parseId(req.params.attachment)}).first(); if(!file) throw new reports.ReportError('This attachment could not be found.',404); res.set({'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Content-Disposition':'attachment'}).type(file.content_type).send(file.content); } catch(error) { return fail(error,res,next); }
+  try { const {db,actor}=context(req); const id=parseId(req.params.id); const attachmentId=parseId(req.params.attachment); const file=await db('field_report_attachment').where({report_id:id,attachment_id:attachmentId}).first('kind','content_type'); if(!file || !await reports.privateAttachmentAccess(db,actor,id,file.kind)) throw new reports.ReportError('This attachment could not be found.',404); const content=await db('field_report_attachment').where({report_id:id,attachment_id:attachmentId}).first('content'); if(!content) throw new reports.ReportError('This attachment could not be found.',404); res.set({'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Content-Disposition':'attachment'}).type(file.content_type).send(content.content); } catch(error) { return fail(error,res,next); }
 });
 router.get('/admin/field-reports',requireWorkspaceAccess,available,async(req,res,next)=>{ try { const {db,actor}=context(req); res.render('admin/field-reports',{title:'Field reports',items:await reports.listReports(db,actor,true)}); } catch(error) {return fail(error,res,next);} });
 router.get('/admin/child-consent-forms',requireWorkspaceAccess,available,async(req,res,next)=>{
   try {
-    const {db}=context(req); const search = typeof req.query.q === 'string' ? req.query.q.trim().slice(0,100) : '';
+    const {db,actor}=context(req); if (!await reports.canListConsentForms(db,actor)) throw new reports.ReportError('An authorized account is required.',403); const search = typeof req.query.q === 'string' ? req.query.q.trim().slice(0,100) : '';
     const files = await reports.listConsentForms(db,search);
     const grouped = new Map();
     for (const file of files) {

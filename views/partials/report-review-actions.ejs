@@ -1,0 +1,8 @@
+<section class="simple-card report-review-card">
+  <h2>Review report</h2><p>Send a note to the worker when returning a report for revision.</p>
+  <form method="post" action="/admin/report-reviews/<%= encodeURIComponent(reportId) %>" class="report-review-form">
+    <input type="hidden" name="csrf" value="<%= csrf %>"><input type="hidden" name="project_id" value="<%= projectId %>">
+    <label>Note for the worker <span>(required if returning for revision)</span><textarea name="review_notes" maxlength="1000" rows="3" placeholder="Tell the worker what to update."></textarea></label>
+    <div class="report-review-actions"><button type="submit" name="decision" value="approve">Approve report</button><button type="submit" name="decision" value="return" class="secondary-button">Send back for revision</button></div>
+  </form>
+</section>

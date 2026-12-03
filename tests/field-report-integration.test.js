@@ -57,10 +57,7 @@ test('field reporting saves, edits, protects and removes reports with multiple p
     res=await fetch(base+'/field/reporting',{method:'POST',headers,body,redirect:'manual'}); assert.equal(res.status,303); const row=await db('field_report').first(); assert.equal(row.report_status,'Submitted'); assert.equal(row.beneficiary_count,4); assert.equal((await db('field_report_attachment')).length,3);
     assert.equal((await db('field_report_detail').where('report_id',row.report_id).first()).child_consent_obtained,true);
     const offlineSnapshot=await (await fetch(base+'/field/reporting/offline-config',{headers})).json(); const snapshot=offlineSnapshot.reports.find(item=>item.report_id===row.report_id); assert.equal(snapshot.attachments.length,3); assert.equal(snapshot.note,'A visit'); assert.equal(snapshot.attachments[0].content,undefined); assert.ok(snapshot.updated_at);
-    const consentIndex = await (await fetch(base+'/admin/child-consent-forms?q=consent.pdf',{headers})).text();
-    assert.match(consentIndex,/Water visit/); assert.match(consentIndex,/consent.pdf/);
-    assert.match(consentIndex,new RegExp(`/admin/field-reports/${row.report_id}/attachments/`));
-    assert.doesNotMatch(await (await fetch(base+'/admin/child-consent-forms?q=missing',{headers})).text(), /consent.pdf/);
+    assert.equal((await fetch(base+'/admin/child-consent-forms?q=consent.pdf',{headers})).status,403);
     assert.equal((await fetch(base+'/admin/child-consent-forms',{redirect:'manual'})).status,302);
     let photosOnly=form(); photosOnly.delete('child_consent_obtained');
     for (let i=0;i<5;i++) photosOnly.append('photos',new Blob([image],{type:'image/png'}),`visit-${i}.png`);
@@ -68,14 +65,59 @@ test('field reporting saves, edits, protects and removes reports with multiple p
     const second=await db('field_report').whereNot('report_id',row.report_id).first();
     assert.equal((await db('field_report_detail').where('report_id',second.report_id).first()).child_consent_obtained,false);
     assert.equal((await db('field_report_attachment').where('report_id',second.report_id).where('kind','photo')).length,5);
-    assert.doesNotMatch(await (await fetch(base+`/admin/child-consent-forms?q=${second.report_id}`,{headers})).text(),new RegExp(`Report #${second.report_id}`));
     res=await fetch(base+`/field/reporting/${second.report_id}/delete`,{method:'POST',headers,body:new URLSearchParams({csrf,confirm:'yes',version:String(second.updated_at.getTime())}),redirect:'manual'}); assert.equal(res.status,303);
     assert.equal((await fetch(base+`/admin/field-reports/${row.report_id}`,{headers})).status,200);
     const attachment=await db('field_report_attachment').first(); assert.equal((await fetch(base+`/field/reporting/${row.report_id}/attachments/${attachment.attachment_id}`,{redirect:'manual'})).status,302);
-    assert.equal((await fetch(base+`/field/reporting/${row.report_id}/attachments/${attachment.attachment_id}`,{headers})).headers.get('content-type'),'image/jpeg');
+    assert.equal((await fetch(base+`/field/reporting/${row.report_id}/attachments/${attachment.attachment_id}`,{headers})).status,404);
     const edit=await (await fetch(base+`/field/reporting/${row.report_id}/edit`,{headers})).text(); const version=edit.match(/name="version" value="(\d+)"/)[1];
     body=form(); body.set('version',version); body.set('note','Updated'); res=await fetch(base+`/field/reporting/${row.report_id}/update`,{method:'POST',headers,body,redirect:'manual'}); assert.equal(res.status,303); assert.equal((await db('field_report_detail').first()).note,'Updated'); const demoEdits=await db('field_report_edit'); assert.equal(demoEdits[0].edited_by,null); assert.equal(demoEdits[0].actor_source,'demo');
     body=form(); body.set('version',version); body.set('note','Attempted stale edit'); res=await fetch(base+`/field/reporting/${row.report_id}/update`,{method:'POST',headers,body,redirect:'manual'}); assert.equal(res.status,409); const conflictHtml=await res.text(); assert.match(conflictHtml,/Attempted stale edit/); assert.match(conflictHtml,new RegExp(`name=\"version\" value=\"${version}\"`));
     const updated=await db('field_report').first(); res=await fetch(base+`/field/reporting/${row.report_id}/delete`,{method:'POST',headers,body:new URLSearchParams({csrf,confirm:'yes',version:String(updated.updated_at.getTime())}),redirect:'manual'}); assert.equal(res.status,303); assert.equal((await db('field_report_attachment')).length,0); assert.equal((await db('field_report')).length,0);
   } finally { if(server) await new Promise(r=>server.close(r)); delete app.locals.localUserDirectoryDb; delete app.locals.localUserActorId; await db.destroy(); }
+});
+
+test('private report files require an active verified owner or authorized reviewer', {skip:!name}, async()=>{
+  assert.match(name,/^srca_field_test_[a-f0-9]+$/);
+  const db=knex({client:'pg',connection:{host:process.env.SRCA_TEST_PG_HOST||'127.0.0.1',port:Number(process.env.SRCA_TEST_PG_PORT||5432),user:process.env.SRCA_TEST_PG_USER||'postgres',password:process.env.SRCA_TEST_PG_PASSWORD,database:name}});
+  try {
+    const users=await db('user_account').insert(['owner','board','admin','other','suspended'].map(x=>({email:`private-${x}@example.test`,account_status:x==='suspended'?'Suspended':'Active'}))).returning('user_id');
+    const [owner,board,admin,other,suspended]=users.map(x=>x.user_id);
+    for (const roleName of ['Board Member','Leadership / Administrator']) await db('role').insert({role_name:roleName}).onConflict('role_name').ignore();
+    const roles=await db('role').whereIn('role_name',['Board Member','Leadership / Administrator']);
+    const roleId=roleName=>roles.find(role=>role.role_name===roleName).role_id;
+    await db('user_role').insert([{user_id:board,role_id:roleId('Board Member'),assigned_by:owner},{user_id:admin,role_id:roleId('Leadership / Administrator'),assigned_by:owner},{user_id:suspended,role_id:roleId('Board Member'),assigned_by:owner}]);
+    const [{permission_id}]=await db('permission').insert({permission_name:'Review reports'}).onConflict('permission_name').merge().returning('permission_id');
+    await db('role_permission').insert({role_id:roleId('Board Member'),permission_id}).onConflict(['role_id','permission_id']).ignore();
+    const [{pillar_id}]=await db('pillar').insert({pillar_name:'Private report test'}).returning('pillar_id');
+    const [{project_id}]=await db('project').insert({pillar_id,project_name:'Private report test',created_by:owner}).returning('project_id');
+    const [{form_version_id}]=await db('project_form_version').insert({project_id,version_number:1,version_status:'Published'}).returning('form_version_id');
+    const [{report_id}]=await db('field_report').insert({project_id,form_version_id,user_id:owner,report_status:'Submitted'}).returning('report_id');
+    const actor=id=>({id,source:'verified'});
+    for(const id of [owner,board,admin]) assert.equal(await service.privateAttachmentAccess(db,actor(id),report_id,'child_consent'),true);
+    for(const id of [other,suspended]) assert.equal(await service.privateAttachmentAccess(db,actor(id),report_id,'child_consent'),false);
+    assert.equal(await service.privateAttachmentAccess(db,{id:owner,source:'demo'},report_id,'child_consent'),false);
+    assert.equal(await service.privateAttachmentAccess(db,actor(owner),report_id,'photo'),true);
+    assert.equal(await service.privateAttachmentAccess(db,actor(other),report_id,'photo'),false);
+    assert.equal(await service.privateAttachmentAccess(db,actor(board),report_id,'photo'),true);
+    assert.equal(await service.privateAttachmentAccess(db,{id:owner,source:'demo'},report_id,'photo'),false);
+    assert.equal(await service.canListConsentForms(db,actor(board)),true);
+    assert.equal(await service.canListConsentForms(db,actor(admin)),true);
+    assert.equal(await service.canListConsentForms(db,actor(owner)),false);
+    assert.equal(await service.canListConsentForms(db,actor(suspended)),false);
+    assert.equal(await service.canListConsentForms(db,{id:admin,source:'demo'}),false);
+    await db('field_report_detail').insert({report_id,visit_date:'2026-12-02',note:'A private visit'});
+    const boardActor=actor(board);
+    let summaries=await service.reviewProjectCounts(db,boardActor);
+    let summary=summaries.find(item=>item.project_id===project_id);
+    assert.equal(Number(summary.total),1); assert.equal(Number(summary.pending),1);
+    assert.equal((await service.reviewProjectReports(db,boardActor,project_id))[0].report_id,report_id);
+    assert.equal((await service.reviewDetail(db,boardActor,project_id,report_id)).note,'A private visit');
+    await assert.rejects(service.reviewProjectReports(db,actor(other),project_id),/permission to review/);
+    await assert.rejects(service.reviewDetail(db,boardActor,project_id+1,report_id),/could not be found/);
+    await service.reviewReport(db,boardActor,report_id,'return','Please add details.');
+    summary=(await service.reviewProjectCounts(db,boardActor)).find(item=>item.project_id===project_id);
+    assert.equal(Number(summary.total),1); assert.equal(Number(summary.pending),0);
+    assert.equal((await service.reviewProjectReports(db,boardActor,project_id))[0].report_status,'Returned');
+    assert.equal((await service.reviewDetail(db,boardActor,project_id,report_id)).reviews[0].review_notes,'Please add details.');
+  } finally { await db.destroy(); }
 });

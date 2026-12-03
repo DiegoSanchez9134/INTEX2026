@@ -19,7 +19,7 @@ const { createDatabase, LOOPBACK_HOSTS } = require('./config/database');
 
 // Used by the directory to detect an old running server serving newer assets.
 app.locals.userManagementVersion = '3';
-app.locals.inquiryManagementVersion = '4';
+app.locals.inquiryManagementVersion = '5';
 app.locals.fieldSyncVersion = '1';
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
@@ -43,6 +43,13 @@ const db = createDatabase(process.env);
 app.locals.localDatabase = app.get('env') === 'development' && LOOPBACK_HOSTS.has(process.env.DATABASE_HOST);
 app.locals.db = db;
 
+if (app.get('env') === 'development') {
+  const projectActorId = process.env.LOCAL_PROJECT_ACTOR_ID;
+  if (/^[1-9]\d{0,9}$/.test(projectActorId || '') && Number(projectActorId) <= 2147483647) {
+    app.locals.localProjectActorId = Number(projectActorId);
+  }
+}
+
 // This prototype directory is available only with an explicit opt-in and a local database.
 if (process.env.LOCAL_USER_DIRECTORY === 'true' && app.get('env') === 'development' &&
     app.locals.localDatabase && db) {
@@ -53,6 +60,7 @@ if (process.env.LOCAL_USER_DIRECTORY === 'true' && app.get('env') === 'developme
 if (process.env.LOCAL_INQUIRIES === 'true' && app.get('env') === 'development' &&
     app.locals.localDatabase && db) {
   app.locals.localInquiriesDb = db;
+  require('./services/inquiry-screening').startScreeningWorker(db);
 }
 app.get('/health/ready', async (_req, res) => {
   res.set('Cache-Control', 'no-store');

@@ -80,6 +80,26 @@ async function listConsentForms(db, search = '') {
   });
   return query;
 }
+// Private attachments require a real account, including in the local workspace.
+async function privateAttachmentAccess(db, actor, reportId, kind) {
+  if (actor?.source !== 'verified' || !Number.isSafeInteger(actor.id) || actor.id < 1) return false;
+  const account = await db('user_account').where({ user_id: actor.id, account_status: 'Active' }).whereNull('removed_at').first('user_id');
+  if (!account) return false;
+  const report = await db('field_report').where('report_id', reportId).first('user_id', 'report_status');
+  if (!report) return false;
+  if (report.user_id === actor.id) return true;
+  if (kind === 'child_consent') {
+    return Boolean(await db('user_role as ur').join('role as r', 'r.role_id', 'ur.role_id')
+      .where('ur.user_id', actor.id).whereIn('r.role_name', ['Tech/Admin Staff', 'Leadership / Administrator', 'Board Member']).first('ur.user_id'));
+  }
+  return ['Submitted', 'Returned', 'Approved'].includes(report.report_status) && await hasPermission(db, actor.id, 'Review reports');
+}
+async function canListConsentForms(db, actor) {
+  if (actor?.source !== 'verified' || !Number.isSafeInteger(actor.id) || actor.id < 1) return false;
+  return Boolean(await db('user_account as u').join('user_role as ur', 'ur.user_id', 'u.user_id').join('role as r', 'r.role_id', 'ur.role_id')
+    .where({ 'u.user_id': actor.id, 'u.account_status': 'Active' }).whereNull('u.removed_at')
+    .whereIn('r.role_name', ['Tech/Admin Staff', 'Leadership / Administrator', 'Board Member']).first('u.user_id'));
+}
 async function getReport(db, actor, id, all = false) {
   let q = db('field_report as r').join('field_report_detail as d','d.report_id','r.report_id').join('project as p','p.project_id','r.project_id').join('pillar as pillar','pillar.pillar_id','p.pillar_id').join('user_account as creator','creator.user_id','r.user_id').select('r.*','d.*','p.project_name','pillar.pillar_name','creator.first_name as creator_first_name','creator.last_name as creator_last_name',db.raw("to_char(d.visit_date, 'YYYY-MM-DD') as visit_date")).where('r.report_id', id);
   if (!all) q = q.where('r.user_id', actor.id);
@@ -174,6 +194,32 @@ async function reviewQueue(db, actor) {
     ]
   }));
 }
+async function reviewProjectReports(db, actor, projectId) {
+  await requireReportReviewer(db, actor);
+  return db('field_report as r')
+    .join('field_report_detail as d', 'd.report_id', 'r.report_id')
+    .join('user_account as u', 'u.user_id', 'r.user_id')
+    .where('r.project_id', projectId)
+    .whereIn('r.report_status', ['Submitted', 'Returned', 'Approved'])
+    .select('r.report_id', 'r.report_status', 'r.submitted_at', 'r.beneficiary_count',
+      'u.first_name', 'u.last_name', db.raw("to_char(d.visit_date, 'YYYY-MM-DD') as visit_date"))
+    .orderBy('r.submitted_at', 'desc').orderBy('r.report_id', 'desc');
+}
+async function reviewProjectCounts(db, actor) {
+  await requireReportReviewer(db, actor);
+  return db('field_report').whereIn('report_status', ['Submitted', 'Returned', 'Approved'])
+    .select('project_id').count({ total: '*' })
+    .count({ pending: db.raw("CASE WHEN report_status = 'Submitted' THEN 1 END") })
+    .groupBy('project_id');
+}
+async function reviewDetail(db, actor, projectId, reportId) {
+  await requireReportReviewer(db, actor);
+  const report = await getReport(db, actor, reportId, true);
+  if (String(report.project_id) !== String(projectId) || !['Submitted', 'Returned', 'Approved'].includes(report.report_status)) {
+    throw new ReportError('This report could not be found.', 404);
+  }
+  return report;
+}
 async function reviewReport(db, actor, reportId, decision, note) {
   await requireReportReviewer(db, actor);
   if (!/^[1-9]\d{0,9}$/.test(String(reportId)) || Number(reportId) > 2147483647) throw new ReportError('This report could not be found.', 404);
@@ -188,4 +234,4 @@ async function reviewReport(db, actor, reportId, decision, note) {
     await trx('field_report').where('report_id', Number(reportId)).update({ report_status: status });
   });
 }
-module.exports = { ReportError, parseReport, prepareFiles, projects, listReports, listConsentForms, getReport, saveReport, deleteReport, reviewQueue, reviewReport };
+module.exports = { ReportError, parseReport, prepareFiles, projects, listReports, listConsentForms, privateAttachmentAccess, canListConsentForms, getReport, saveReport, deleteReport, reviewQueue, reviewProjectReports, reviewProjectCounts, reviewDetail, reviewReport };

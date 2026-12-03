@@ -1,31 +1,36 @@
 <%- include('../partials/admin-start') %>
-<p>Review submitted field reports. A returned report stays in the record, and the worker receives your note in Field Reporting.</p>
-<% if (preview) { %><div class="report-notice" role="status"><strong>Sample preview:</strong> these reports are fictional. Approve/return actions are temporary and stay in memory while this server is running.</div><% } %>
-<% if (reviewed === 'approved') { %><div class="report-notice" role="status">Report approved.</div><% } %>
-<% if (reviewed === 'returned') { %><div class="report-notice" role="status">Report returned with your note.</div><% } %>
-<% if (setupMessage) { %><div class="report-notice" role="status"><%= setupMessage %></div><% } %>
-
-<% if (!reports.length) { %>
-  <section class="simple-card"><h2>Nothing to review</h2><p>New worker submissions will appear here.</p></section>
-<% } else { %>
-  <div class="report-review-list">
-    <% reports.forEach(report => { %>
-      <article class="simple-card report-review-card">
-        <header><div><p class="eyebrow">FIELD REPORT <%= report.id %></p><h2><%= report.project %></h2></div><span class="report-status report-status-submitted">Submitted</span></header>
-        <p><strong>Worker:</strong> <%= report.worker %> · <strong>Submitted:</strong> <%= new Date(report.submittedAt).toLocaleString() %></p>
-        <% if (report.revisionOf) { %><p class="report-revision-label">Revision of report <%= report.revisionOf %></p><% } %>
-        <% if (report.beneficiaries != null) { %><p><strong>People reached:</strong> <%= report.beneficiaries %></p><% } %>
-        <dl class="report-answers"><% report.answers.forEach(answer => { %><dt><%= answer.question %></dt><dd><%= answer.answer %></dd><% }) %></dl>
-        <form method="post" action="/admin/report-reviews/<%= report.id %>" class="report-review-form">
-          <input type="hidden" name="csrf" value="<%= csrf %>">
-          <label>Note for the worker <span>(required if returning for revision)</span><textarea name="review_notes" maxlength="1000" rows="3" placeholder="Tell the worker what to update."></textarea></label>
-          <div class="report-review-actions">
-            <button type="submit" name="decision" value="approve">Approve report</button>
-            <button type="submit" name="decision" value="return" class="secondary-button">Send back for revision</button>
-          </div>
-        </form>
-      </article>
-    <% }) %>
+<section class="reviews-page">
+  <% if (project) { %><p><a class="reviews-back" href="/admin/report-reviews">← All projects</a></p><% } %>
+  <div class="reviews-intro">
+    <p class="reviews-kicker">FIELD REPORTING</p>
+    <h2><%= project ? project.name : 'Reports by project' %></h2>
+    <p><%= project ? 'Open a report to see its full details and review history.' : 'Select a project to view its submitted reports and respond to the field team.' %></p>
   </div>
-<% } %>
+  <% if (preview) { %><div class="report-notice" role="status"><strong>Sample preview:</strong> these reports are fictional. Review actions are temporary and reset when the server restarts.</div><% } %>
+  <% if (reviewed === 'approved') { %><div class="report-notice" role="status">Report approved.</div><% } %>
+  <% if (reviewed === 'returned') { %><div class="report-notice" role="status">Report returned with your note.</div><% } %>
+  <% if (setupMessage) { %><div class="report-notice" role="status"><%= setupMessage %></div><% } %>
+  <div class="reviews-heading"><div><h3><%= project ? 'Submitted reports' : 'Projects' %></h3><p><%= project ? 'Includes reports awaiting review, returned, and approved.' : 'All projects, including those without reports.' %></p></div><span><%= data.total %> <%= project ? (data.total === 1 ? 'report' : 'reports') : (data.total === 1 ? 'project' : 'projects') %></span></div>
+  <div class="reviews-table-wrap">
+    <table class="reviews-table">
+      <% if (project) { %>
+        <thead><tr><th scope="col">Report</th><th scope="col">Submitted by</th><th scope="col">Visit date</th><th scope="col">Submitted</th><th scope="col">People served</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead>
+        <tbody><% data.items.forEach(report => { %><tr><td><strong>#<%= report.report_id %></strong></td><td><%= [report.first_name, report.last_name].filter(Boolean).join(' ') || 'Staff account' %></td><td><%= report.visit_date ? String(report.visit_date).slice(0, 10) : '—' %></td><td><%= report.submitted_at ? new Date(report.submitted_at).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' }) : '—' %></td><td><%= report.beneficiary_count ?? '—' %></td><td><span class="report-status report-status-<%= report.report_status.toLowerCase() %>"><%= report.report_status %></span></td><td><a href="/admin/report-reviews/projects/<%= encodeURIComponent(project.id) %>/reports/<%= encodeURIComponent(report.report_id) %>" aria-label="View report <%= report.report_id %>" data-view-report>View</a></td></tr><% }) %></tbody>
+      <% } else { %>
+        <thead><tr><th scope="col">Project</th><th scope="col">Pillar</th><th scope="col">Location</th><th scope="col">Status</th><th scope="col">Reports</th><th scope="col">Awaiting review</th><th scope="col">Action</th></tr></thead>
+        <tbody><% data.items.forEach(item => { %><tr><td><strong><%= item.name %></strong></td><td><%= item.pillar || '—' %></td><td><%= item.location || '—' %></td><td><%= item.status || '—' %></td><td><%= item.total %></td><td><%= item.pending %></td><td><a href="/admin/report-reviews/projects/<%= encodeURIComponent(item.id) %>" aria-label="View reports for <%= item.name %>">View reports</a></td></tr><% }) %></tbody>
+      <% } %>
+    </table>
+    <% if (!data.items.length) { %><div class="reviews-empty"><strong><%= project ? 'No submitted reports' : 'No projects available' %></strong><p><%= project ? 'Reports submitted to this project will appear here.' : 'Projects will appear here when available.' %></p></div><% } %>
+  </div>
+  <% const base = project ? '/admin/report-reviews/projects/' + encodeURIComponent(project.id) : '/admin/report-reviews'; %>
+  <div class="reviews-pagination"><p><%= data.total %> <%= project ? (data.total === 1 ? 'report' : 'reports') : (data.total === 1 ? 'project' : 'projects') %> · Page <%= data.page %> of <%= data.pages %> · 15 per page</p><nav aria-label="<%= project ? 'Report' : 'Project' %> pages"><% if (data.page > 1) { %><a href="<%= base %>?page=<%= data.page - 1 %>">Previous</a><% } else { %><span aria-disabled="true">Previous</span><% } %><% if (data.page < data.pages) { %><a href="<%= base %>?page=<%= data.page + 1 %>">Next</a><% } else { %><span aria-disabled="true">Next</span><% } %></nav></div>
+  <% if (project) { %>
+  <dialog class="review-dialog" aria-labelledby="review-dialog-title" data-report-dialog>
+    <div class="review-dialog-header"><div><p class="reviews-kicker">FIELD REPORTING</p><h2 id="review-dialog-title">Report details</h2></div><button type="button" class="review-dialog-close" aria-label="Close report details" data-close-report>×</button></div>
+    <div class="review-dialog-content" data-report-content aria-live="polite"></div>
+    <div class="review-dialog-footer"><a data-open-report href="#">Open full report ↗</a><button type="button" data-close-report>Close</button></div>
+  </dialog>
+  <% } %>
+</section>
 <%- include('../partials/admin-end') %>

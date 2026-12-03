@@ -2,25 +2,34 @@ const { PAGE_SIZE } = require('./user-directory');
 
 const ACTIVE = ['Unresolved', 'Contacted'];
 const PAST = ['Closed', 'Converted'];
-function inquiryTab(query) { return query.tab === 'past' ? 'past' : 'active'; }
+function inquiryTab(query) { return ['past', 'spam'].includes(query.tab) ? query.tab : 'active'; }
 function inquiryPage(query) {
   return typeof query.page === 'string' && /^[1-9]\d{0,5}$/.test(query.page) ? Math.min(Number(query.page), 10000) : 1;
 }
+const spamExpression = "coalesce(s.spam_override, coalesce((s.report->'assessment'->>'potential_spam')::boolean, false) OR coalesce(jsonb_array_length(s.report->'assessment'->'scam_indicators'), 0) > 0 OR coalesce(s.risk = 'High Risk', false))";
+const risks = ['Unscreened', 'Low Risk', 'Needs Review', 'High Risk'];
 async function getInquiries(db, query) {
   const tab = inquiryTab(query);
-  const statuses = tab === 'past' ? PAST : ACTIVE;
-  const counts = await db('inquiry').select(db.raw("count(*) filter (where inquiry_status in ('Unresolved', 'Contacted'))::integer as active, count(*) filter (where inquiry_status in ('Closed', 'Converted'))::integer as past")).first();
-  const total = Number(counts[tab]);
+  const risk = risks.includes(query.risk) ? query.risk : '';
+  const base = () => db('inquiry as i').leftJoin('inquiry_screening as s', 's.inquiry_id', 'i.inquiry_id');
+  const counts = await base().select(db.raw(`count(*) filter (where i.inquiry_status in ('Unresolved', 'Contacted') and not (${spamExpression}))::integer as active, count(*) filter (where i.inquiry_status in ('Closed', 'Converted') and not (${spamExpression}))::integer as past, count(*) filter (where ${spamExpression})::integer as spam`)).first();
+  function filter(q) {
+    if (tab === 'spam') q.whereRaw(spamExpression);
+    else q.whereIn('i.inquiry_status', tab === 'past' ? PAST : ACTIVE).whereRaw(`not (${spamExpression})`);
+    if (risk) q.whereRaw("coalesce(s.risk, 'Unscreened') = ?", [risk]);
+    return q;
+  }
+  const total = risk ? Number((await filter(base()).count('* as count').first()).count) : Number(counts[tab] || 0);
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const page = Math.min(inquiryPage(query), pages);
-  const inquiries = await db('inquiry as i')
-    .select('i.*')
+  const inquiries = await filter(base())
+    .select('i.*', 's.state as screening_state', 's.risk as screening_risk', 's.report as screening_report', 's.screened_at', 's.spam_override', 's.override_reason')
     .select(db.raw("coalesce((select array_agg(ip.pillar_id) from inquiry_pillar ip where ip.inquiry_id = i.inquiry_id), array[]::integer[]) as pillar_ids"))
     .select(db.raw("coalesce((select array_agg(p.pillar_name order by p.pillar_name) from inquiry_pillar ip join pillar p on p.pillar_id = ip.pillar_id where ip.inquiry_id = i.inquiry_id), array[]::text[]) as pillars"))
     .select(db.raw("coalesce((select json_agg(json_build_object('type', s.support_type, 'description', s.support_description) order by s.inquiry_support_id) from inquiry_support s where s.inquiry_id = i.inquiry_id), '[]'::json) as support"))
-    .whereIn('i.inquiry_status', statuses).orderBy('i.submitted_at', 'desc').orderBy('i.inquiry_id', 'desc')
+    .orderBy('i.submitted_at', 'desc').orderBy('i.inquiry_id', 'desc')
     .limit(PAGE_SIZE).offset((page - 1) * PAGE_SIZE);
-  return { tab, counts, total, pages, page, inquiries };
+  return { tab, risk, counts, total, pages, page, inquiries };
 }
 module.exports = { getInquiries, inquiryTab, inquiryPage, ACTIVE, PAST };
 
@@ -89,6 +98,27 @@ async function saveInquiry(db, id, input, options = {}) {
     if (id) { delete fields.inquiry_status; delete fields.notes; await trx('inquiry').where('inquiry_id', id).update(fields); }
     else id = (await trx('inquiry').insert({ ...fields, source_page: options.publicSubmission ? '/get-involved' : 'admin' }).returning('inquiry_id'))[0].inquiry_id;
     const creatingPublic = options.publicSubmission && !existing;
+
+    // A screening failure must not roll back the inquiry.
+    try {
+      await trx.transaction(async savepoint => {
+        await savepoint('inquiry_screening')
+          .insert({ inquiry_id: id, state: 'pending' })
+          .onConflict('inquiry_id')
+          .merge({
+            state: 'pending',
+            risk: 'Unscreened',
+            report: '{}',
+            screened_at: null,
+            lease_id: null,
+            lease_until: null,
+            updated_at: savepoint.fn.now()
+          });
+      });
+    } catch (error) {
+      console.error('Could not queue inquiry screening:', error.code || error.name);
+    }
+
     if (!creatingPublic) await trx('inquiry_pillar').where('inquiry_id', id).delete();
     if (pillars.length) await trx('inquiry_pillar').insert(pillars.map(pillar_id => ({ inquiry_id: id, pillar_id })));
     const current = creatingPublic ? [] : await trx('inquiry_support').where('inquiry_id', id).select('inquiry_support_id', 'support_type');
@@ -100,14 +130,14 @@ async function saveInquiry(db, id, input, options = {}) {
     return id;
   });
 }
-async function deleteInquiry(db, id) {
+async function deleteInquiry(db, id, { spam = false, actorId = null } = {}) {
   return db.transaction(async trx => {
     const existing = await trx('inquiry').where('inquiry_id', id).forUpdate().first('inquiry_id');
     if (!existing) throw new InquiryError('This inquiry could not be found.', 404);
     await trx('inquiry_pillar').where('inquiry_id', id).delete();
     await trx('inquiry_support').where('inquiry_id', id).delete();
     await trx('inquiry').where('inquiry_id', id).delete();
-    await trx('audit_log').insert({ user_id: null, action_type: 'Deleted', entity_name: 'inquiry', record_id: id, change_summary: 'Inquiry deleted through local demo; no authenticated staff identity.' });
+    await trx('audit_log').insert({ user_id: actorId, action_type: 'Deleted', entity_name: 'inquiry', record_id: id, change_summary: spam ? 'Staff marked the inquiry as spam and permanently deleted it through local demo.' : 'Inquiry deleted through local demo; no authenticated staff identity.' });
   });
 }
 async function saveInquiryNotes(db, id, notes) {

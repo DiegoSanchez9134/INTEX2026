@@ -1,0 +1,56 @@
+<%
+  const name = [item.first_name, item.last_name].filter(Boolean).join(' ') || 'Unnamed contact';
+  const report = item.screening_report || {};
+  const assessment = report.assessment || null;
+  const scamIndicators = Array.isArray(assessment?.scam_indicators) ? assessment.scam_indicators : [];
+  const spamIndicators = Array.isArray(assessment?.spam_indicators) ? assessment.spam_indicators : [];
+  const staffFlag = item.spam_override === true;
+  const hasReasons = (staffFlag && item.override_reason) || scamIndicators.length || spamIndicators.length;
+  const waiting = item.screening_state === 'pending' || item.screening_state === 'running';
+  const risk = waiting ? 'Screening pending' : item.screening_state === 'unavailable' ? 'Screening unavailable' : item.screening_risk || 'Unscreened';
+  const riskClass = risk === 'High Risk' ? 'high' : risk === 'Needs Review' ? 'review' : 'neutral';
+%>
+<article class="flagged-card" data-inquiry-row data-inquiry-id="<%= item.inquiry_id %>" data-inquiry="<%= JSON.stringify(item) %>">
+  <div class="flagged-card-main">
+    <div class="flagged-card-heading">
+      <div class="flagged-contact"><h4><%= name %></h4><p><%= item.email %><% if (item.organization_name) { %> <span aria-hidden="true">·</span> <%= item.organization_name %><% } %></p></div>
+      <span class="flagged-risk flagged-risk-<%= riskClass %>"><%= risk %></span>
+    </div>
+    <div class="flagged-reasons">
+      <h5>Why it was flagged</h5>
+      <% if (hasReasons) { %><ul>
+        <% if (staffFlag && item.override_reason) { %><li><span>Staff flag</span> <%= item.override_reason %></li><% } %>
+        <% scamIndicators.forEach(reason => { %><li><span>Possible scam</span> <%= reason %></li><% }) %>
+        <% spamIndicators.forEach(reason => { %><li><span>Possible spam</span> <%= reason %></li><% }) %>
+      </ul><% } else if (assessment?.summary) { %><p><%= assessment.summary %></p><% } else { %><p><%= waiting ? 'A new screening is in progress. Review the inquiry while it runs.' : item.screening_state === 'unavailable' ? 'The screening is unavailable. Review the inquiry or try screening again.' : 'No explanation is available. Review the inquiry for more information.' %></p><% } %>
+    </div>
+    <% if (assessment?.recommended_action) { %><p class="flagged-next"><strong>Suggested next step</strong> <%= assessment.recommended_action %></p><% } %>
+  </div>
+  <div class="flagged-card-footer">
+    <div class="flagged-meta"><span>Received <%= item.submitted_at ? new Date(item.submitted_at).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' }) : 'date unavailable' %></span><% if (item.screened_at) { %><span>Screened <%= new Date(item.screened_at).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' }) %></span><% } %></div>
+    <div class="flagged-actions"><button type="button" class="inquiry-button" data-view-inquiry aria-label="Review <%= name %>">Review inquiry</button><% if (!isPreview) { %><form method="post" action="/admin/partner-inquiries/<%= item.inquiry_id %>/screening" data-clear-flag-form><input type="hidden" name="csrf" value="<%= csrf %>"><input type="hidden" name="action" value="clear"><button type="submit" class="inquiry-button inquiry-primary">Clear flag &amp; move to Active</button></form><button type="button" class="flagged-delete" data-delete-inquiry data-spam-delete aria-label="Mark <%= name %> as spam and delete">Mark as spam &amp; delete</button><% } %></div>
+  </div>
+  <template data-detail-id="<%= item.inquiry_id %>">
+    <div class="flagged-detail">
+      <div class="flagged-detail-heading"><div><h3><%= name %></h3><p><%= item.email %><% if (item.organization_name) { %> · <%= item.organization_name %><% } %></p></div><span class="flagged-risk flagged-risk-<%= riskClass %>"><%= risk %></span></div>
+      <section class="flagged-detail-section flagged-detail-reasons"><h4>Why it was flagged</h4>
+        <% if (hasReasons) { %><ul>
+          <% if (staffFlag && item.override_reason) { %><li><strong>Staff flag:</strong> <%= item.override_reason %></li><% } %>
+          <% scamIndicators.forEach(reason => { %><li><strong>Possible scam:</strong> <%= reason %></li><% }) %>
+          <% spamIndicators.forEach(reason => { %><li><strong>Possible spam:</strong> <%= reason %></li><% }) %>
+        </ul><% } else if (assessment?.summary) { %><p><%= assessment.summary %></p><% } else { %><p><%= report.error || (waiting ? 'A new screening is in progress.' : 'No explanation is available yet.') %></p><% } %>
+        <% if (assessment?.summary && hasReasons) { %><p><%= assessment.summary %></p><% } %>
+        <% if (assessment?.recommended_action) { %><p><strong>Suggested next step:</strong> <%= assessment.recommended_action %></p><% } %>
+        <p class="flagged-disclaimer">AI findings are suggestions. Staff decide what happens next.</p>
+      </section>
+      <section class="flagged-detail-section"><h4>Inquiry message</h4><p class="flagged-message"><%= item.inquiry_message || 'No message provided.' %></p></section>
+      <details class="flagged-more"><summary>More inquiry and screening details</summary>
+        <dl><% const fields = [ ['Inquiry type', item.inquiry_type], ['Phone', item.phone], ['Role or position', item.role_or_position], ['Country', item.country], ['State or province', item.state_province], ['University', item.university], ['Program', item.program], ['Giving range minimum', item.giving_range_min], ['Giving range maximum', item.giving_range_max], ['Pillars of interest', (item.pillars || []).join(', ')], ['Support offered', (item.support || []).map(s => s.type + (s.description ? ': ' + s.description : '')).join('; ')], ['Contact consent', item.contact_consent ? 'Yes' : 'No'], ['Newsletter opt-in', item.newsletter_opt_in ? 'Yes' : 'No'], ['Source page', item.source_page] ]; fields.forEach(([label, value]) => { if (value !== null && value !== undefined && value !== '') { %><div><dt><%= label %></dt><dd><%= value %></dd></div><% } }); %></dl>
+        <% if (report.checks?.email) { %><p><strong>Email:</strong> <%= report.checks.email.status %> — <%= report.checks.email.detail %></p><p><strong>Repeat email:</strong> <%= report.checks.duplicate_count %> other inquiries.</p><p><strong>Organization:</strong> <%= report.checks.organization %></p><% } %>
+        <% if (assessment) { %><% [['Missing information', assessment.missing_information], ['Inconsistencies', assessment.inconsistencies]].forEach(([label, entries]) => { if (Array.isArray(entries) && entries.length) { %><p><strong><%= label %>:</strong> <%= entries.join('; ') %></p><% } }); %><p><strong>Suggested classification:</strong> <%= assessment.inquiry_type %> · <%= assessment.pillar %> · <%= assessment.priority %> priority</p><p><strong>Relevance and value:</strong> <%= assessment.relevance_and_value %></p><% } %>
+      </details>
+      <% if (!isPreview) { %><section class="flagged-detail-section flagged-decision"><h4>Review decision</h4><div class="flagged-actions"><form method="post" action="/admin/partner-inquiries/<%= item.inquiry_id %>/screening" data-clear-flag-form><input type="hidden" name="csrf" value="<%= csrf %>"><input type="hidden" name="action" value="clear"><button class="inquiry-button inquiry-primary" type="submit">Clear flag &amp; move to Active</button></form><button type="button" class="flagged-delete" data-delete-inquiry data-spam-delete data-inquiry-id="<%= item.inquiry_id %>">Mark as spam &amp; delete</button></div></section><% } %>
+      <% if (item.notes) { %><section class="flagged-detail-section"><h4>Notes</h4><p class="flagged-message"><%= item.notes %></p></section><% } %>
+    </div>
+  </template>
+</article>

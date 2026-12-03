@@ -104,7 +104,7 @@ function employeeReturnTo(value, fallback) {
   return typeof value === 'string' && value.startsWith('/') && !value.startsWith('//') && !value.includes('\\') ? value : fallback;
 }
 function isProjectReady(project) {
-  return Boolean(project.name && project.category && project.pillar && project.location && project.province && project.mission && project.description && Number(project.budget) > 0 && project.employees && project.employees.length > 0 && project.latitude != null && project.longitude != null && Number.isFinite(Number(project.latitude)) && Math.abs(Number(project.latitude)) <= 90 && Number.isFinite(Number(project.longitude)) && Math.abs(Number(project.longitude)) <= 180);
+  return Boolean(project.name && project.category && project.pillar && project.location && project.province && project.mission && project.description && Number(project.budget || project.draftBudget) > 0 && project.employees && project.employees.length > 0 && project.latitude != null && project.longitude != null && Number.isFinite(Number(project.latitude)) && Math.abs(Number(project.latitude)) <= 90 && Number.isFinite(Number(project.longitude)) && Math.abs(Number(project.longitude)) <= 180);
 }
 function normalizeProjectName(name) {
   return String(name || '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
@@ -421,8 +421,222 @@ router.get('/admin/projects', requireWorkspaceAccess, async (req, res) => {
     searchQuery: query, selectedSort: sort, preview: false, liveData
   });
 });
+async function liveProjectFormLookups(db) {
+  const [pillarRows, employees] = await Promise.all([
+    db('pillar').select('pillar_id', 'pillar_name').where('is_active', true).orderBy('pillar_id'),
+    db('user_account as account')
+      .join('user_role as access', 'access.user_id', 'account.user_id')
+      .join('role', 'role.role_id', 'access.role_id')
+      .select('account.user_id as id', 'account.email')
+      .select(db.raw("TRIM(CONCAT(account.first_name, ' ', account.last_name)) AS name"))
+      .where('account.account_status', 'Active').where('role.role_name', 'Worker').whereNull('account.removed_at')
+      .orderBy('account.last_name').orderBy('account.first_name')
+  ]);
+  return {
+    pillarOptions: pillarRows.map(row => ({ value: row.pillar_id, label: row.pillar_name })),
+    employeeProfiles: employees.map(employee => ({ ...employee, id: String(employee.id) })),
+  };
+}
+async function projectCreationActor(req, db) {
+  const actorId = req.session.adminUserId || (req.res?.locals.localDemo ? req.app.locals.localProjectActorId : null);
+  if (!actorId) return null;
+  const actor = await db('user_account as account')
+    .join('user_role as access', 'access.user_id', 'account.user_id')
+    .join('role', 'role.role_id', 'access.role_id')
+    .where({ 'account.user_id': actorId, 'account.account_status': 'Active', 'role.role_name': 'Leadership / Administrator' })
+    .whereNull('account.removed_at').first('account.user_id');
+  return actor?.user_id || null;
+}
+router.get('/admin/projects/new', requireWorkspaceAccess, async (req, res, next) => {
+  const db = req.app.locals.db;
+  if (!db) return res.redirect('/dev/projects/new');
+  try {
+    if (!await projectCreationActor(req, db)) return res.status(403).render('errors/message', { title: 'Staff account required', message: 'Sign in with a database-backed administrator account, or configure a local administrator actor for the demo login.' });
+    const lookups = await liveProjectFormLookups(db);
+    return res.set('Cache-Control', 'no-store').render('admin/project-create', {
+      title: 'Create a project', liveData: true, editMode: false, provinces, values: {}, formError: '', ...lookups,
+    });
+  } catch (error) { return next(error); }
+});
+router.post(['/admin/projects', '/admin/projects/:id'], requireWorkspaceAccess, async (req, res, next) => {
+  const db = req.app.locals.db;
+  if (!db) return res.status(404).render('errors/message', { title: 'Project creation unavailable', message: 'Use the local project preview to create sample projects.' });
+  const projectId = req.params.id ? Number(req.params.id) : null;
+  const renderFormError = async (status, message, values) => {
+    const lookups = await liveProjectFormLookups(db);
+    return res.status(status).set('Cache-Control', 'no-store').render('admin/project-create', {
+      title: projectId ? 'Edit planned project' : 'Create a project', liveData: true, editMode: Boolean(projectId), provinces, values, formError: message, ...lookups,
+    });
+  };
+  let actorId;
+  try { actorId = await projectCreationActor(req, db); }
+  catch (error) { return next(error); }
+  if (!actorId) return res.status(403).render('errors/message', { title: 'Staff account required', message: 'Sign in with a database-backed administrator account, or configure a local administrator actor for the demo login.' });
+
+  const body = req.body || {};
+  const text = key => typeof body[key] === 'string' ? body[key].trim() : '';
+  const name = text('name').slice(0, 100);
+  const pillarText = text('pillar');
+  const province = provinces.includes(text('province')) ? text('province') : '';
+  const village = text('location').slice(0, 100);
+  const mission = text('mission').slice(0, 700);
+  const description = text('description').slice(0, 700);
+  const budgetText = text('budget');
+  const latitudeText = text('latitude');
+  const longitudeText = text('longitude');
+  const budget = budgetText ? Number(budgetText) : null;
+  const latitude = latitudeText ? Number(latitudeText) : null;
+  const longitude = longitudeText ? Number(longitudeText) : null;
+  const employeeIds = (Array.isArray(body.employees) ? body.employees : body.employees ? [body.employees] : []).map(String);
+  const values = { name, pillar: pillarText, province, location: village, mission, description, budget: budgetText, latitude: latitudeText, longitude: longitudeText, employees: employeeIds, projectId };
+  if (!name) return renderFormError(422, 'Project name is required.', values);
+  if (text('name').length > 100) return renderFormError(422, 'Project name must be 100 characters or fewer.', values);
+  if (budgetText && (!Number.isFinite(budget) || budget <= 0)) return renderFormError(422, 'Enter a budget greater than zero, or leave it blank for now.', values);
+  if (Boolean(latitudeText) !== Boolean(longitudeText)) return renderFormError(422, 'Enter both coordinates or leave both blank.', values);
+  if (latitudeText && (!Number.isFinite(latitude) || Math.abs(latitude) > 90)) return renderFormError(422, 'Latitude must be between -90 and 90.', values);
+  if (longitudeText && (!Number.isFinite(longitude) || Math.abs(longitude) > 180)) return renderFormError(422, 'Longitude must be between -180 and 180.', values);
+  if (pillarText && !/^\d+$/.test(pillarText)) return renderFormError(422, 'Choose a valid project pillar.', values);
+  if (employeeIds.some(id => !/^\d+$/.test(id))) return renderFormError(422, 'Choose valid team members.', values);
+
+  try {
+    const savedProjectId = await db.transaction(async trx => {
+      await trx.raw('LOCK TABLE public.project IN SHARE ROW EXCLUSIVE MODE');
+      const existing = projectId ? await trx('project').where({ project_id: projectId, project_status: 'Planned' }).first('project_id') : null;
+      if (projectId && !existing) {
+        const error = new Error('Only Planning projects can be edited.');
+        error.status = 404;
+        throw error;
+      }
+      const duplicate = await trx('project').whereRaw('lower(btrim(project_name)) = lower(btrim(?))', [name])
+        .modify(query => { if (projectId) query.whereNot('project_id', projectId); }).first('project_id');
+      if (duplicate) {
+        const error = new Error('A project with this name already exists. Choose a unique name.');
+        error.status = 409;
+        throw error;
+      }
+      if (pillarText && !await trx('pillar').where({ pillar_id: Number(pillarText), is_active: true }).first('pillar_id')) {
+        const error = new Error('That project pillar is unavailable. Choose another.');
+        error.status = 422;
+        throw error;
+      }
+      if (employeeIds.length) {
+        const validWorkers = await trx('user_account as account')
+          .join('user_role as access', 'access.user_id', 'account.user_id')
+          .join('role', 'role.role_id', 'access.role_id')
+          .whereIn('account.user_id', employeeIds.map(Number)).where('account.account_status', 'Active')
+          .where('role.role_name', 'Worker').whereNull('account.removed_at').distinct('account.user_id');
+        if (validWorkers.length !== new Set(employeeIds).size) {
+          const error = new Error('One or more selected team members are no longer available.');
+          error.status = 422;
+          throw error;
+        }
+      }
+      const projectFields = {
+        project_name: name,
+        pillar_id: pillarText ? Number(pillarText) : null,
+        region_or_island: province || null,
+        city_or_village: village || null,
+        specific_location: null,
+        latitude,
+        longitude,
+        mission: mission || null,
+        description: description || null,
+        project_status: 'Planned',
+      };
+      const [saved] = projectId
+        ? await trx('project').where({ project_id: projectId }).update({ ...projectFields, updated_at: trx.fn.now() }).returning('project_id')
+        : await trx('project').insert({ ...projectFields, created_by: actorId }).returning('project_id');
+      const savedId = projectId || saved.project_id;
+      await trx('project_budget').where({ project_id: savedId, budget_status: 'Draft' }).del();
+      if (budget !== null) await trx('project_budget').insert({ project_id: savedId, approved_amount: budget, budget_status: 'Draft' });
+      await trx('worker_project_assignment').where({ project_id: savedId, assignment_status: 'Active' }).del();
+      if (employeeIds.length) await trx('worker_project_assignment').insert([...new Set(employeeIds)].map(userId => ({
+        user_id: Number(userId), project_id: savedId, assignment_role: 'Project team', assignment_status: 'Active',
+      })));
+      return savedId;
+    });
+    return res.redirect(303, `/admin/projects/${savedProjectId}`);
+  } catch (error) {
+    if (error.status) return renderFormError(error.status, error.message, values);
+    return next(error);
+  }
+});
 router.get('/admin/finances', requireWorkspaceAccess, (req, res) => {
   res.redirect('/admin/statistics');
+});
+router.get('/admin/projects/:id/edit', requireWorkspaceAccess, async (req, res, next) => {
+  const db = req.app.locals.db;
+  const id = Number(req.params.id);
+  if (!db || !/^\d+$/.test(req.params.id) || !Number.isSafeInteger(id) || id < 1) return res.sendStatus(404);
+  try {
+    const [rows, lookups, assignmentRows] = await Promise.all([
+      getAdminProjectRows(req),
+      liveProjectFormLookups(db),
+      db('worker_project_assignment').select('user_id').where({ project_id: id, assignment_status: 'Active' }).whereNull('end_date'),
+    ]);
+    const project = rows.find(row => row.id === String(id));
+    if (!project) return res.sendStatus(404);
+    if (project.status !== 'Planning') return res.status(400).render('errors/message', { title: 'Project already launched', message: 'Only Planning projects can be edited.' });
+    const values = {
+      projectId: id, name: project.name, pillar: project.pillarId || '', province: project.province,
+      location: project.village, budget: project.draftBudget || '', latitude: project.latitude ?? '',
+      longitude: project.longitude ?? '', mission: project.mission || '', description: project.description || '',
+      employees: assignmentRows.map(row => String(row.user_id)),
+    };
+    return res.set('Cache-Control', 'no-store').render('admin/project-create', {
+      title: 'Edit planned project', liveData: true, editMode: true, provinces, values, formError: '', ...lookups,
+    });
+  } catch (error) { return next(error); }
+});
+router.post('/admin/projects/:id/launch', requireWorkspaceAccess, async (req, res, next) => {
+  const db = req.app.locals.db;
+  const id = Number(req.params.id);
+  if (!db || !/^\d+$/.test(req.params.id) || !Number.isSafeInteger(id) || id < 1) return res.sendStatus(404);
+  try {
+    const rows = await getAdminProjectRows(req);
+    const project = rows.find(row => row.id === String(id));
+    if (!project) return res.sendStatus(404);
+    if (project.status !== 'Planning') return res.status(400).render('errors/message', { title: 'Project already launched', message: 'Only Planning projects can be launched.' });
+    if (!isProjectReady(project)) return res.status(400).render('errors/message', { title: 'Project details incomplete', message: 'Add a pillar, location, mission, details, budget, coordinates, and at least one assigned worker before launch.' });
+    const [updated] = await db('project').where({ project_id: id, project_status: 'Planned' }).update({ project_status: 'Active', updated_at: db.fn.now() }).returning('project_id');
+    return updated ? res.redirect(303, `/admin/projects/${id}`) : res.sendStatus(409);
+  } catch (error) { return next(error); }
+});
+router.post('/admin/projects/:id/delete', requireWorkspaceAccess, async (req, res, next) => {
+  const db = req.app.locals.db;
+  const id = Number(req.params.id);
+  if (!db || !/^\d+$/.test(req.params.id) || !Number.isSafeInteger(id) || id < 1) return res.sendStatus(404);
+  try {
+    await db.transaction(async trx => {
+      const project = await trx('project').where({ project_id: id, project_status: 'Planned' }).forUpdate().first('project_id');
+      if (!project) {
+        const error = new Error('Only Planning projects can be deleted.');
+        error.status = 409;
+        throw error;
+      }
+      const [report, expense, allocation] = await Promise.all([
+        trx('field_report').where({ project_id: id }).first('report_id'),
+        trx('expense').where({ project_id: id }).first('expense_id'),
+        trx('donation_allocation').where({ project_id: id }).first('allocation_id'),
+      ]);
+      if (report || expense || allocation) {
+        const error = new Error('This project has reports or financial records and cannot be deleted.');
+        error.status = 409;
+        throw error;
+      }
+      const formVersions = trx('project_form_version').select('form_version_id').where({ project_id: id });
+      await trx('project_form_question').whereIn('form_version_id', formVersions).del();
+      await trx('project_form_version').where({ project_id: id }).del();
+      await trx('worker_project_assignment').where({ project_id: id }).del();
+      await trx('project_budget').where({ project_id: id }).del();
+      await trx('project_milestone').where({ project_id: id }).del();
+      await trx('project').where({ project_id: id }).del();
+    });
+    return res.redirect(303, '/admin/projects');
+  } catch (error) {
+    if (error.status) return res.status(error.status).render('errors/message', { title: 'Project could not be deleted', message: error.message });
+    return next(error);
+  }
 });
 router.get('/admin/projects/:id', requireWorkspaceAccess, async (req, res) => {
   const liveData = Boolean(req.app.locals.db);
@@ -491,4 +705,5 @@ router.get('/admin/statistics', requireWorkspaceAccess, async (req, res) => {
     backToStatisticsUrl: statisticsLink('/admin/statistics', '', '')
   });
 });
+router.getAdminProjectRows = getAdminProjectRows;
 module.exports = router;

@@ -30,6 +30,19 @@ function history() {
     }));
 }
 
+function forProject(projectId) {
+  return history().filter(report => report.projectId === String(projectId)).map(report => ({
+    ...report, report_id: report.id, report_status: report.status, submitted_at: report.submittedAt,
+    beneficiary_count: report.beneficiaries, visit_date: null, first_name: report.worker, last_name: ''
+  }));
+}
+function counts() {
+  return [...new Set(reports.map(report => report.projectId))].map(project_id => ({
+    project_id, total: reports.filter(report => report.projectId === project_id).length,
+    pending: reports.filter(report => report.projectId === project_id && report.status === 'Submitted').length
+  }));
+}
+
 function review(id, decision, note) {
   const report = reports.find(item => item.id === id && item.status === 'Submitted');
   if (!report) return false;
@@ -40,4 +53,4 @@ function review(id, decision, note) {
   return true;
 }
 
-module.exports = { latestForProject, queue, history, review };
+module.exports = { latestForProject, queue, history, forProject, counts, review };

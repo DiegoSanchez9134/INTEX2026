@@ -30,9 +30,10 @@ async function getWorkspaceProjects(db, currencyCode = process.env.WORKSPACE_CUR
   if (!db) throw new Error('Database is not configured.');
 
   const projectQuery = db('project as p')
-    .join('pillar as pil', 'pil.pillar_id', 'p.pillar_id')
+    .leftJoin('pillar as pil', 'pil.pillar_id', 'p.pillar_id')
     .select({
       id: 'p.project_id',
+      pillarId: 'p.pillar_id',
       name: 'p.project_name',
       category: 'p.project_type',
       pillar: 'pil.pillar_name',
@@ -55,12 +56,18 @@ async function getWorkspaceProjects(db, currencyCode = process.env.WORKSPACE_CUR
 
   if (!projectRows.length) return [];
   const projectIds = projectRows.map(project => project.id);
-  const [budgetRows, expenseRows, assignmentRows, reportRows] = await Promise.all([
+  const [budgetRows, draftBudgetRows, expenseRows, assignmentRows, reportRows] = await Promise.all([
     db('project_budget')
       .select('project_id')
       .sum({ amount: 'approved_amount' })
       .whereIn('project_id', projectIds)
       .where('budget_status', 'Approved')
+      .groupBy('project_id'),
+    db('project_budget')
+      .select('project_id')
+      .sum({ amount: 'approved_amount' })
+      .whereIn('project_id', projectIds)
+      .where('budget_status', 'Draft')
       .groupBy('project_id'),
     db('expense')
       .select('project_id')
@@ -95,6 +102,7 @@ async function getWorkspaceProjects(db, currencyCode = process.env.WORKSPACE_CUR
   ]);
 
   const budgetsByProject = new Map(budgetRows.map(row => [String(row.project_id), Number(row.amount || 0)]));
+  const draftBudgetsByProject = new Map(draftBudgetRows.map(row => [String(row.project_id), Number(row.amount || 0)]));
   const expensesByProject = new Map(expenseRows.map(row => [String(row.project_id), Number(row.amount || 0)]));
   const employeesByProject = new Map();
   for (const assignment of assignmentRows) {
@@ -116,10 +124,12 @@ async function getWorkspaceProjects(db, currencyCode = process.env.WORKSPACE_CUR
     return {
       ...project,
       id: key,
+      category: project.category || project.pillar || '',
       status: normalizeProjectStatus(project.status),
       province: project.province || project.country || project.village || '',
       location: locationParts.join(', ') || 'Location not provided',
       budget: budgetsByProject.get(key) || 0,
+      draftBudget: draftBudgetsByProject.get(key) || 0,
       spent: expensesByProject.get(key) || 0,
       peopleHelped: Number(latestReport?.beneficiaryCount || 0),
       lastSubmitted: formatDate(latestReport?.submittedAt),

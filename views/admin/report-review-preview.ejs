@@ -1,0 +1,8 @@
+<%- include('../partials/admin-start') %>
+<p><a class="reviews-back" href="/admin/report-reviews/projects/<%= encodeURIComponent(project.id) %>">← Back to <%= project.name %> reports</a></p>
+<div class="report-notice" role="status"><strong>Sample report:</strong> this report is fictional.</div>
+<article class="simple-card full-report-card"><p class="eyebrow">FIELD REPORT · #<%= report.report_id %></p><header><div><h2><%= project.name %></h2><p>Submitted by <strong><%= report.worker %></strong> · <%= report.submitted_at %></p></div><span class="report-status report-status-<%= report.report_status.toLowerCase() %>"><%= report.report_status %></span></header>
+<p><strong>People served:</strong> <%= report.beneficiary_count ?? 'Not provided' %></p><h3>Report answers</h3><dl class="report-answers"><% report.answers.forEach(answer => { %><dt><%= answer.question %></dt><dd><%= answer.answer %></dd><% }) %></dl>
+<% if (report.review) { %><section class="full-report-reviews"><h3>Review history</h3><div class="report-feedback"><strong><%= report.review.review_status %></strong><p><%= report.review.review_notes %></p></div></section><% } %></article>
+<% if (report.report_status === 'Submitted') { %><%- include('../partials/report-review-actions', { reportId: report.report_id, projectId: project.id, csrf }) %><% } %>
+<%- include('../partials/admin-end') %>
