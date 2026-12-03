@@ -15,6 +15,15 @@ const context = req => {
   if (req.app.locals.db && Number.isSafeInteger(productionUserId) && productionUserId > 0) return { db:req.app.locals.db, actor:{ id:productionUserId, source:'verified' } };
   const db = req.app.locals.localUserDirectoryDb;
   const userId = req.session?.fieldUserId || req.session?.adminUserId;
+  if (req.app.get('env') === 'development' && req.method === 'POST') {
+  console.info('[report-auth]', {
+    path: req.path,
+    database: db?.client?.connectionSettings?.database,
+    workerId: req.session?.fieldUserId ?? null,
+    sessionIdType: typeof userId,
+    demoSession: req.session?.demoAdmin === true
+  });
+}
   if (db && Number.isSafeInteger(userId) && userId > 0) return { db, actor: { id: userId, source: 'verified' } };
   return { db, actor: db && req.app.locals.localUserActorId ? { id: req.app.locals.localUserActorId, source: 'demo' } : null };
 };
