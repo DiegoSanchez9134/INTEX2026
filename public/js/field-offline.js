@@ -1,11 +1,14 @@
 (() => {
   'use strict';
-  const database = 'srca-field-local-v1';
   const standalone = Boolean(document.querySelector('#offline-report-form'));
   const form = document.querySelector('#offline-report-form') || document.querySelector('.report-form');
   const container = document.querySelector('#local-reports');
   const params = new URLSearchParams(location.search);
+  const database = 'srca-field-local-v1';
   const serverPath = location.pathname.match(/^\/field\/reporting\/(\d+)(\/edit)?$/);
+  const projectPath = location.pathname.match(/^\/field\/projects\/(\d+)$/);
+  const projectId = projectPath?.[1] || (/^[1-9]\d{0,9}$/.test(params.get('project') || '') ? params.get('project') : '');
+  const backToReports = () => projectId ? `/field/projects/${projectId}` : '/field/reporting';
   let editing = null;
   let inlineSnapshot = null;
   try { const element = document.querySelector('#server-report-snapshot'); if (element) inlineSnapshot = JSON.parse(element.textContent); } catch { /* Ignore an unreadable snapshot. */ }
@@ -31,12 +34,12 @@
   const localReports = () => transact('reports', 'readonly', store => store.getAll());
   const localReport = id => transact('reports', 'readonly', store => store.get(id));
   function textNode(tag, text, className) { const el = document.createElement(tag); el.textContent = text; if (className) el.className = className; return el; }
-  function localLink(id, view = 'detail') { return `/field-offline-shell.html?view=${view}&id=${encodeURIComponent(id)}`; }
+  function localLink(id, view = 'detail') { return `/field-offline-shell.html?view=${view}&id=${encodeURIComponent(id)}${projectId ? `&project=${projectId}` : ''}`; }
   function serverToLocal(row) {
     const keys = ['project_id','visit_date','beneficiary_count','note','employee_count','hours_worked','monthly_revenue','students_assigned','students_attended','latitude','longitude'];
     const fields = Object.fromEntries(keys.map(key => [key, row[key] == null ? '' : String(row[key])]));
     if (row.child_consent_obtained) fields.child_consent_obtained = 'on';
-    return {id:`server:${row.report_id}`, serverId:row.report_id, baseVersion:String(new Date(row.updated_at).getTime()), baseRevision:row.report_revision == null ? null : String(row.report_revision), baseFields:{...fields}, baseAttachmentIds:(row.attachments || []).map(file => file.attachment_id), projectName:row.project_name, projectPillar:row.pillar_name, fields, files:(row.attachments || []).map(file => ({kind:file.kind === 'photo' ? 'photos' : 'consent_files', name:file.file_name, serverAttachmentId:file.attachment_id})), createdAt:row.created_at, creatorName:row.created_by_verified ? [row.creator_first_name,row.creator_last_name].filter(Boolean).join(' ') || 'Staff account' : 'Local demo · unverified identity', savedAt:row.updated_at, status:row.report_status, localEdits:[]};
+    return {id:`server:${row.report_id}`, serverId:row.report_id, baseVersion:String(new Date(row.updated_at).getTime()), baseRevision:row.report_revision == null ? null : String(row.report_revision), baseFields:{...fields}, baseAttachmentIds:(row.attachments || []).map(file => file.attachment_id), projectName:row.project_name, projectPillar:row.pillar_name, fields, files:(row.attachments || []).map(file => ({kind:file.kind === 'photo' ? 'photos' : 'consent_files', name:file.file_name, serverAttachmentId:file.attachment_id})), createdAt:row.created_at, creatorName:row.created_by_verified ? [row.creator_first_name,row.creator_last_name].filter(Boolean).join(' ') || 'Staff account' : 'Local demo · unverified identity', savedAt:row.updated_at, status:row.report_status, serverEdits:row.edits || [], reviews:row.reviews || [], localEdits:[]};
   }
   async function findReport(id) {
     const local = await localReport(id);
@@ -76,7 +79,7 @@
   function reportRow(report, unsynced) {
     const li = document.createElement('li');
     const link = document.createElement('a');
-    link.href = unsynced ? localLink(report.id) : `/field/reporting/${report.serverId}`;
+    link.href = unsynced ? localLink(report.id) : `/field/reporting/${report.serverId}${projectId ? `?project=${projectId}` : ''}`;
     link.append(textNode('strong', report.projectName));
     link.append(textNode('span', `${report.fields.visit_date} · ${unsynced ? (report.pendingDelete ? 'Unsynced · Deletion' : 'Unsynced') : report.status}`));
     li.append(link); return li;
@@ -85,14 +88,14 @@
     if (!container) return;
     container.replaceChildren(textNode('h2', 'Unsynced reports'));
     try {
-      const items = await localReports(); items.sort((a,b) => b.savedAt.localeCompare(a.savedAt));
+      const items = (await localReports()).filter(item => !projectId || String(item.fields?.project_id) === projectId); items.sort((a,b) => b.savedAt.localeCompare(a.savedAt));
       if (!items.length) container.append(textNode('p', 'No unsynced reports.'));
       else { const list = document.createElement('ul'); list.className = 'report-list'; items.forEach(item => list.append(reportRow(item,true))); container.append(list); }
       const editedIds = new Set(items.filter(item => item.serverId).map(item => String(item.serverId)));
       document.querySelectorAll('[data-server-report-id]').forEach(row => { row.hidden = editedIds.has(row.dataset.serverReportId); });
       const cached = document.querySelector('#cached-reports');
       if (cached) {
-        const config = await setting('projects'); const rows = (config?.reports || []).filter(row => !editedIds.has(String(row.report_id)));
+        const config = await setting('projects'); const rows = (config?.reports || []).filter(row => (!projectId || String(row.project_id) === projectId) && !editedIds.has(String(row.report_id)));
         cached.replaceChildren();
         if (!rows.length) cached.append(textNode('p','No reports yet.'));
         else { const list = document.createElement('ul'); list.className = 'report-list'; rows.forEach(row => list.append(reportRow(serverToLocal(row),false))); cached.append(list); }
@@ -123,42 +126,85 @@
     const target = document.querySelector('#offline-detail'); target.hidden = false;
     if (!found) { displayError(target,'This report could not be found on this device.'); return; }
     const report = found.record;
-    target.append(Object.assign(textNode('a','← All reports'), {href:'/field/reporting'}));
-    target.append(textNode('h2',report.projectName));
-    target.append(textNode('p',found.unsynced ? (report.pendingDelete ? 'Unsynced · Deletion' : 'Unsynced') : report.status,'report-status'));
-    const sections = [ ['Visit overview',[['Visit date','visit_date'],['People served','beneficiary_count'],['Note','note']]], ['Business metrics',[['Employees','employee_count'],['Hours worked','hours_worked'],['Monthly revenue (SBD)','monthly_revenue']]], ['Location and consent',[['Latitude','latitude'],['Longitude','longitude'],['Child consent form received','child_consent_obtained']]] ];
-    if (String(report.projectPillar || '').toLowerCase() === 'education' || report.fields.students_assigned || report.fields.students_attended) sections.splice(1,0,['Education',[['Students assigned','students_assigned'],['Attended school on visit date','students_attended']]]);
-    for (const [title,fields] of sections) {
-      const section = document.createElement('section'); section.className='report-section'; section.append(textNode('h3',title));
-      for (const [label,key] of fields) { const value = key === 'child_consent_obtained' ? (report.fields[key] === 'on' ? 'Yes' : 'No') : report.fields[key] || 'Not provided'; const p = document.createElement('p'); p.append(textNode('strong',`${label}: `),document.createTextNode(value)); section.append(p); } target.append(section);
+    const back = textNode('a', projectId ? '← Project' : '← All reports', 'report-back'); back.href = backToReports();
+    target.append(back);
+    const article = textNode('article', '', 'report-detail');
+    const header = textNode('header', '', 'report-summary');
+    const meta = textNode('div', '', 'report-summary-meta');
+    meta.append(textNode('p', report.serverId ? `FIELD REPORT · #${report.serverId}` : 'FIELD REPORT', 'report-kicker'),
+      textNode('span', found.unsynced ? (report.pendingDelete ? 'Unsynced · Deletion' : 'Unsynced') : report.status, 'report-status'));
+    header.append(meta, textNode('h2', report.projectName));
+    article.append(header);
+    const sheet = textNode('div', '', 'report-sheet'); article.append(sheet); target.append(article);
+    const section = title => { const el = textNode('section', '', 'report-section'); el.append(textNode('h3', title)); sheet.append(el); return el; };
+    const facts = (el, rows, stacked = false) => {
+      const list = textNode('dl', '', 'report-facts');
+      if (stacked) list.classList.add('report-facts--stacked');
+      for (const [label, value] of rows) { const row = document.createElement('div'); row.append(textNode('dt', label), textNode('dd', value === '' || value == null ? 'Not provided' : String(value))); list.append(row); }
+      el.append(list);
+    };
+    const dateText = value => { const date = new Date(value); return Number.isNaN(date.getTime()) ? '' : date.toLocaleString(); };
+    if (report.reviews?.length) {
+      const reviews = section('Board review');
+      for (const review of report.reviews) {
+        const item = textNode('article', '', 'report-review-note');
+        item.append(textNode('strong', review.review_status === 'Returned' ? 'Sent back for revision' : review.review_status));
+        if (review.review_notes) item.append(textNode('p', review.review_notes));
+        if (review.review_date) item.append(textNode('small', dateText(review.review_date)));
+        reviews.append(item);
+      }
     }
-    const section = document.createElement('section'); section.className='report-section'; section.append(textNode('h3','Attachments'));
-    if (!report.files?.length) section.append(textNode('p','No attachments added.'));
-    for (const file of report.files || []) {
-      const line = document.createElement('p');
-      if (file.blob) { const button = textNode('button',file.name,'local-file-button'); button.type='button'; button.addEventListener('click',()=>download(file)); line.append(button); }
-      else if (navigator.onLine && file.serverAttachmentId && report.serverId) { const link=textNode('a',file.name); link.href=`/field/reporting/${report.serverId}/attachments/${file.serverAttachmentId}`; line.append(link); }
-      else line.textContent = file.name;
-      line.append(document.createTextNode(file.kind === 'photos' ? ' · Photo' : ' · Child consent form')); section.append(line);
-    } target.append(section);
-    const activity=document.createElement('section'); activity.className='report-section'; activity.append(textNode('h3','Report activity'));
-    const created=new Date(report.createdAt || report.savedAt); activity.append(textNode('p',`Created by ${report.creatorName || 'Local demo · unverified identity'} · ${created.toLocaleString()}`));
-    for (const edit of report.localEdits || []) activity.append(textNode('p',`Edited by Local demo · unverified identity · ${new Date(edit.editedAt).toLocaleString()}`));
-    target.append(activity);
+    const overview = section('Visit overview');
+    facts(overview, [['Visit date', report.fields.visit_date], ['People served', report.fields.beneficiary_count]]);
+    const note = textNode('div', '', 'report-note-group');
+    note.append(textNode('h4', 'Visit note'), textNode('p', report.fields.note || 'Not provided', 'report-note')); overview.append(note);
+    if (String(report.projectPillar || '').toLowerCase() === 'education' || report.fields.students_assigned || report.fields.students_attended) {
+      facts(section('Education'), [['Students assigned', report.fields.students_assigned], ['Attended school on visit date', report.fields.students_attended]]);
+    }
+    facts(section('Business metrics'), [['Employees', report.fields.employee_count], ['Hours worked', report.fields.hours_worked], ['Monthly revenue', report.fields.monthly_revenue === '' || report.fields.monthly_revenue == null ? '' : `SBD ${report.fields.monthly_revenue}`]]);
+    const coordinates = report.fields.latitude === '' || report.fields.latitude == null ? '' : `${report.fields.latitude}, ${report.fields.longitude}`;
+    facts(section('Location and consent'), [['GPS coordinates', coordinates], ['Child consent form received', report.fields.child_consent_obtained === 'on' ? 'Yes' : 'No']], true);
+    const attachments = section('Attachments');
+    attachments.querySelector('h3').append(document.createTextNode(' '), textNode('span', String(report.files?.length || 0), 'report-count'));
+    if (!report.files?.length) attachments.append(textNode('p', 'No attachments added.', 'report-muted'));
+    else {
+      const list = textNode('ul', '', 'report-files');
+      for (const file of report.files) {
+        const item = document.createElement('li'); let control;
+        if (file.blob) { control = textNode('button', '', 'local-file-button'); control.type = 'button'; control.addEventListener('click', () => download(file)); }
+        else if (navigator.onLine && file.serverAttachmentId && report.serverId) { control = document.createElement('a'); control.href = `/field/reporting/${report.serverId}/attachments/${file.serverAttachmentId}`; }
+        else control = textNode('span', '', 'report-file-static');
+        const label = document.createElement('span'); label.append(textNode('strong', file.name), textNode('small', file.kind === 'photos' ? 'Photo' : 'Child consent form')); control.append(label);
+        if (file.blob || control.tagName === 'A') { const icon = textNode('span', '↓'); icon.setAttribute('aria-hidden', 'true'); control.append(icon); }
+        item.append(control); list.append(item);
+      }
+      attachments.append(list);
+    }
+    const activity = section('Report activity');
+    const created = textNode('p', '', 'report-activity');
+    created.append(textNode('strong', 'Created by'), document.createElement('br'), document.createTextNode(report.creatorName || 'Local demo · unverified identity'), document.createElement('br'), textNode('span', dateText(report.createdAt || report.savedAt)));
+    activity.append(created);
+    const edits = [...(report.serverEdits || []).map(edit => ({name: edit.actor_source === 'verified' ? [edit.first_name, edit.last_name].filter(Boolean).join(' ') || 'Staff account' : 'Local demo · unverified identity', date: edit.edited_at})), ...(report.localEdits || []).map(edit => ({name:'Local demo · unverified identity', date:edit.editedAt}))];
+    if (edits.length) {
+      activity.append(textNode('h4', 'Edits')); const list = textNode('ul', '', 'report-activity-list');
+      for (const edit of edits) { const item = document.createElement('li'); item.append(textNode('strong', edit.name), document.createElement('br'), textNode('span', dateText(edit.date))); list.append(item); }
+      activity.append(list);
+    } else activity.append(textNode('p', 'No recorded edits.', 'report-muted'));
+    const actions = textNode('div', '', 'report-actions'); target.append(actions);
     if (report.pendingDelete) {
       const undo=textNode('button','Undo deletion','secondary'); undo.type='button';
-      undo.addEventListener('click',async()=>{ try { if (report.hadUnsyncedBeforeDelete) await saveLocal({...report,pendingDelete:false,savedAt:new Date().toISOString(),revision:crypto.randomUUID()},report.revision || report.savedAt); else await saveLocal(report,report.revision || report.savedAt,true); location.assign('/field/reporting'); } catch (error) { alert(error.message); } }); target.append(undo);
+      undo.addEventListener('click',async()=>{ try { if (report.hadUnsyncedBeforeDelete) await saveLocal({...report,pendingDelete:false,savedAt:new Date().toISOString(),revision:crypto.randomUUID()},report.revision || report.savedAt); else await saveLocal(report,report.revision || report.savedAt,true); location.assign(backToReports()); } catch (error) { alert(error.message); } }); actions.append(undo);
     } else if (!report.serverId || ['Submitted','Returned'].includes(report.status)) {
-      const edit=textNode('a','Edit report','button'); edit.href=localLink(report.id,'edit'); target.append(edit);
+      const edit=textNode('a','Edit report','button'); edit.href=localLink(report.id,'edit'); actions.append(edit);
       const remove=textNode('button','Delete report','delete-button'); remove.type='button';
       remove.addEventListener('click',async()=>{
         if (!confirm(report.serverId ? 'Delete this report and its attachments?' : 'Delete this report and its attachments? This cannot be undone.')) return;
         try {
           if (report.serverId) await queueDelete(report.serverId);
           else await saveLocal(report,report.revision || report.savedAt,true);
-          location.assign('/field/reporting');
+          location.assign(backToReports());
         } catch (error) { alert(error.message || 'The report could not be deleted.'); }
-      }); target.append(remove);
+      }); actions.append(remove);
     }
   }
   async function showEditor(found) {
@@ -185,6 +231,8 @@
       });
       editing.localExpected = found.unsynced ? (editing.revision || editing.savedAt) : null;
     } else if (params.get('view') === 'edit' || serverPath?.[2]) { displayError(section,'This report could not be found on this device.'); return; }
+    if (!found && projectId && [...select.options].some(option => option.value === projectId)) select.value = projectId;
+    if (projectId) document.querySelectorAll('#offline-editor > p a, #offline-editor form > a').forEach(link => { link.href = backToReports(); });
     select.dispatchEvent(new Event('change'));
     document.querySelector('#child-consent').dispatchEvent(new Event('change'));
   }
@@ -196,10 +244,38 @@
   }
   window.fieldQueueDelete = queueDelete;
   async function startStandalone() {
+    if (location.pathname === '/field' || projectPath) {
+      const snapshot = await setting('field-projects');
+      const current = snapshot?.current || [], past = snapshot?.past || [];
+      if (!projectPath) {
+        document.querySelector('#page-title').textContent='My projects';
+        const target = document.querySelector('#offline-home'); target.hidden = false;
+        const isPast = params.get('tab') === 'past';
+        const nav = document.createElement('nav'); nav.className = 'offline-project-tabs';
+        for (const [label, href, active] of [['Current','/field',!isPast],['Past','/field?tab=past',isPast]]) { const link=textNode('a',label);link.href=href;if(active)link.setAttribute('aria-current','page');nav.append(link); }
+        target.append(nav);
+        const rows = isPast ? past : current;
+        if (!rows.length) target.append(textNode('p',snapshot ? `No ${isPast ? 'past' : 'current'} projects assigned to you.` : 'Project information is not available on this device.'));
+        else {const list=textNode('ul','','report-list');for(const project of rows){const item=document.createElement('li'),link=document.createElement('a');link.href=`/field/projects/${project.id}`;link.append(textNode('strong',project.name),textNode('span',project.location));item.append(link);list.append(item);}target.append(list);}
+        return;
+      }
+      const project = [...current,...past].find(item => String(item.id) === projectId);
+      const target=document.querySelector('#offline-project');target.hidden=false;
+      target.append(Object.assign(textNode('a','← My projects','report-back'),{href:'/field'}));
+      if (!project) {target.append(textNode('p','Project information is not available on this device.'));return;}
+      document.querySelector('#page-title').textContent=project.name;
+      const summary=textNode('section','','field-project-summary');
+      summary.append(textNode('p',`${project.pillar || 'Project'} · ${project.location || 'Location unavailable'}`,'field-project-meta'),textNode('p',project.description || 'No project description has been provided.'));
+      target.append(summary);
+      const config=await setting('projects');const create=document.querySelector('#offline-new-report');
+      create.href=`/field/reporting/new?project=${projectId}`;
+      create.hidden=!(config?.projects || []).some(item=>String(item.project_id)===projectId);
+      document.querySelector('#offline-list').hidden=false;await renderReports();window.dispatchEvent(new Event('field-list-ready'));return;
+    }
     const requestedId = params.get('id') || (serverPath ? `server:${serverPath[1]}` : null);
     const view = params.get('view') || (serverPath ? (serverPath[2] ? 'edit' : 'detail') : location.pathname === '/field/reporting/new' ? 'new' : 'list');
     const title = document.querySelector('#page-title');
-    if (view === 'list') { document.querySelector('#offline-list').hidden=false; await renderReports(); return; }
+    if (view === 'list') { document.querySelector('#offline-list').hidden=false; await renderReports(); window.dispatchEvent(new Event('field-list-ready')); return; }
     const found = requestedId ? await findReport(requestedId) : null;
     if (view === 'detail') { title.textContent='Report details'; showDetail(found); return; }
     title.textContent=view === 'edit' ? 'Edit report' : 'New report'; await showEditor(found);
@@ -226,7 +302,7 @@
         if (base.baseVersion !== form.querySelector('[name=version]').value) throw new Error('This report changed since it was opened. Reopen the local copy before saving.');
       }
       const data = new FormData(form); const fields = {};
-      for (const [key,value] of data.entries()) if (typeof value === 'string' && !['csrf','version','base_revision','operation_id','remove_file','remove_attachment'].includes(key)) fields[key] = value;
+      for (const [key,value] of data.entries()) if (typeof value === 'string' && !['csrf','version','base_revision','operation_id','return_project','remove_file','remove_attachment'].includes(key)) fields[key] = value;
       const project = form.querySelector('[name=project_id]');
       if (project?.disabled) fields.project_id=project.value;
       fields.note=(fields.note || '').trim(); if (!fields.note) throw new Error('Enter a short note.');
@@ -249,11 +325,12 @@
       const report={...(base || {}),id:base?.id || crypto.randomUUID(),scope:'local-demo',revision:crypto.randomUUID(),fields,projectName,projectPillar,files,createdAt:base?.createdAt || base?.savedAt || now,savedAt:now,localEdits:base ? [...(base.localEdits || []),{editedAt:now,actorSource:'demo'}] : []};
       delete report.localExpected;
       await saveLocal(report,base?.localExpected || null);
-      location.assign('/field/reporting');
+      location.assign(projectId && fields.project_id === projectId ? backToReports() : '/field/reporting');
     } catch (error) { showMessage(error.message || 'Could not save on this device. Check storage space and try again.'); }
     finally { button.disabled = false; }
   });
-  window.fieldLocal = {openDb,transact,localReports,renderReports,serverToLocal};
+  window.fieldLocal = {openDb,transact,localReports,renderReports,serverToLocal,projectId};
+  try { const snapshot=document.querySelector('#field-project-snapshot'); if(snapshot) { const data=JSON.parse(snapshot.textContent); if(Array.isArray(data.current) && Array.isArray(data.past)) transact('settings','readwrite',store=>store.put(data,'field-projects')).catch(()=>{}); } } catch { /* Keep the previous project snapshot. */ }
   if (inlineSnapshot?.report_id) transact('settings','readwrite',store=>store.put(inlineSnapshot,`report:${inlineSnapshot.report_id}`)).catch(()=>{});
   if (!standalone && 'serviceWorker' in navigator) navigator.serviceWorker.register('/field-service-worker.js').catch(()=>{});
   if (navigator.storage?.persist) navigator.storage.persist().catch(()=>{});

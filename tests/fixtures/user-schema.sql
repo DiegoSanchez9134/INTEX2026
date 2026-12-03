@@ -28,6 +28,7 @@ CREATE TABLE project (
   project_id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   pillar_id integer NOT NULL REFERENCES pillar(pillar_id), project_name text NOT NULL,
   city_or_village text, specific_location text, region_or_island text, country text,
+  description text, target_beneficiaries integer,
   project_status text NOT NULL DEFAULT 'Planned', created_by integer NOT NULL REFERENCES user_account(user_id)
 );
 CREATE TABLE worker_project_assignment (

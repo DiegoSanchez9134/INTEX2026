@@ -19,20 +19,32 @@ async function assignedProjects(db, user, showPast) {
     .leftJoin('public.pillar as pillar', 'pillar.pillar_id', 'project.pillar_id')
     .where('assignment.assigned_date', '<=', db.raw('CURRENT_DATE'))
     .select('project.project_id', 'project.project_name', 'project.city_or_village',
-      'project.specific_location', 'project.region_or_island', 'project.country', 'pillar.pillar_name')
+      'project.specific_location', 'project.region_or_island', 'project.country', 'pillar.pillar_name',
+      'project.description', 'project.project_status', 'project.target_beneficiaries')
     .groupBy('project.project_id', 'pillar.pillar_name')
     .havingRaw(`bool_or(${current}) = ?`, [!showPast])
     .orderBy('project.project_name', 'asc')
     .orderBy('project.project_id', 'asc');
 
+  const latest = rows.length ? await db('field_report as report')
+    .distinctOn('report.project_id')
+    .select('report.project_id', 'report.beneficiary_count', 'report.submitted_at')
+    .whereIn('report.project_id', rows.map(row => row.project_id))
+    .where('report.report_status', 'Approved').whereNotNull('report.submitted_at')
+    .orderBy('report.project_id').orderBy('report.submitted_at', 'desc').orderBy('report.report_id', 'desc') : [];
+  const latestByProject = new Map(latest.map(report => [String(report.project_id), report]));
   return rows.map(project => {
     const local = project.city_or_village || project.specific_location;
     const location = [...new Set([local, project.region_or_island].filter(Boolean))].join(', ');
+    const report = latestByProject.get(String(project.project_id));
     return {
       id: project.project_id,
       name: project.project_name,
       pillar: project.pillar_name,
       location: location || project.country || 'Location unavailable',
+      description: project.description || '', status: project.project_status,
+      target: project.target_beneficiaries, latestPeople: report?.beneficiary_count ?? null,
+      latestDate: report?.submitted_at ?? null,
     };
   });
 }

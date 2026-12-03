@@ -2,7 +2,7 @@
   <h1>Sign in</h1>
   <% if (error) { %><p class="field-screen-error" role="alert"><%= error %></p><% } %>
   <% const previewOnLan = typeof fieldLanPreview !== 'undefined' && fieldLanPreview; %>
-  <% if (previewOnLan) { %><p>This preview uses a sample project.</p><% } %>
+  <% if (previewOnLan) { %><p>Open the local test workspace.</p><% } %>
   <form class="field-sign-in" method="post" action="/login">
     <input type="hidden" name="returnTo" value="/field">
     <% if (previewOnLan) { %>

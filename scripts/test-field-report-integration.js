@@ -25,7 +25,7 @@ async function main() {
       await testDb.query(readFileSync(join(__dirname, '..', 'migrations/014_field_photo_storage.sql'), 'utf8'));
     }
     finally { await testDb.end(); }
-    const result = spawnSync(process.execPath, ['--test', '--test-concurrency=1', 'tests/field-report-integration.test.js', 'tests/field-sync-integration.test.js', 'tests/field-sync-routes-integration.test.js'], {
+    const result = spawnSync(process.execPath, ['--test', '--test-concurrency=1', 'tests/field-report-integration.test.js', 'tests/field-sync-integration.test.js', 'tests/field-sync-routes-integration.test.js', 'tests/field-project-workspace.test.js'], {
       cwd: join(__dirname, '..'), stdio: 'inherit', env: { ...process.env, SRCA_FIELD_TEST_DB: name, SRCA_TEST_PG_HOST: host, SRCA_TEST_PG_PORT: String(port), SRCA_TEST_PG_USER: user }
     });
     if (result.error) throw result.error;

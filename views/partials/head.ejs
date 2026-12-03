@@ -33,8 +33,9 @@
   <% if (path === '/admin/partner-inquiries') { %><link rel="stylesheet" href="/css/partner-inquiries.css"><script src="/js/inquiries.js?v=5" defer></script><% } %>
   <% if (path === '/admin/content') { %><link rel="stylesheet" href="/css/email-template-editor.css"><% } %>
   <% if (path.startsWith('/admin/users')) { %><link rel="stylesheet" href="/css/users.css"><% if (path === '/admin/users') { %><script src="/js/users.js?v=3" defer></script><% } %><% } %>
-  <% if (path.startsWith('/field/reporting') || path.startsWith('/admin/field-reports') || path.startsWith('/admin/report-reviews/projects/') && path.includes('/reports/') || path === '/admin/child-consent-forms') { %><link rel="stylesheet" href="/css/field-report.css"><% } %>
+  <% if (path.startsWith('/field/reporting') || path.startsWith('/field/projects/') || path.startsWith('/admin/field-reports') || path.startsWith('/admin/report-reviews/projects/') && path.includes('/reports/') || path === '/admin/child-consent-forms') { %><link rel="stylesheet" href="/css/field-report.css"><% } %>
   <% if (fieldLayout) { %><link rel="stylesheet" href="/css/field-screen.css"><% } %>
+  <% if (path.startsWith('/field/reporting') || path.startsWith('/field/projects/') || path.startsWith('/admin/field-reports') || path.startsWith('/admin/report-reviews/projects/') && path.includes('/reports/')) { %><link rel="stylesheet" href="/css/field-detail.css"><% } %>
   <script src="/js/modal-dismiss.js" defer></script>
   <script src="/js/site.js?v=3" defer></script>
 </head>

@@ -1,5 +1,6 @@
 const express = require('express');
-const { assignmentsFor, assignedProjects } = require('../services/field-projects');
+const { assignedProjects } = require('../services/field-projects');
+const fieldReports = require('../services/field-reports');
 const requireWorkspaceAccess = require('../middleware/workspace-access');
 const editorConfig = require('../data/page-editor');
 const reportPreview = require('../data/report-preview');
@@ -342,51 +343,50 @@ router.get('/dev/employees/:id', (req, res, next) => {
   res.render('admin/employee-profile', { title: employee.name, employee: profile, preview: true, returnTo: employeeReturnTo(req.query.returnTo, '/dev/statistics?view=employees') });
 });
 
-const fieldPreviewProject = {
-  id: 23, name: 'Field App Test — Rainwater Tank', location: 'Auki, Malaita', pillar: 'Clean Water',
-};
-
 router.get('/field', (req, res, next) => {
   res.set('Cache-Control', 'no-store');
   if (res.locals.fieldLanPreview) {
     if (!req.session.fieldPreview) return res.redirect('/login?returnTo=%2Ffield');
     const showPast = req.query.tab === 'past';
-    return res.render('field/home', { title: 'My projects', showPast, assigned: showPast ? [] : [fieldPreviewProject] });
+    return res.render('field/home', { title: 'My projects', showPast, assigned: [] });
   }
   if (!res.locals.localDemo) return requireWorkspaceAccess(req, res, next);
   const user = res.locals.fieldUser || res.locals.demoUser;
   if (!user) return res.redirect('/login?returnTo=%2Ffield');
 
   const showPast = req.query.tab === 'past';
-  return assignedProjects(req.app.locals.db, user, showPast)
-    .then(assigned => res.render('field/home', { title: 'My projects', showPast, assigned }))
+  return Promise.all([assignedProjects(req.app.locals.db, user, false), assignedProjects(req.app.locals.db, user, true)])
+    .then(([current, past]) => res.render('field/home', { title: 'My projects', showPast, assigned: showPast ? past : current, projectSnapshot: { current, past } }))
     .catch(error => {
       console.error('Field projects unavailable:', error.code || error.name);
       return res.status(503).render('field/home', { title: 'My projects', showPast, assigned: null });
     });
 });
 
-function renderFieldProject(req, res) {
-  return res.render('field/project-detail', { title: 'Project' });
-}
-
 router.get('/field/projects', (_req, res) => res.redirect('/field'));
 
-router.get('/field/projects/:id', async (req, res) => {
+router.get('/field/projects/:id', async (req, res, next) => {
   if (res.locals.fieldLanPreview) {
     res.set('Cache-Control', 'no-store');
     if (!req.session.fieldPreview) return res.redirect('/login?returnTo=%2Ffield');
-    if (req.params.id !== String(fieldPreviewProject.id)) return res.sendStatus(404);
-    return res.render('field/project-detail', { title: fieldPreviewProject.name });
+    return res.sendStatus(404);
   }
-  const worker = res.locals.fieldUser;
-  if (!worker) return requireWorkspaceAccess(req, res, () => renderFieldProject(req, res));
+  if (!res.locals.fieldUser && !res.locals.demoUser) return requireWorkspaceAccess(req, res, () => res.sendStatus(403));
   res.set('Cache-Control', 'no-store');
+  if (!req.app.locals.db) return res.render('field/project-detail', { title: 'Project', project: null });
   const id = Number(req.params.id);
   if (!/^\d+$/.test(req.params.id) || id < 1 || id > 2147483647) return res.sendStatus(404);
-  const assignment = await assignmentsFor(req.app.locals.db, worker.userId).where('project_id', id)
-    .where('assigned_date', '<=', req.app.locals.db.raw('CURRENT_DATE')).first('assignment_id');
-  return assignment ? renderFieldProject(req, res) : res.sendStatus(404);
+  try {
+    const user = res.locals.fieldUser || res.locals.demoUser;
+    const [current, past] = await Promise.all([assignedProjects(req.app.locals.db, user, false), assignedProjects(req.app.locals.db, user, true)]);
+    const project = [...(current || []), ...(past || [])].find(item => Number(item.id) === id);
+    if (!project) return res.sendStatus(404);
+    const db = req.app.locals.localUserDirectoryDb;
+    const actorId = req.session?.fieldUserId || req.session?.adminUserId;
+    const actor = actorId ? { id: actorId, source: 'verified' } : db && req.app.locals.localUserActorId ? { id: req.app.locals.localUserActorId, source: 'demo' } : null;
+    const [options, items] = db && actor ? await Promise.all([fieldReports.projects(db, actor), fieldReports.listReports(db, actor, false, id)]) : [[], []];
+    return res.render('field/project-detail', { title: project.name, project, items, canReport: options.some(item => Number(item.project_id) === id), reportingAvailable: Boolean(db && actor) });
+  } catch (error) { return next(error); }
 });
 
 // Workspace routes use the shared workspace guard.

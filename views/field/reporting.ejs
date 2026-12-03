@@ -11,5 +11,5 @@
 <div id="server-reports"><% if (!entries.length) { %><p>No reports yet.</p><% } %>
 <ul class="report-list"><% entries.forEach(item => { %><li data-server-report-id="<%= item.report_id %>"><a href="/field/reporting/<%= item.report_id %>"><strong><%= item.project_name %></strong><span><%= item.visit_date instanceof Date ? item.visit_date.toISOString().slice(0,10) : String(item.visit_date).slice(0,10) %> · <%= item.report_status %></span></a></li><% }) %></ul></div>
 <% } %>
-<script src="/js/field-offline.js?v=5" defer></script><script src="/js/field-sync.js?v=1" defer></script>
+<script src="/js/field-offline.js?v=6" defer></script><script src="/js/field-sync.js?v=2" defer></script>
 <%- include('../partials/field-end') %>

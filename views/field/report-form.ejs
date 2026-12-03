@@ -6,6 +6,7 @@
 <form class="report-form" method="post" enctype="multipart/form-data" action="<%= report ? '/field/reporting/' + report.report_id + '/update' : '/field/reporting' %>">
 <input type="hidden" name="csrf" value="<%= csrf %>">
 <input type="hidden" name="operation_id" value="<%= operationId %>">
+<% if (typeof projectContext !== 'undefined' && projectContext) { %><input type="hidden" name="return_project" value="<%= projectContext %>"><% } %>
 <% if (report) { %><input type="hidden" name="version" value="<%= typeof values.version === 'string' ? values.version : report.updated_at.getTime() %>"><input type="hidden" name="base_revision" value="<%= typeof values.base_revision === 'string' ? values.base_revision : report.report_revision %>"><% } %>
 <fieldset><legend>Visit details</legend>
 <label>Project <span>(required)</span><% if (report) { %><input type="hidden" name="project_id" value="<%= report.project_id %>"><input value="<%= report.project_name %>" disabled><% } else { %><select name="project_id" required><option value="">Choose a project</option><% options.forEach(p => { %><option value="<%= p.project_id %>" data-pillar="<%= p.pillar_name %>" <%= String(values.project_id || '') === String(p.project_id) ? 'selected' : '' %>><%= p.project_name %></option><% }) %></select><% if (!options.length) { %><small>No projects with a published form are available.</small><% } } %></label>
@@ -32,7 +33,7 @@
 </div><small>Up to 10 files total per report, including photos and consent forms; 10 MB each. Images are resized and compressed when saved.</small>
 <noscript><p>Enable JavaScript to add a child consent form.</p></noscript>
 <% if (report && report.attachments.length) { %><p>Existing attachments</p><% report.attachments.forEach(file => { %><label class="report-check"><input type="checkbox" name="remove_attachment" value="<%= file.attachment_id %>"> Remove <%= file.file_name %> (<%= file.kind === 'photo' ? 'photo' : 'child consent' %>)</label><% }) %><% } %></fieldset>
-<button class="report-button" type="submit" <%= outdatedReporting || !report && !options.length ? 'disabled' : '' %>>Submit</button> <a href="/field/reporting">Cancel</a>
-</form><script src="/js/report-education.js?v=1" defer></script><script src="/js/field-offline.js?v=5" defer></script><script src="/js/field-report.js" defer></script>
+<button class="report-button" type="submit" <%= outdatedReporting || !report && !options.length ? 'disabled' : '' %>>Submit</button> <a href="<%= typeof projectContext !== 'undefined' && projectContext ? '/field/projects/' + projectContext : '/field/reporting' %>">Cancel</a>
+</form><script src="/js/report-education.js?v=1" defer></script><script src="/js/field-offline.js?v=6" defer></script><script src="/js/field-report.js" defer></script>
 <% if (report) { %><script type="application/json" id="server-report-snapshot"><%- JSON.stringify(report).replace(/</g, '\\u003c') %></script><% } %>
 <%- include('../partials/field-end') %>

@@ -239,3 +239,6 @@ h1 { margin: 0 0 16px; font-size: 1.75rem; }
 .field-shell .report-preview-history { margin-top: 24px; }
 .field-shell .report-preview-history .simple-card + .simple-card { margin-top: 12px; }
 .field-shell .report-section { margin: 0 0 12px; padding: 16px; }
+.field-project-summary { margin: 20px 0 24px; padding: 18px; border: 1px solid #eeebdf; border-radius: 12px; background: white; }
+.field-project-summary p { margin: 0 0 14px; overflow-wrap: anywhere; }
+.field-project-meta, .field-project-summary small { color: #52675b; font-size: .875rem; }

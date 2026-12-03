@@ -143,8 +143,9 @@
     const target=document.querySelector('#server-reports');
     if(target) {
       target.replaceChildren();
-      if(!all.length) target.append(el('p','No reports yet.'));
-      else {const list=el('ul','','report-list');for(const report of [...all].reverse()) {const item=el('li','');item.dataset.serverReportId=report.report_id;const link=el('a','');link.href=`/field/reporting/${report.report_id}`;link.append(el('strong',report.project_name),el('span',`${report.visit_date} · ${report.report_status}`));item.append(link);list.append(item);}target.append(list);}
+      const visible=all.filter(report=>!local.projectId || String(report.project_id)===local.projectId);
+      if(!visible.length) target.append(el('p','No reports yet.'));
+      else {const list=el('ul','','report-list');for(const report of [...visible].reverse()) {const item=el('li','');item.dataset.serverReportId=report.report_id;const link=el('a','');link.href=`/field/reporting/${report.report_id}${local.projectId ? `?project=${local.projectId}` : ''}`;link.append(el('strong',report.project_name),el('span',`${report.visit_date} · ${report.report_status}`));item.append(link);list.append(item);}target.append(list);}
     }
     await local.renderReports();
   }
@@ -154,14 +155,14 @@
     try {
       status.textContent='Connecting…'; token=(await request('/field/reporting/sync/token')).csrf;
       if(!token) throw new Error('Sign in again before syncing.');
-      const reports=await local.localReports();let failures=0,issues=0;
+      const reports=(await local.localReports()).filter(report=>!local.projectId || String(report.fields?.project_id)===local.projectId);let failures=0,issues=0;
       for(let i=0;i<reports.length;i++) {
         status.textContent=`Syncing ${i+1} of ${reports.length}…`;
         try {const job=await prepareJob(reports[i].id);if(!job)continue;const result=await uploadJob(job);if(typeof result==='object' && result.conflict){issues++;showConflict(job,result);}}
         catch(error){failures++;conflicts.append(el('p',`${reports[i].projectName}: ${error.message}`,'local-error'));if(error.name==='SyncConnectionError') break;}
       }
       await refreshSnapshot();
-      const remaining=(await local.localReports()).length;
+      const remaining=(await local.localReports()).filter(report=>!local.projectId || String(report.fields?.project_id)===local.projectId).length;
       status.textContent=issues || failures ? `${issues+failures} report${issues+failures===1?' needs':'s need'} attention.` : remaining ? `${remaining} report${remaining===1?' is':'s are'} waiting to sync.` : 'Sync complete.';
     }catch(error){status.textContent=error.message || 'Sync could not finish. Try again when connected.';}
     finally{running=false;button.disabled=false;}
@@ -169,5 +170,6 @@
   button.addEventListener('click',run);
   const listVisible=()=>!document.querySelector('#offline-list')?.hidden;
   window.addEventListener('online',()=>{if(!running && listVisible()) run();});
+  window.addEventListener('field-list-ready',()=>{if(navigator.onLine && !running && listVisible()) local.localReports().then(reports=>{if(reports.some(report=>!local.projectId || String(report.fields?.project_id)===local.projectId)) run();}).catch(()=>{});});
   if (navigator.onLine && listVisible() && !button.disabled) local.transact('sync_jobs','readonly',store=>store.getAll()).then(jobs=>{if(jobs.length && !running) run();}).catch(()=>{});
 })();

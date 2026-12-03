@@ -139,7 +139,10 @@ async function form(req,res,next, input, errorMessage, status = 200) {
     const report = req.params.id ? await reports.getReport(db,actor,parseId(req.params.id)) : null;
     if (report && !['Submitted','Returned'].includes(report.report_status)) throw new reports.ReportError('This report can no longer be edited.',409);
     const options = await reports.projects(db,actor);
-    return res.status(status).render('field/report-form',{title:report ? 'Edit report' : 'New report', report, values:input || report || {}, options, csrf:token(req), errorMessage, reportingVersion:'5', operationId:randomUUID()});
+    const requestedProject = String(input?.return_project || req.query.project || '');
+    const projectContext = /^[1-9]\d{0,9}$/.test(requestedProject) && options.some(option => String(option.project_id) === requestedProject) && (!report || String(report.project_id) === requestedProject) ? requestedProject : '';
+    const values = input || report || (projectContext ? { project_id: projectContext } : {});
+    return res.status(status).render('field/report-form',{title:report ? 'Edit report' : 'New report', report, values, options, csrf:token(req), errorMessage, reportingVersion:'5', operationId:randomUUID(), projectContext});
   } catch(error) { return fail(error,res,next); }
 }
 function validSyncToken(req,res,next) {
@@ -223,7 +226,8 @@ router.post(['/field/reporting','/field/reporting/:id/update'],requireWorkspaceA
       const previous=typeof operationId==='string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(operationId) && await db('field_sync_operation').where({operation_id:operationId,actor_id:actor.id,actor_source:actor.source}).first('operation_id');
       if (previous || files.some(file=>file.fieldname==='photos')) await saveOnlineWithPhotos(db,actor,id,req.body,files,req.app.locals.photoStorage);
       else await reports.saveReport(db,actor,id,req.body,files,{storage:req.app.locals.photoStorage});
-      return res.redirect(303,'/field/reporting?saved=1');
+      const project = String(req.body.return_project || '');
+      return res.redirect(303, /^[1-9]\d{0,9}$/.test(project) && project === String(req.body.project_id) ? `/field/projects/${project}?saved=1` : '/field/reporting?saved=1');
     } catch(error) {
       if (error instanceof reports.ReportError && [400,409].includes(error.status)) return form(req,res,next,req.body,error.message + ' Please select any new files again.',error.status);
       return fail(error,res,next);
@@ -232,10 +236,10 @@ router.post(['/field/reporting','/field/reporting/:id/update'],requireWorkspaceA
 });
 router.post('/field/reporting/:id/delete',requireWorkspaceAccess,available,async (req,res,next) => {
   if (!checkToken(req)) return res.status(403).send('Invalid request token. Reload the page and try again.');
-  try { if (req.body.confirm !== 'yes') throw new reports.ReportError('Confirm deletion before continuing.'); const {db,actor}=context(req); await reports.deleteReport(db,actor,parseId(req.params.id),req.body.version); return res.redirect(303,'/field/reporting?deleted=1'); } catch(error) { return fail(error,res,next); }
+  try { if (req.body.confirm !== 'yes') throw new reports.ReportError('Confirm deletion before continuing.'); const {db,actor}=context(req); const id=parseId(req.params.id); const report=await reports.getReport(db,actor,id); await reports.deleteReport(db,actor,id,req.body.version); const project=String(req.body.return_project || ''); return res.redirect(303,project === String(report.project_id) ? `/field/projects/${project}?deleted=1` : '/field/reporting?deleted=1'); } catch(error) { return fail(error,res,next); }
 });
 router.get(['/field/reporting/:id','/admin/field-reports/:id'],requireWorkspaceAccess,available,async (req,res,next)=>{
-  try { const {db,actor}=context(req); const admin=req.path.startsWith('/admin/'); const report=await reports.getReport(db,actor,parseId(req.params.id),admin); res.render('field/report-detail',{title:'Report details',report,admin,csrf:token(req)}); } catch(error) { return fail(error,res,next); }
+  try { const {db,actor}=context(req); const admin=req.path.startsWith('/admin/'); const report=await reports.getReport(db,actor,parseId(req.params.id),admin); const projectContext=!admin && String(req.query.project || '') === String(report.project_id) ? String(report.project_id) : ''; res.render('field/report-detail',{title:'Report details',report,admin,csrf:token(req),projectContext}); } catch(error) { return fail(error,res,next); }
 });
 router.get(['/field/reporting/:id/attachments/:attachment','/admin/field-reports/:id/attachments/:attachment'],attachmentWorkspaceAccess,available,async (req,res,next)=>{
   try {
