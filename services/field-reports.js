@@ -274,7 +274,10 @@ async function reviewReport(db, actor, reportId, decision, note) {
     if (!report) throw new ReportError('This report is no longer waiting for review. Refresh the page.', 409);
     if (report.user_id === actor.id) throw new ReportError('You cannot review your own report.', 403);
     await trx('review').insert({ report_id: Number(reportId), reviewer_id: actor.id, review_status: status, review_notes: reviewNotes || null });
-    await trx('field_report').where('report_id', Number(reportId)).update({ report_status: status });
+    // A review insert trigger may already have applied this transition.
+    await trx('field_report')
+      .where({ report_id: Number(reportId), report_status: 'Submitted' })
+      .update({ report_status: status });
   });
 }
 module.exports = { ReportError, parseReport, prepareFiles, projects, listReports, listConsentForms, privateAttachmentAccess, canListConsentForms, getReport, saveReport, deleteReport, reviewQueue, reviewProjectReports, reviewProjectCounts, reviewDetail, reviewReport };
