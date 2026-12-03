@@ -8,6 +8,7 @@
     "start": "node index.js",
     "test": "node --test",
     "test:users:db": "node scripts/test-user-integration.js",
+    "test:roles:db": "node scripts/test-role-access-integration.js",
     "test:inquiries:db": "node scripts/test-inquiry-integration.js",
     "test:field:db": "node scripts/test-field-report-integration.js",
     "cleanup:field-photos": "node scripts/cleanup-field-photos.js"

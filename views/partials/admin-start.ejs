@@ -1,11 +1,12 @@
 <%- include('head') %>
+<% const readonlyWorkspace = typeof readOnly !== 'undefined' && readOnly; %>
 <% const mockWorkspace = path.startsWith('/dev/'); const liveWorkspace = typeof liveData !== 'undefined' && liveData; const previewTargets = {'/admin/projects':'/dev/projects','/admin/statistics':'/dev/statistics','/admin/finances':'/dev/finances','/admin/donors':'/dev/donors'}; const workspaceDescriptions = {'/admin/projects':'Manage projects, teams, and field progress.','/dev/projects':'Manage sample projects, teams, and field progress.','/admin/statistics':'Track project outcomes, team activity, and pillar budgets.','/dev/statistics':'Explore sample outcomes, team activity, and pillar budgets.','/admin/report-reviews':'Review field reports and send feedback to workers.','/admin/users':'Manage user accounts, roles, and project access.','/admin/partner-inquiries':'Review and follow up on partner inquiries.','/admin/content':'Select text or images to edit, then publish your changes.','/profile':'Update the email and password for your account.','/admin/projects/new':'Save a Planning draft, then complete its details before launch.','/dev/projects/new':'Save a sample Planning draft, then complete it before launch.'}; const headingDescription = typeof workspaceDescription !== 'undefined' ? workspaceDescription : workspaceDescriptions[path] || (path.endsWith('/edit') ? 'Update this project while it is in Planning.' : path.startsWith('/admin/projects/') || path.startsWith('/dev/projects/') ? 'Review project status, budget, location, and field updates.' : path.startsWith('/admin/report-reviews/') ? 'Review this field report and send feedback to the worker.' : 'Manage this workspace and review its latest information.'); %>
 <div class="workspace">
   <aside class="sidebar">
     <%- include('brand') %>
-    <p class="workspace-label"><%= mockWorkspace ? 'LOCAL MOCK PREVIEW' : 'ADMIN WORKSPACE' %></p>
-    <nav aria-label="Admin navigation">
-      <% [
+    <p class="workspace-label"><%= readonlyWorkspace ? 'PROJECT WORKSPACE' : mockWorkspace ? 'LOCAL MOCK PREVIEW' : 'ADMIN WORKSPACE' %></p>
+    <nav aria-label="<%= readonlyWorkspace ? 'Project navigation' : 'Admin navigation' %>">
+      <% (readonlyWorkspace ? [['/my-projects', 'Projects']] : [
         ['/admin/projects', 'Projects'],
         ['/admin/statistics', 'Statistics'],
         ['/admin/report-reviews', 'Report Reviews'],
@@ -13,20 +14,20 @@
         ['/admin/partner-inquiries', 'Partner Inquiries'],
         ['/admin/content', 'Edit Page'],
         ['/profile', 'My Profile']
-      ].forEach(([href, label]) => {
+      ]).forEach(([href, label]) => {
         const target = mockWorkspace && previewTargets[href] ? previewTargets[href] : href;
-        const active = path === target || path === href || href === '/admin/users' && path.startsWith('/admin/users/') || href === '/admin/report-reviews' && path.startsWith('/admin/report-reviews') || href === '/admin/projects' && (path.startsWith('/admin/projects/') || path.startsWith('/dev/projects/'));
+        const active = path === target || path === href || href === '/my-projects' && path.startsWith('/my-projects/') || href === '/admin/users' && path.startsWith('/admin/users/') || href === '/admin/report-reviews' && path.startsWith('/admin/report-reviews') || href === '/admin/projects' && (path.startsWith('/admin/projects/') || path.startsWith('/dev/projects/'));
       %>
       <a href="<%= target %>" <%= active ? 'aria-current=page' : '' %>><%= label %></a>
       <% }) %>
     </nav>
   </aside>
   <main id="main" class="workspace-main">
-    <% if (typeof demoUser !== 'undefined' && demoUser) { %>
+    <% if ((typeof demoUser !== 'undefined' && demoUser) || (readonlyWorkspace && typeof viewerUser !== 'undefined' && viewerUser)) { %>
     <div class="admin-header-actions"><a class="admin-public-link" href="/">Public website <span aria-hidden="true">↗</span></a><%- include('workspace-session') %></div>
     <% } %>
     <header class="workspace-heading">
       <div class="workspace-heading-copy"><h1><%= title %></h1><p><%= headingDescription %></p></div>
-      <% if (path === '/admin/projects' || path === '/dev/projects') { %><div class="workspace-heading-tools"><div class="project-counts"><span class="project-count"><strong><%= activeProjectCount || 0 %></strong> active</span><span class="project-count completed-count"><strong><%= completedProjects.length %></strong> completed</span></div><a class="create-project-button" href="<%= liveWorkspace ? '/admin/projects/new' : '/dev/projects/new' %>"><span aria-hidden="true">＋</span> Create project</a></div><% } %>
+      <% if (path === '/admin/projects' || path === '/dev/projects' || path === '/my-projects') { %><div class="workspace-heading-tools"><div class="project-counts"><span class="project-count"><strong><%= typeof activeProjectCount !== 'undefined' ? activeProjectCount : 0 %></strong> active</span><span class="project-count completed-count"><strong><%= typeof completedProjects !== 'undefined' ? completedProjects.length : 0 %></strong> completed</span></div><% if (!readonlyWorkspace) { %><a class="create-project-button" href="<%= liveWorkspace ? '/admin/projects/new' : '/dev/projects/new' %>"><span aria-hidden="true">＋</span> Create project</a><% } %></div><% } %>
       <% if (path === '/admin/statistics' || path === '/dev/statistics') { %><span class="stats-data-note"><span aria-hidden="true">●</span> <%= liveWorkspace ? 'Database data' : 'Sample data' %></span><% } %>
     </header>

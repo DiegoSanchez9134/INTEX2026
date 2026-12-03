@@ -1,0 +1,18 @@
+<%- include('../partials/head') %>
+<%- include('../partials/public-nav') %>
+<% const current = fieldUser || viewerUser; %>
+<main id="main" class="auth-page"><div class="auth-card">
+  <h1>My profile</h1>
+  <% if (profileMessage) { %><p role="status"><%= profileMessage %></p><% } %>
+  <% if (profileError) { %><p role="alert"><%= profileError %></p><% } %>
+  <p><%= current.email %></p>
+  <form class="auth-form" method="post" action="<%= path === '/field/profile' ? '/field/profile' : '/profile' %>">
+    <label for="email">Email</label><input id="email" name="email" type="email" value="<%= current.email %>" required>
+    <label for="current-password">Current password</label><input id="current-password" name="currentPassword" type="password" required>
+    <label for="new-password">New password (optional)</label><input id="new-password" name="newPassword" type="password" minlength="12" maxlength="128">
+    <label for="confirm-password">Confirm new password</label><input id="confirm-password" name="confirmPassword" type="password" minlength="12" maxlength="128">
+    <button class="button gold" type="submit">Save changes</button>
+  </form>
+  <p><a href="<%= fieldUser ? '/field' : '/my-projects' %>">Back to my projects</a></p>
+</div></main>
+<%- include('../partials/footer') %>

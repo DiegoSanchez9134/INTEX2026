@@ -2,7 +2,7 @@
 <%- include('../partials/public-nav') %>
 <main id="main" class="auth-page">
   <div class="auth-card">
-    <h1>Request Admin Access</h1>
+    <h1>Request Access</h1>
     <% if (message) { %><p class="form-status" role="status"><%= message %></p><% } %>
     <% if (enabled) { %>
       <form class="auth-form" method="post" action="/signup">
@@ -13,15 +13,22 @@
           <input id="last-name" name="last_name" value="<%= values.last_name ?? '' %>" autocomplete="family-name" maxlength="120" required>
           <label for="email">Email</label>
           <input id="email" name="email" value="<%= values.email ?? '' %>" type="email" autocomplete="email" maxlength="254" required>
+          <label for="requested-role">Requested role</label>
+          <select id="requested-role" name="requested_role" required>
+            <option value="">Select a role</option>
+            <% [['Tech/Admin Staff', 'Tech'], ['Board Member', 'Board Member'], ['Worker', 'Field Staff'], ['Partner', 'Partner'], ['Donor', 'Donor']].forEach(([value, label]) => { %>
+              <option value="<%= value %>" <%= values.requested_role === value ? 'selected' : '' %>><%= label %></option>
+            <% }) %>
+          </select>
           <label for="password">Password (at least 12 characters)</label>
           <input id="password" name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
           <button class="button gold" type="submit">Request access</button>
         </fieldset>
       </form>
     <% } else { %>
-      <p>Admin access requests require a local database connection.</p>
+      <p>Access requests require a local database connection.</p>
     <% } %>
-    <p class="auth-switch"><a href="/login">Back to Admin Login</a></p>
+    <p class="auth-switch"><a href="/login">Back to Log In</a></p>
   </div>
 </main>
 <%- include('../partials/footer') %>

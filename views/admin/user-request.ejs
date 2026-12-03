@@ -1,0 +1,16 @@
+<%- include('../partials/admin-start') %>
+<section class="users-page user-detail-page">
+  <a class="user-back" href="/admin/users?tab=requests">← Back to Requests</a>
+  <article class="user-detail-card">
+    <div class="user-detail-heading"><div><p class="user-detail-kicker">ACCESS REQUEST</p><h2><%= [request.first_name, request.last_name].filter(Boolean).join(' ') %></h2><p><%= request.email %></p></div><span class="user-status-badge">Pending</span></div>
+    <dl class="user-facts"><div><dt>Requested role</dt><dd><%= request.requested_role === 'Worker' ? 'Field Staff' : request.requested_role === 'Tech/Admin Staff' ? 'Tech' : request.requested_role || 'Not specified' %></dd></div><div><dt>Requested</dt><dd><%= request.requested_at ? new Date(request.requested_at).toLocaleDateString('en-US', { timeZone: 'UTC' }) : '—' %></dd></div></dl>
+    <form method="post" action="/admin/users/<%= request.user_id %>/approve" class="request-approval-form">
+      <input type="hidden" name="csrf" value="<%= csrf %>">
+      <label class="user-field">Assign role<select name="role_id" required><option value="">Select a role</option><% roles.forEach(role => { %><option value="<%= role.role_id %>"><%= role.role_name === 'Worker' ? 'Field Staff' : role.role_name === 'Tech/Admin Staff' ? 'Tech' : role.role_name %></option><% }) %></select></label>
+      <p class="user-editor-help">Approving activates the account. Email notifications are not configured yet.</p>
+      <button class="user-button user-button-primary" type="submit">Approve request</button>
+    </form>
+    <form method="post" action="/admin/users/<%= request.user_id %>/reject" class="request-reject-form"><input type="hidden" name="csrf" value="<%= csrf %>"><button class="user-button user-danger" type="submit">Reject request</button></form>
+  </article>
+</section>
+<%- include('../partials/admin-end') %>

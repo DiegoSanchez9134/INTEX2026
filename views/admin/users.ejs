@@ -1,69 +1,35 @@
 <%- include('../partials/admin-start') %>
-<% if (typeof approval !== 'undefined' && approval) { %>
-  <section class="users-page" aria-labelledby="admin-requests-heading">
-    <h2 id="admin-requests-heading">Admin access requests</h2>
-    <% if (approval.justApproved) { %><p class="form-status" role="status"><%= approval.justApproved.first_name %> can now sign in. Copy their email below to let them know.</p><% } %>
-    <% if (!approval.requests.length) { %><p>No pending requests.</p><% } else { %>
-      <p>Verify the requester’s identity before granting admin access.</p>
-      <ul>
-        <% for (const request of approval.requests) { %>
-          <li>
-            <%= request.first_name %> <%= request.last_name %> (<%= request.email %>)
-            <form method="post" action="/admin/users/<%= request.user_id %>/approve">
-              <input type="hidden" name="csrf" value="<%= approval.token %>">
-              <button class="user-button user-button-primary" type="submit">Approve admin access</button>
-            </form>
-          </li>
-        <% } %>
-      </ul>
-    <% } %>
-    <% if (approval.approved.length) { %>
-      <details <%= approval.justApproved ? 'open' : '' %>>
-        <summary>Approved requests</summary>
-        <ul>
-          <% for (const account of approval.approved) { %>
-            <li>
-              <label>
-                <%= account.first_name %> <%= account.last_name %>
-                <input type="text" value="<%= account.email %>" readonly>
-              </label>
-              <button class="user-button user-button-quiet" type="button" data-copy-admin-email hidden>Copy email</button>
-              <span data-copy-feedback role="status"></span>
-            </li>
-          <% } %>
-        </ul>
-      </details>
-    <% } %>
-  </section>
-<% } %>
 <% const data = typeof directory === 'undefined' ? null : directory; const issue = typeof error === 'undefined' ? null : error; %>
-<section class="users-page" aria-labelledby="users-subtitle" data-users-version="<%= typeof userManagementVersion === 'undefined' ? '' : userManagementVersion %>">
-  <noscript><style>.users-delete-link{display:none}</style></noscript>
+<section class="users-page" aria-label="User Management" data-users-version="<%= typeof userManagementVersion === 'undefined' ? '' : userManagementVersion %>">
+  <noscript><style>.users-action.users-delete-link{display:none}</style></noscript>
   <div class="users-intro"><% if (typeof editable !== 'undefined' && editable && data) { %><a class="user-button user-button-primary" href="/admin/users/new">+ Add User</a><% } %></div>
+  <% if (typeof approved !== 'undefined' && approved) { %><p class="users-status" role="status">Request approved. The user can sign in; email notifications are not configured yet.</p><% } %>
   <% if (!data) { %>
     <div class="users-status" role="status"><strong>User directory unavailable.</strong> <%= issue || 'To connect the local demonstration database, enable the local user directory and configure the database connection.' %></div>
     <div class="users-empty"><p>Account records will appear here when the local database is connected.</p></div>
   <% } else { %>
-    <div class="users-stats" aria-label="Account summary">
-      <% [['Total users', data.stats.total, 'All accounts'], ['Active', data.stats.active, 'Active accounts'], ['Invited', data.stats.invited, 'Awaiting activation'], ['Inactive', data.stats.inactive, 'Suspended or deactivated']].forEach(([label, count, note]) => { %><article class="users-stat"><div><%= label %></div><strong><%= count %></strong><small><%= note %></small></article><% }) %>
-    </div>
-    <form class="users-toolbar" action="/admin/users" method="get" aria-label="User filters">
-      <label class="users-search">Search accounts<input type="search" name="search" value="<%= data.filters.search %>" placeholder="Name or email" maxlength="100"></label>
-      <label class="users-role-filter">Role<select name="role"><option value="">All roles</option><% data.roles.forEach(role => { %><option value="<%= role.role_name %>" <%= data.filters.role === role.role_name ? 'selected' : '' %>><%= role.role_name %></option><% }) %></select></label>
-      <label class="users-role-filter">Status<select name="status"><option value="">All statuses</option><% data.statuses.forEach(status => { %><option value="<%= status %>" <%= data.filters.status === status ? 'selected' : '' %>><%= status %></option><% }) %></select></label>
-      <button class="user-button user-button-primary" type="submit">Apply filters</button><a class="user-button user-button-quiet" href="/admin/users">Clear filters</a>
+    <% const tabUrl = tab => '/admin/users?' + new URLSearchParams({ tab, ...(data.filters.search ? { search: data.filters.search } : {}) }).toString(); %>
+    <nav class="users-tabs" aria-label="User categories">
+      <% [['active', 'Active Users'], ['inactive', 'Inactive'], ['requests', 'Requests']].forEach(([tab, label]) => { %><a href="<%= tabUrl(tab) %>" <%= data.filters.tab === tab ? 'aria-current=page' : '' %>><%= label %></a><% }) %>
+    </nav>
+    <form class="users-toolbar" action="/admin/users" method="get" aria-label="Search users" data-users-search>
+      <input type="hidden" name="tab" value="<%= data.filters.tab %>">
+      <label class="users-search">Search<input type="search" name="search" value="<%= data.filters.search %>" placeholder="Search name, email, or role" maxlength="100" autocomplete="off"></label>
     </form>
     <div data-users-region aria-busy="false">
-    <div class="users-table-wrap"><table class="users-table"><thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Roles</th><th scope="col">Status</th><th scope="col">Last login</th><th scope="col">Action</th></tr></thead><tbody>
-      <% data.users.forEach(user => { %><tr><td title="<%= [user.first_name, user.last_name].filter(Boolean).join(' ') || 'Unnamed user' %>"><%= [user.first_name, user.last_name].filter(Boolean).join(' ') || 'Unnamed user' %></td><td title="<%= user.email %>"><%= user.email %></td><td title="<%= user.roles.join(', ') || 'No roles assigned' %>"><%= user.roles.join(', ') || 'No roles assigned' %></td><td><%= user.account_status %></td><td><%= user.last_login_at ? new Date(user.last_login_at).toLocaleDateString('en-US', { timeZone: 'UTC' }) : 'Never' %></td><td><a href="/admin/users/<%= user.user_id %>" data-view-user aria-label="View <%= [user.first_name, user.last_name].filter(Boolean).join(' ') || user.email %>">View</a><% if (typeof editable !== 'undefined' && editable) { %> · <a href="/admin/users/<%= user.user_id %>/edit" data-edit-user aria-label="Edit <%= [user.first_name, user.last_name].filter(Boolean).join(' ') || user.email %>">Edit</a> · <button type="button" class="users-delete-link" aria-label="Delete <%= [user.first_name, user.last_name].filter(Boolean).join(' ') || user.email %>" data-delete-user="<%= user.user_id %>" data-user-name="<%= [user.first_name, user.last_name].filter(Boolean).join(' ') || user.email %>" data-user-email="<%= user.email %>">Delete</button><% } %></td></tr><% }) %>
-      <% if (data.users.length) { for (let i = data.users.length; i < data.pageSize; i++) { %><tr class="users-table-filler" aria-hidden="true"><td colspan="6">&nbsp;</td></tr><% } } %>
-    </tbody></table><% if (!data.users.length) { %><div class="users-empty"><strong>No users found</strong><p>Try another search or filter.</p></div><% } %></div>
-    <p class="users-count" aria-live="polite"><%= data.total %> matching <%= data.total === 1 ? 'account' : 'accounts' %> · Page <%= data.filters.page %> of <%= data.pages %></p>
-    <% const pageUrl = page => '/admin/users?' + new URLSearchParams({ ...(data.filters.search ? { search: data.filters.search } : {}), ...(data.filters.role ? { role: data.filters.role } : {}), ...(data.filters.status ? { status: data.filters.status } : {}), page: String(page) }).toString(); %>
-    <nav class="users-pagination" aria-label="User directory pages" tabindex="-1"><% if (data.filters.page > 1) { %><a class="user-button user-button-secondary" data-page-direction="previous" href="<%= pageUrl(data.filters.page - 1) %>">Previous</a><% } else { %><span class="user-button user-button-secondary is-disabled" aria-disabled="true" data-page-direction="previous">Previous</span><% } %><% if (data.filters.page < data.pages) { %><a class="user-button user-button-secondary" data-page-direction="next" href="<%= pageUrl(data.filters.page + 1) %>">Next</a><% } else { %><span class="user-button user-button-secondary is-disabled" aria-disabled="true" data-page-direction="next">Next</span><% } %></nav>
+      <div class="users-table-wrap"><table class="users-table <%= data.filters.tab === 'requests' ? 'users-requests-table' : '' %>"><thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col"><%= data.filters.tab === 'requests' ? 'Requested role' : 'Roles' %></th><th scope="col"><%= data.filters.tab === 'requests' ? 'Requested' : 'Status' %></th><% if (data.filters.tab !== 'requests') { %><th scope="col">Last login</th><th scope="col">Action</th><% } %></tr></thead><tbody>
+        <% data.users.forEach(user => { const name = [user.first_name, user.last_name].filter(Boolean).join(' ') || 'Unnamed user'; %>
+          <tr<% if (data.filters.tab === 'requests') { %> class="users-request-row"<% } %>><td title="<%= name %>"><% if (data.filters.tab === 'requests') { %><a href="/admin/users/requests/<%= user.user_id %>" data-view-user aria-label="View request from <%= name %>"><%= name %></a><% } else { %><%= name %><% } %></td><td title="<%= user.email %>"><%= user.email %></td>
+          <% if (data.filters.tab === 'requests') { %><td><%= user.requested_role === 'Worker' ? 'Field Staff' : user.requested_role === 'Tech/Admin Staff' ? 'Tech' : user.requested_role || 'Not specified' %></td><td><%= user.created_at ? new Date(user.created_at).toLocaleDateString('en-US', { timeZone: 'UTC' }) : '—' %></td>
+          <% } else { %><td title="<%= user.roles.join(', ') || 'No roles assigned' %>"><%= user.roles.join(', ') || 'No roles assigned' %></td><td><%= user.account_status %></td><td><%= user.last_login_at ? new Date(user.last_login_at).toLocaleDateString('en-US', { timeZone: 'UTC' }) : 'Never' %></td><td><div class="users-actions"><a class="users-action" href="/admin/users/<%= user.user_id %>" data-view-user aria-label="View <%= name %>" title="View"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></a><% if (typeof editable !== 'undefined' && editable) { %><a class="users-action" href="/admin/users/<%= user.user_id %>/edit" data-edit-user aria-label="Edit <%= name %>" title="Edit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4.5-1 11-11a2.8 2.8 0 0 0-4-4l-11 11L4 20Z"/></svg></a><button type="button" class="users-action users-delete-link" aria-label="Delete <%= name %>" title="Delete" data-delete-user="<%= user.user_id %>" data-user-name="<%= name %>" data-user-email="<%= user.email %>"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button><% } %></div></td><% } %></tr>
+        <% }) %>
+      </tbody></table><% if (!data.users.length) { %><div class="users-empty"><strong><%= data.filters.tab === 'requests' ? 'No requests found' : 'No users found' %></strong><p><%= data.filters.search ? 'Try a different search.' : data.filters.tab === 'requests' ? 'New access requests will appear here.' : 'No accounts in this category.' %></p></div><% } %></div>
+      <p class="users-count" aria-live="polite"><%= data.total %> matching <%= data.filters.tab === 'requests' ? 'requests' : 'accounts' %> · Page <%= data.filters.page %> of <%= data.pages %></p>
+      <% const pageUrl = page => '/admin/users?' + new URLSearchParams({ tab: data.filters.tab, ...(data.filters.search ? { search: data.filters.search } : {}), page: String(page) }).toString(); %>
+      <nav class="users-pagination" aria-label="User directory pages" tabindex="-1"><% if (data.filters.page > 1) { %><a class="user-button user-button-secondary" data-page-direction="previous" href="<%= pageUrl(data.filters.page - 1) %>">Previous</a><% } else { %><span class="user-button user-button-secondary is-disabled" aria-disabled="true" data-page-direction="previous">Previous</span><% } %><% if (data.filters.page < data.pages) { %><a class="user-button user-button-secondary" data-page-direction="next" href="<%= pageUrl(data.filters.page + 1) %>">Next</a><% } else { %><span class="user-button user-button-secondary is-disabled" aria-disabled="true" data-page-direction="next">Next</span><% } %></nav>
     </div>
     <p class="users-feedback" role="status" aria-live="polite" data-users-feedback></p>
-    <dialog class="users-dialog" data-view-dialog aria-labelledby="view-user-title"><div class="users-dialog-header"><div><p class="users-dialog-kicker">USER MANAGEMENT</p><h2 id="view-user-title">User Details</h2></div><button type="button" class="users-dialog-close" data-close-dialog aria-label="Close view dialog">×</button></div><div data-view-content></div></dialog>
+    <dialog class="users-dialog" data-view-dialog aria-labelledby="view-user-title"><div class="users-dialog-header"><div><p class="users-dialog-kicker">USER MANAGEMENT</p><h2 id="view-user-title">Details</h2></div><button type="button" class="users-dialog-close" data-close-dialog aria-label="Close view dialog">×</button></div><div data-view-content></div></dialog>
     <% if (typeof editable !== 'undefined' && editable) { %>
     <dialog class="users-dialog" data-edit-dialog aria-labelledby="edit-user-title"><div class="users-dialog-header"><div><p class="users-dialog-kicker">USER MANAGEMENT</p><h2 id="edit-user-title">Edit User</h2></div><button type="button" class="users-dialog-close" data-close-dialog aria-label="Close edit dialog">×</button></div><div data-edit-content></div></dialog>
     <dialog class="users-dialog users-confirm-dialog" data-delete-dialog aria-labelledby="delete-user-title"><div class="users-dialog-header"><div><p class="users-dialog-kicker">USER MANAGEMENT</p><h2 id="delete-user-title">Delete user?</h2></div><button type="button" class="users-dialog-close" data-close-dialog aria-label="Close delete dialog">×</button></div><p>Delete <strong data-delete-name></strong> (<span data-delete-email></span>)? This removes their access, roles, pending invitations, project assignments, and organization memberships. Their email is removed, while their name remains on historical records. This cannot be undone.</p><p class="user-error" role="alert" data-delete-error hidden></p><form method="post" data-delete-form><input type="hidden" name="csrf" value="<%= typeof csrf !== 'undefined' ? csrf : '' %>"><input type="hidden" name="confirm" value="yes"><div class="user-dialog-actions"><button class="user-button user-danger" type="submit">Delete User</button><button class="user-button user-button-secondary" type="button" data-close-dialog>Cancel</button></div></form></dialog>

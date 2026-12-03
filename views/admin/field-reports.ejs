@@ -2,5 +2,5 @@
 <p>Field reports are submitted here for review. Review and publishing controls will be added in a later step.</p>
 <p><a href="/admin/child-consent-forms">Find received child consent forms →</a></p>
 <% if (!items.length) { %><p>No field reports have been submitted.</p><% } %>
-<ul class="report-list"><% items.forEach(item => { %><li><a href="/admin/field-reports/<%= item.report_id %>"><strong><%= item.project_name %></strong><span><%= item.visit_date instanceof Date ? item.visit_date.toISOString().slice(0,10) : String(item.visit_date).slice(0,10) %> · <%= item.report_status %></span></a></li><% }) %></ul>
+<ul class="report-list"><% items.forEach(item => { %><li><a href="/admin/field-reports/<%= item.report_id %>"><strong><%= item.project_name %></strong><span><%= item.report_type === 'financial' ? 'Financial · ' : '' %><%= item.visit_date instanceof Date ? item.visit_date.toISOString().slice(0,10) : String(item.visit_date).slice(0,10) %> · <%= item.report_status %></span></a></li><% }) %></ul>
 <%- include('../partials/admin-end') %>

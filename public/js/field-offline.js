@@ -36,8 +36,10 @@
   function textNode(tag, text, className) { const el = document.createElement(tag); el.textContent = text; if (className) el.className = className; return el; }
   function localLink(id, view = 'detail') { return `/field-offline-shell.html?view=${view}&id=${encodeURIComponent(id)}${projectId ? `&project=${projectId}` : ''}`; }
   function serverToLocal(row) {
-    const keys = ['project_id','visit_date','beneficiary_count','note','employee_count','hours_worked','monthly_revenue','students_assigned','students_attended','latitude','longitude'];
+    const keys = ['project_id','visit_date','beneficiary_count','note','employee_count','hours_worked','monthly_revenue','students_assigned','students_attended','latitude','longitude','report_type','expense_currency'];
     const fields = Object.fromEntries(keys.map(key => [key, row[key] == null ? '' : String(row[key])]));
+    fields.report_type = row.report_type || 'general';
+    fields.expense_items = JSON.stringify(row.expense_items || []);
     if (row.child_consent_obtained) fields.child_consent_obtained = 'on';
     return {id:`server:${row.report_id}`, serverId:row.report_id, baseVersion:String(new Date(row.updated_at).getTime()), baseRevision:row.report_revision == null ? null : String(row.report_revision), baseFields:{...fields}, baseAttachmentIds:(row.attachments || []).map(file => file.attachment_id), projectName:row.project_name, projectPillar:row.pillar_name, fields, files:(row.attachments || []).map(file => ({kind:file.kind === 'photo' ? 'photos' : 'consent_files', name:file.file_name, serverAttachmentId:file.attachment_id})), createdAt:row.created_at, creatorName:row.created_by_verified ? [row.creator_first_name,row.creator_last_name].filter(Boolean).join(' ') || 'Staff account' : 'Local demo · unverified identity', savedAt:row.updated_at, status:row.report_status, serverEdits:row.edits || [], reviews:row.reviews || [], localEdits:[]};
   }
@@ -81,7 +83,7 @@
     const link = document.createElement('a');
     link.href = unsynced ? localLink(report.id) : `/field/reporting/${report.serverId}${projectId ? `?project=${projectId}` : ''}`;
     link.append(textNode('strong', report.projectName));
-    link.append(textNode('span', `${report.fields.visit_date} · ${unsynced ? (report.pendingDelete ? 'Unsynced · Deletion' : 'Unsynced') : report.status}`));
+    link.append(textNode('span', `${report.fields.report_type === 'financial' ? 'Financial · ' : ''}${report.fields.visit_date} · ${unsynced ? (report.pendingDelete ? 'Unsynced · Deletion' : 'Unsynced') : report.status}`));
     li.append(link); return li;
   }
   async function renderReports() {
@@ -131,7 +133,7 @@
     const article = textNode('article', '', 'report-detail');
     const header = textNode('header', '', 'report-summary');
     const meta = textNode('div', '', 'report-summary-meta');
-    meta.append(textNode('p', report.serverId ? `FIELD REPORT · #${report.serverId}` : 'FIELD REPORT', 'report-kicker'),
+    meta.append(textNode('p', report.serverId ? `${report.fields.report_type === 'financial' ? 'FINANCIAL REPORT' : 'FIELD REPORT'} · #${report.serverId}` : (report.fields.report_type === 'financial' ? 'FINANCIAL REPORT' : 'FIELD REPORT'), 'report-kicker'),
       textNode('span', found.unsynced ? (report.pendingDelete ? 'Unsynced · Deletion' : 'Unsynced') : report.status, 'report-status'));
     header.append(meta, textNode('h2', report.projectName));
     article.append(header);
@@ -154,17 +156,26 @@
         reviews.append(item);
       }
     }
-    const overview = section('Visit overview');
-    facts(overview, [['Visit date', report.fields.visit_date], ['People served', report.fields.beneficiary_count]]);
-    const note = textNode('div', '', 'report-note-group');
-    note.append(textNode('h4', 'Visit note'), textNode('p', report.fields.note || 'Not provided', 'report-note')); overview.append(note);
-    if (String(report.projectPillar || '').toLowerCase() === 'education' || report.fields.students_assigned || report.fields.students_attended) {
+    const isFinancial = report.fields.report_type === 'financial';
+    const overview = section(isFinancial ? 'Report details' : 'Visit overview');
+    facts(overview, isFinancial ? [['Report date', report.fields.visit_date]] : [['Visit date', report.fields.visit_date], ['People served', report.fields.beneficiary_count]]);
+    if (!isFinancial) { const note = textNode('div', '', 'report-note-group');
+    note.append(textNode('h4', 'Visit note'), textNode('p', report.fields.note || 'Not provided', 'report-note')); overview.append(note); }
+    if (!isFinancial && (String(report.projectPillar || '').toLowerCase() === 'education' || report.fields.students_assigned || report.fields.students_attended)) {
       facts(section('Education'), [['Students assigned', report.fields.students_assigned], ['Attended school on visit date', report.fields.students_attended]]);
     }
+    if (!isFinancial) {
     facts(section('Business metrics'), [['Employees', report.fields.employee_count], ['Hours worked', report.fields.hours_worked], ['Monthly revenue', report.fields.monthly_revenue === '' || report.fields.monthly_revenue == null ? '' : `SBD ${report.fields.monthly_revenue}`]]);
     const coordinates = report.fields.latitude === '' || report.fields.latitude == null ? '' : `${report.fields.latitude}, ${report.fields.longitude}`;
     facts(section('Location and consent'), [['GPS coordinates', coordinates], ['Child consent form received', report.fields.child_consent_obtained === 'on' ? 'Yes' : 'No']], true);
-    const attachments = section('Attachments');
+    } else {
+      let expenses = []; try { expenses = JSON.parse(report.fields.expense_items || '[]'); } catch {}
+      const expensesSection = section('Expenses');
+      const list = textNode('dl', '', 'expense-summary'); let cents = 0;
+      for (const item of expenses) { const row = document.createElement('div'); const parts = String(item.amount).split('.'); cents += Number(parts[0]) * 100 + Number((parts[1] || '').padEnd(2, '0')); row.append(textNode('dt', item.name), textNode('dd', `${report.fields.expense_currency || 'USD'} ${Number(item.amount).toFixed(2)}`)); list.append(row); }
+      const row = textNode('div', '', 'expense-summary-total'); row.append(textNode('dt', 'Total'), textNode('dd', `${report.fields.expense_currency || 'USD'} ${(cents / 100).toFixed(2)}`)); list.append(row); expensesSection.append(list);
+    }
+    const attachments = section(isFinancial ? 'Receipts' : 'Attachments');
     attachments.querySelector('h3').append(document.createTextNode(' '), textNode('span', String(report.files?.length || 0), 'report-count'));
     if (!report.files?.length) attachments.append(textNode('p', 'No attachments added.', 'report-muted'));
     else {
@@ -174,7 +185,7 @@
         if (file.blob) { control = textNode('button', '', 'local-file-button'); control.type = 'button'; control.addEventListener('click', () => download(file)); }
         else if (navigator.onLine && file.serverAttachmentId && report.serverId) { control = document.createElement('a'); control.href = `/field/reporting/${report.serverId}/attachments/${file.serverAttachmentId}`; }
         else control = textNode('span', '', 'report-file-static');
-        const label = document.createElement('span'); label.append(textNode('strong', file.name), textNode('small', file.kind === 'photos' ? 'Photo' : 'Child consent form')); control.append(label);
+        const label = document.createElement('span'); label.append(textNode('strong', file.name), textNode('small', file.kind === 'photos' ? (isFinancial ? 'Receipt' : 'Photo') : 'Child consent form')); control.append(label);
         if (file.blob || control.tagName === 'A') { const icon = textNode('span', '↓'); icon.setAttribute('aria-hidden', 'true'); control.append(icon); }
         item.append(control); list.append(item);
       }
@@ -211,6 +222,8 @@
     const section = document.querySelector('#offline-editor'); section.hidden = false;
     const select = form.querySelector('[name=project_id]'); const config = await setting('projects');
     select.replaceChildren(new Option('Choose a project',''));
+    const currency = document.querySelector('#expense-currency'); currency.value = config?.currencyCode || 'USD';
+    document.querySelectorAll('.expense-currency').forEach(el => { el.textContent = currency.value; });
     for (const project of config?.projects || []) { const option=new Option(project.project_name,project.project_id); option.dataset.pillar=project.pillar_name || ''; select.add(option); }
     if (found) {
       editing = found.record;
@@ -223,11 +236,15 @@
         if (input.type === 'checkbox') input.checked = value === 'on'; else input.value = value;
       }
       select.disabled = Boolean(editing.serverId);
+      document.querySelector('#report-type').disabled = true;
+      window.fieldReportType?.loadRows();
+      document.querySelector('#report-type').dispatchEvent(new Event('change'));
+      document.querySelectorAll('.expense-currency').forEach(el => { el.textContent = currency.value; });
       const files = document.querySelector('#existing-files');
       if (editing.files?.length) files.append(textNode('p','Existing attachments'));
       (editing.files || []).forEach((file,index) => {
         const label = document.createElement('label'); label.className='check'; const input=document.createElement('input'); input.type='checkbox'; input.name='remove_file'; input.value=String(index);
-        label.append(input,document.createTextNode(`Remove ${file.name} (${file.kind === 'photos' ? 'photo' : 'child consent'})`)); files.append(label);
+        label.append(input,document.createTextNode(`Remove ${file.name} (${file.kind === 'photos' ? (editing.fields.report_type === 'financial' ? 'receipt' : 'photo') : 'child consent'})`)); files.append(label);
       });
       editing.localExpected = found.unsynced ? (editing.revision || editing.savedAt) : null;
     } else if (params.get('view') === 'edit' || serverPath?.[2]) { displayError(section,'This report could not be found on this device.'); return; }
@@ -305,11 +322,13 @@
       for (const [key,value] of data.entries()) if (typeof value === 'string' && !['csrf','version','base_revision','operation_id','return_project','remove_file','remove_attachment'].includes(key)) fields[key] = value;
       const project = form.querySelector('[name=project_id]');
       if (project?.disabled) fields.project_id=project.value;
-      fields.note=(fields.note || '').trim(); if (!fields.note) throw new Error('Enter a short note.');
+      fields.report_type = form.querySelector('#report-type').value;
+      fields.note=(fields.note || '').trim(); if (fields.report_type !== 'financial' && !fields.note) throw new Error('Enter a short note.');
+      if (fields.report_type === 'financial') { let items; try { items=JSON.parse(fields.expense_items || '[]'); } catch { throw new Error('Enter valid expense items.'); } if (!Array.isArray(items) || !items.length || items.length > 20 || items.some(item => !item.name?.trim() || item.name.trim().length > 120 || !/^\d{1,10}(?:\.\d{1,2})?$/.test(item.amount) || Number(item.amount) <= 0)) throw new Error('Enter an item name and a valid amount greater than zero for each expense.'); }
       if (Boolean(fields.latitude) !== Boolean(fields.longitude)) throw new Error('Enter both latitude and longitude, or leave both blank.');
       const removeIndexes=new Set(data.getAll('remove_file').map(Number)), removeServer=new Set(data.getAll('remove_attachment').map(Number));
       const files=(base?.files || []).filter((file,index)=>!removeIndexes.has(index) && !removeServer.has(file.serverAttachmentId));
-      for (const input of form.querySelectorAll('input[type=file]')) if (!input.disabled) for (const file of input.files) {
+      for (const input of form.querySelectorAll('input[type=file]')) if (!input.matches(':disabled')) for (const file of input.files) {
         if (file.size > 10*1024*1024) throw new Error('Each file must be 10 MB or smaller.');
         if (!['image/jpeg','image/png','image/webp'].includes(file.type) && !(input.name === 'consent_files' && file.type === 'application/pdf')) throw new Error('Use JPEG, PNG, or WebP images; consent forms may also be PDFs.');
         files.push({kind:input.name,name:file.name,type:file.type,blob:file});

@@ -15,13 +15,14 @@ function parseUser(body, creating = false) {
   const roleInput = body.roles === undefined ? [] : Array.isArray(body.roles) ? body.roles : [body.roles];
   if (roleInput.some(id => typeof id !== 'string' || !/^[1-9]\d{0,9}$/.test(id) || Number(id) > 2147483647)) throw new UserError('Choose valid roles.');
   const roles = [...new Set(roleInput.map(Number))];
+  if (!roles.length) throw new UserError('Choose at least one role.');
   if (!first_name || first_name.length > 100 || !last_name || last_name.length > 100) throw new UserError('Enter a first and last name of at most 100 characters each.');
   if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new UserError('Enter a valid email address.');
   if (!STATUSES.includes(account_status)) throw new UserError('Choose a valid account status.');
   return { first_name, last_name, email, account_status, roles };
 }
 async function rolesAndUser(db, id) {
-  const roles = await db('role').select('role_id', 'role_name').orderBy('role_name');
+  const roles = await db('role').select('role_id', 'role_name').whereIn('role_name', ['Tech/Admin Staff', 'Leadership / Administrator', 'Board Member', 'Worker', 'Partner', 'Donor']).orderBy('role_name');
   if (!id) return { roles, user: null };
   const user = await db('user_account').select('user_id', 'first_name', 'last_name', 'email', 'account_status', 'created_at', 'last_login_at').where('user_id', id).whereNull('removed_at').first();
   if (!user) throw new UserError('The account could not be found.', 404);
@@ -38,14 +39,16 @@ async function saveUser(db, actor, id, body, deactivate = false) {
     if (!await actorHasPermission(trx, actor, 'Manage access')) throw new UserError('Your account must be active and have Manage access.', 403);
     const existing = id ? await trx('user_account').where('user_id', id).whereNull('removed_at').first() : null;
     if (id && !existing) throw new UserError('The account could not be found.', 404);
+    if (id && await trx('access_request').where({ user_id: id }).first('user_id')) throw new UserError('Review this access request before changing the account.', 409);
     const currentRoles = id ? (await trx('user_role').select('role_id').where('user_id', id)).map(row => row.role_id) : [];
     const next = deactivate ? { first_name: existing.first_name, last_name: existing.last_name, email: existing.email, account_status: 'Deactivated', roles: currentRoles } : values;
     if (deactivate && existing.account_status === 'Deactivated') throw new UserError('This account is already deactivated.', 409);
     const selected = next.roles.length ? await trx('role').whereIn('role_id', next.roles).select('role_id', 'role_name') : [];
     if (selected.length !== next.roles.length) throw new UserError('One or more selected roles no longer exist.');
+    if (selected.some(role => !['Tech/Admin Staff', 'Leadership / Administrator', 'Board Member', 'Worker', 'Partner', 'Donor'].includes(role.role_name))) throw new UserError('Choose a supported account role.');
     if (id && !deactivate && !canAssignProjects(selected.map(role => role.role_name))) {
       const assigned = await trx('worker_project_assignment').where({ user_id: id, assignment_status: 'Active' }).first('assignment_id');
-      if (assigned) throw new UserError('Remove this user’s project assignments before removing their last staff or board role.', 409);
+      if (assigned) throw new UserError('Remove this user’s project assignments before removing their last eligible role.', 409);
     }
     const duplicates = deactivate ? null : await trx('user_account').whereRaw('lower(btrim(email)) = lower(?)', [next.email]).modify(q => { if (id) q.whereNot('user_id', id); }).first('user_id');
     if (duplicates) throw new UserError('An account with this email already exists.', 409);
@@ -85,6 +88,7 @@ async function deleteUser(db, actor, id) {
     if (!await actorHasPermission(trx, actor, 'Manage access')) throw new UserError('Your account must be active and have Manage access.', 403);
     const target = await trx('user_account').where('user_id', id).whereNull('removed_at').first('user_id');
     if (!target) throw new UserError('The account could not be found.', 404);
+    if (await trx('access_request').where({ user_id: id }).first('user_id')) throw new UserError('Reject this access request from the Requests tab.', 409);
     if (actor.source === 'verified') {
       const others = await trx('user_account as u').where('u.account_status', 'Active').whereNull('u.removed_at').whereNot('u.user_id', id).whereExists(
         trx('user_role as ur').join('role_permission as rp', 'rp.role_id', 'ur.role_id').join('permission as p', 'p.permission_id', 'rp.permission_id').select(trx.raw('1')).whereRaw('ur.user_id = u.user_id').where('p.permission_name', 'Manage access')

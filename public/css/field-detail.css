@@ -74,3 +74,9 @@
   .report-detail .report-sheet { padding: 0 16px; }
   .report-detail .report-facts { column-gap: 14px !important; }
 }
+
+.report-detail .expense-summary { display: grid; gap: 0; margin: 0; }
+.report-detail .expense-summary > div { display: flex; justify-content: space-between; align-items: baseline; gap: 18px; padding: 9px 0; }
+.report-detail .expense-summary dt { margin: 0; color: #30473c; font-size: .9rem; overflow-wrap: anywhere; }
+.report-detail .expense-summary dd { margin: 0; color: #1c382d; font-size: .9rem; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.report-detail .expense-summary .expense-summary-total { margin-top: 8px; padding-top: 14px; border-top: 1px solid #e6ece7; font-weight: 700; }

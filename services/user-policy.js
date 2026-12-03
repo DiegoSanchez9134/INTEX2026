@@ -9,7 +9,7 @@ function roleLevel(role) {
   return ROLES.includes(role) ? (LEVELS[role] || 0) : -1;
 }
 function canManageRole(actorRole, role) {
-  return roleLevel(actorRole) >= 2 && roleLevel(role) >= 0 && (actorRole === 'Tech' || role !== 'Tech');
+  return roleLevel(actorRole) >= 2 && roleLevel(role) >= 0;
 }
 function canChangeUser(actor, target, newRole, activeTechCount) {
   if (!actor || !target || !canManageRole(actor.role, target.role) || !canManageRole(actor.role, newRole)) return false;

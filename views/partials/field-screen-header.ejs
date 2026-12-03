@@ -6,6 +6,7 @@
       <div class="field-screen-account">
         <% if (fieldAccount) { %>
           <span class="field-screen-identity"><strong><%= fieldAccount.firstName %> <%= fieldAccount.lastName %></strong><span><%= fieldAccount.role %></span></span>
+          <% if (typeof fieldUser !== 'undefined' && fieldUser && !(typeof demoUser !== 'undefined' && demoUser)) { %><a href="/field/profile">My profile</a><% } %>
         <% } %>
         <form method="post" action="/logout">
           <input type="hidden" name="returnTo" value="/field">

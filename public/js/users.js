@@ -59,7 +59,7 @@
   const editContent = page.querySelector('[data-edit-content]');
   const deleteDialog = page.querySelector('[data-delete-dialog]');
   const feedback = page.querySelector('[data-users-feedback]');
-  if (page.dataset.usersVersion !== '3') {
+  if (page.dataset.usersVersion !== '4') {
     const warning = document.createElement('div');
     warning.className = 'user-error'; warning.setAttribute('role', 'alert');
     warning.textContent = 'This server is running an older version. Stop it with Ctrl+C and restart node index.js before using user management.';
@@ -73,6 +73,7 @@
   }
   let lastTrigger = null;
   let updateSerial = 0;
+  let searchTimer;
 
   function say(message) { if (feedback) feedback.textContent = message; }
   function errorMessage(doc, fallback) {
@@ -93,6 +94,9 @@
       if (!response.ok || !doc.querySelector('[data-users-region]')) throw new Error(errorMessage(doc, 'Could not load users.'));
       if (serial !== updateSerial) return;
       page.querySelector('[data-users-region]').replaceWith(doc.querySelector('[data-users-region]'));
+      if (page.querySelector('.users-tabs') && doc.querySelector('.users-tabs')) page.querySelector('.users-tabs').replaceWith(doc.querySelector('.users-tabs'));
+      const tabInput = page.querySelector('[data-users-search] input[name="tab"]');
+      if (tabInput) tabInput.value = doc.querySelector('[data-users-search] input[name="tab"]')?.value || 'active';
       if (stats && page.querySelector('.users-stats') && doc.querySelector('.users-stats')) page.querySelector('.users-stats').replaceWith(doc.querySelector('.users-stats'));
       if (push) history.pushState({}, '', url);
       say('');
@@ -106,7 +110,30 @@
     error.textContent = message; error.focus(); error.scrollIntoView({ block: 'nearest' });
   }
   function closeDialog(dialog) { if (dialog?.open) dialog.close(); }
+  function searchDirectory() {
+    const form = page.querySelector('[data-users-search]');
+    const url = form.action + '?' + new URLSearchParams(new FormData(form));
+    refreshDirectory(url, { push: true }).catch(error => say(error.message || 'Could not search users.'));
+  }
+  page.addEventListener('input', event => {
+    if (!event.target.matches('[data-users-search] input[name="search"]')) return;
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(searchDirectory, 250);
+  });
   page.addEventListener('click', async event => {
+    const tabLink = event.target.closest('.users-tabs a');
+    if (tabLink && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && event.button === 0) {
+      event.preventDefault();
+      clearTimeout(searchTimer);
+      const url = new URL(tabLink.href);
+      const search = page.querySelector('[data-users-search] input[name="search"]')?.value || '';
+      if (search) url.searchParams.set('search', search); else url.searchParams.delete('search');
+      try {
+        await refreshDirectory(url.toString(), { push: true });
+        page.querySelector('.users-tabs a[aria-current="page"]')?.focus({ preventScroll: true });
+      } catch (error) { say(error.message || 'Could not load users.'); }
+      return;
+    }
     const pageLink = event.target.closest('.users-pagination a');
     if (pageLink && !event.ctrlKey && !event.metaKey && !event.shiftKey && event.button === 0) {
       event.preventDefault();
@@ -119,7 +146,8 @@
       catch (error) { say(error.message || 'Could not load users.'); }
       return;
     }
-    const viewLink = event.target.closest('[data-view-user]');
+    const requestRow = event.target.closest('.users-request-row');
+    const viewLink = event.target.closest('[data-view-user]') || requestRow?.querySelector('[data-view-user]');
     if (viewLink && viewDialog?.showModal && !event.ctrlKey && !event.metaKey && !event.shiftKey && event.button === 0) {
       event.preventDefault(); lastTrigger = viewLink;
       viewContent.textContent = 'Loading…'; viewDialog.showModal();
@@ -129,6 +157,10 @@
         if (!response.ok || !card) throw new Error(errorMessage(doc, 'Could not load this user.'));
         viewContent.replaceChildren(card);
       } catch (error) { viewContent.textContent = error.message || 'Could not load this user.'; }
+      return;
+    }
+    if (requestRow && viewLink && !event.target.closest('a') && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && event.button === 0) {
+      window.location.assign(viewLink.href);
       return;
     }
     const cancelEdit = event.target.closest('[data-edit-content] .user-editor a.user-button-secondary');
@@ -161,6 +193,9 @@
     if (close) closeDialog(close.closest('dialog'));
   });
   page.addEventListener('submit', async event => {
+    if (event.target.matches('[data-users-search]')) {
+      event.preventDefault(); clearTimeout(searchTimer); searchDirectory(); return;
+    }
     const editForm = event.target.closest('[data-edit-content] .user-editor');
     const deleteForm = event.target.closest('[data-delete-form]');
     const projectForm = event.target.closest('[data-view-content] [data-project-form]');
@@ -191,7 +226,7 @@
         return;
       }
       closeDialog(editForm ? editDialog : viewActionForm ? viewDialog : deleteDialog);
-      try { await refreshDirectory(location.href, { stats: true }); say(editForm ? 'User updated.' : viewActionForm && form.action.endsWith('/deactivate') ? 'User deactivated.' : 'User deleted.'); }
+      try { await refreshDirectory(location.href, { stats: true }); say(editForm ? 'User updated.' : viewActionForm && form.action.endsWith('/approve') ? 'Request approved. The user can sign in; email notifications are not configured yet.' : viewActionForm && form.action.endsWith('/reject') ? 'Request rejected.' : viewActionForm && form.action.endsWith('/deactivate') ? 'User deactivated.' : 'User deleted.'); }
       catch { say('The change was saved, but the directory could not be refreshed. Reload the page.'); }
     } catch (cause) {
       const message = cause.message || 'Could not complete the request. Please try again.';
@@ -201,5 +236,10 @@
     finally { submit.disabled = false; }
   });
   for (const dialog of [viewDialog, editDialog, deleteDialog].filter(Boolean)) dialog.addEventListener('close', () => { if (lastTrigger?.isConnected) lastTrigger.focus(); });
-  window.addEventListener('popstate', () => refreshDirectory(location.href).catch(() => location.reload()));
+  window.addEventListener('popstate', () => {
+    clearTimeout(searchTimer);
+    const input = page.querySelector('[data-users-search] input[name="search"]');
+    if (input) input.value = new URLSearchParams(location.search).get('search') || '';
+    refreshDirectory(location.href).catch(() => location.reload());
+  });
 })();

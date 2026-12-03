@@ -6,6 +6,9 @@
         <a href="<%= href %>" <%= path === href ? 'aria-current=page' : '' %>><%= label %></a>
       <% }) %>
     </nav>
-    <div class="public-account-controls"><% if (typeof developmentWorkspace !== 'undefined' && developmentWorkspace) { %><a class="dev-access-link" href="/admin">Admin workspace</a><a class="dev-access-link" href="/field">Field workspace</a><% } else { %><a class="login-link" href="/login">Log in</a><% } %></div>
+    <% const dashboard = typeof demoUser !== 'undefined' && demoUser ? '/admin'
+      : ((typeof fieldUser !== 'undefined' && fieldUser) || (typeof fieldPreview !== 'undefined' && fieldPreview)) ? '/field'
+      : typeof viewerUser !== 'undefined' && viewerUser ? '/my-projects' : null; %>
+    <div class="public-account-controls"><% if (dashboard) { %><a class="login-link" href="<%= dashboard %>">Dashboard</a><% } else { %><a class="login-link" href="/login">Log in</a><% } %></div>
   </div>
 </header>

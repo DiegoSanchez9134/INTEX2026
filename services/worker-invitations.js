@@ -9,13 +9,9 @@ function eligibleWorker(db, id) {
     .whereNull('account.removed_at')
     .whereIn('account.account_status', ['Invited', 'Active'])
     .whereExists(db('public.user_role as access')
-      .join('public.role as role', 'role.role_id', 'access.role_id')
-      .whereColumn('access.user_id', 'account.user_id').where('role.role_name', 'Worker'))
-    .whereNotExists(db('public.user_role as access')
-      .join('public.role as role', 'role.role_id', 'access.role_id')
-      .whereColumn('access.user_id', 'account.user_id').whereNot('role.role_name', 'Worker'))
-    .whereNotExists(db('public.local_admin_credential as credential')
-      .whereColumn('credential.user_id', 'account.user_id'))
+      .whereColumn('access.user_id', 'account.user_id'))
+    .where(q => q.where('account.account_status', 'Active').orWhereNotExists(db('public.local_admin_credential as credential')
+      .whereColumn('credential.user_id', 'account.user_id')))
     .select('account.user_id', 'account.email');
 }
 
@@ -78,7 +74,8 @@ async function acceptWorkerInvitation(db, token, password) {
     const accepted = await pendingInvitation(trx, worker, token)
       .update({ invitation_status: 'Accepted', accepted_at: trx.fn.now() });
     if (!accepted) return null;
-    await trx('public.local_admin_credential').insert({ user_id: id, password_hash });
+    await trx('public.local_admin_credential').insert({ user_id: id, password_hash })
+      .onConflict('user_id').merge({ password_hash });
     await trx('public.user_account').where({ user_id: id }).update({ account_status: 'Active' });
     return worker.user_id;
   });

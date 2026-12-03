@@ -9,7 +9,7 @@ const { getWorkspaceProjects } = require('../services/workspace-data');
 const { getAdminProjectRows } = require('./workspaces');
 const { createPhotoStorage } = require('../services/photo-storage');
 const router = express.Router();
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024, files: 10, fields: 30, fieldSize: 4096, parts: 40 } }).fields([{ name: 'photos', maxCount: 10 }, { name: 'consent_files', maxCount: 10 }]);
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024, files: 10, fields: 30, fieldSize: 16384, parts: 40 } }).fields([{ name: 'photos', maxCount: 10 }, { name: 'consent_files', maxCount: 10 }]);
 const context = req => {
   const productionUserId = Number(req.user?.user_id);
   if (req.app.locals.db && Number.isSafeInteger(productionUserId) && productionUserId > 0) return { db:req.app.locals.db, actor:{ id:productionUserId, source:'verified' } };
@@ -142,7 +142,7 @@ async function form(req,res,next, input, errorMessage, status = 200) {
     const requestedProject = String(input?.return_project || req.query.project || '');
     const projectContext = /^[1-9]\d{0,9}$/.test(requestedProject) && options.some(option => String(option.project_id) === requestedProject) && (!report || String(report.project_id) === requestedProject) ? requestedProject : '';
     const values = input || report || (projectContext ? { project_id: projectContext } : {});
-    return res.status(status).render('field/report-form',{title:report ? 'Edit report' : 'New report', report, values, options, csrf:token(req), errorMessage, reportingVersion:'5', operationId:randomUUID(), projectContext});
+    return res.status(status).render('field/report-form',{title:report ? 'Edit report' : 'New report', report, values, options, csrf:token(req), errorMessage, reportingVersion:'5', operationId:randomUUID(), projectContext, currencyCode:String(process.env.WORKSPACE_CURRENCY_CODE || 'USD').toUpperCase()});
   } catch(error) { return fail(error,res,next); }
 }
 function validSyncToken(req,res,next) {
@@ -162,7 +162,7 @@ router.get('/field/reporting/sync/snapshot',requireWorkspaceAccess,available,asy
     if(typeof after !== 'string' || !/^\d{1,10}$/.test(after) || Number(after)>2147483647) throw new reports.ReportError('Invalid sync cursor.');
     const rows=await db('field_report as r').join('field_report_detail as d','d.report_id','r.report_id').where('r.user_id',actor.id).where('r.report_id','>',Number(after)).orderBy('r.report_id').limit(51).select('r.report_id');
     const more=rows.length>50; const page=rows.slice(0,50); const records=await Promise.all(page.map(row=>reports.getReport(db,actor,row.report_id)));
-    return res.json({scope:'local-demo',version:5,projects:Number(after)===0 ? await reports.projects(db,actor) : [],reports:records,next:more ? page.at(-1).report_id : null});
+    return res.json({scope:'local-demo',version:5,currencyCode:String(process.env.WORKSPACE_CURRENCY_CODE || 'USD').toUpperCase(),projects:Number(after)===0 ? await reports.projects(db,actor) : [],reports:records,next:more ? page.at(-1).report_id : null});
   } catch(error) { return syncError(error,res); }
 });
 router.post('/field/reporting/sync/start',requireWorkspaceAccess,available,express.json({limit:'64kb'}),validSyncToken,async(req,res)=>{
@@ -180,7 +180,7 @@ router.delete('/field/reporting/sync/:operationId',requireWorkspaceAccess,availa
 router.post('/field/reporting/sync/:operationId/finish',requireWorkspaceAccess,available,express.json({limit:'4kb'}),validSyncToken,async(req,res)=>{
   try {const {db,actor}=context(req);const result=await sync.finish(db,actor,req.params.operationId,req.body,{storage:req.app.locals.photoStorage});return res.status(result.conflict?409:200).json(result);} catch(error){return syncError(error,res);}
 });
-router.get('/field/reporting/offline-config',requireWorkspaceAccess,available,async (req,res,next)=>{ try { const {db,actor}=context(req); const [projects, summaries] = await Promise.all([reports.projects(db,actor), reports.listReports(db,actor)]); const records = await Promise.all(summaries.map(row => reports.getReport(db,actor,row.report_id))); return res.json({scope:'local-demo',version:5,projects,reports:records}); } catch(error) { return fail(error,res,next); } });
+router.get('/field/reporting/offline-config',requireWorkspaceAccess,available,async (req,res,next)=>{ try { const {db,actor}=context(req); const [projects, summaries] = await Promise.all([reports.projects(db,actor), reports.listReports(db,actor)]); const records = await Promise.all(summaries.map(row => reports.getReport(db,actor,row.report_id))); return res.json({scope:'local-demo',version:5,currencyCode:String(process.env.WORKSPACE_CURRENCY_CODE || 'USD').toUpperCase(),projects,reports:records}); } catch(error) { return fail(error,res,next); } });
 router.get('/field/reporting/new',requireWorkspaceAccess,available,(req,res,next)=>form(req,res,next));
 router.get('/field/reporting/:id/edit',requireWorkspaceAccess,available,(req,res,next)=>form(req,res,next));
 async function saveOnlineWithPhotos(db,actor,id,body,files,storage) {

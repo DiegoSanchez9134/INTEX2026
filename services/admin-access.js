@@ -3,6 +3,7 @@ const { promisify } = require('node:util');
 
 const deriveKey = promisify(scrypt);
 const adminRole = 'Leadership / Administrator';
+const REQUEST_ROLES = Object.freeze(['Tech/Admin Staff', 'Board Member', 'Worker', 'Partner', 'Donor']);
 
 function localAdminDatabase(app) {
   return app.locals.localDatabase ? app.locals.db : null;
@@ -21,6 +22,22 @@ function sessionAccount(db, id, fieldWorker = false) {
     .first('account.user_id', 'account.first_name', 'account.last_name', 'account.email');
 }
 
+// Reload the active account and its roles for every request.
+async function accountIdentity(db, id) {
+  const user = await db('public.user_account as account')
+    .join('public.local_admin_credential as credential', 'credential.user_id', 'account.user_id')
+    .where({ 'account.user_id': id, 'account.account_status': 'Active' }).whereNull('account.removed_at')
+    .first('account.user_id', 'account.first_name', 'account.last_name', 'account.email');
+  if (!user) return null;
+  user.roles = (await db('public.user_role as access').join('public.role as role', 'role.role_id', 'access.role_id')
+    .where('access.user_id', id).select('role.role_name')).map(row => row.role_name);
+  user.permissions = (await db('public.user_role as access')
+    .join('public.role_permission as rp', 'rp.role_id', 'access.role_id')
+    .join('public.permission as p', 'p.permission_id', 'rp.permission_id')
+    .where('access.user_id', id).distinct('p.permission_name')).map(row => row.permission_name);
+  return user;
+}
+
 function validPassword(password) {
   return typeof password === 'string' && password.length <= 128;
 }
@@ -34,6 +51,18 @@ async function hashPassword(password) {
 async function authenticateAccount(db, email, password, fieldWorker = false) {
   if (typeof email !== 'string' || email.length > 254 || !validPassword(password)) return null;
   const row = await approvedAccounts(db, fieldWorker ? 'Worker' : adminRole).where('account.email', email.trim().toLowerCase())
+    .first('account.user_id', 'credential.password_hash');
+  const [salt, savedKey] = row?.password_hash.split(':') ?? ['0'.repeat(32), '0'.repeat(128)];
+  const key = await deriveKey(password, salt, 64);
+  return timingSafeEqual(key, Buffer.from(savedKey, 'hex')) ? row?.user_id : null;
+}
+
+async function authenticateAnyAccount(db, email, password) {
+  if (typeof email !== 'string' || email.length > 254 || !validPassword(password)) return null;
+  const row = await db('public.user_account as account')
+    .join('public.local_admin_credential as credential', 'credential.user_id', 'account.user_id')
+    .where('account.account_status', 'Active').whereNull('account.removed_at')
+    .whereRaw('lower(account.email) = ?', [email.trim().toLowerCase()])
     .first('account.user_id', 'credential.password_hash');
   const [salt, savedKey] = row?.password_hash.split(':') ?? ['0'.repeat(32), '0'.repeat(128)];
   const key = await deriveKey(password, salt, 64);
@@ -86,34 +115,37 @@ function parseRequest(body = {}) {
   const last_name = text('last_name');
   const email = text('email').toLowerCase();
   const { password } = body;
+  const requested_role = text('requested_role');
   if (!first_name || !last_name || first_name.length > 120 || last_name.length > 120
       || [first_name, last_name, email].some(value => value.includes('\0'))
       || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
-      || !validPassword(password) || password.length < 12) return null;
-  return { first_name, last_name, email, password };
+      || !validPassword(password) || password.length < 12 || !REQUEST_ROLES.includes(requested_role)) return null;
+  return { first_name, last_name, email, password, requested_role };
 }
 
-async function requestAdmin(db, { password, ...account }) {
+async function requestAdmin(db, { password, requested_role, ...account }) {
   const password_hash = await hashPassword(password);
   await db.transaction(async trx => {
     await trx.raw("SET LOCAL lock_timeout = '3s'");
     const [user] = await trx('public.user_account').insert({ ...account, account_status: 'Invited' })
       .onConflict().ignore().returning('user_id');
-    if (user) await trx('public.local_admin_credential').insert({
-      user_id: user.user_id, password_hash,
-    });
+    if (user) {
+      await trx('public.local_admin_credential').insert({ user_id: user.user_id, password_hash });
+      await trx('public.access_request').insert({ user_id: user.user_id, requested_role });
+    }
   });
 }
 
 function pendingRequests(db) {
   return db('public.user_account as account')
+    .join('public.access_request as request', 'request.user_id', 'account.user_id')
     .join('public.local_admin_credential as credential', 'credential.user_id', 'account.user_id')
     .where('account.account_status', 'Invited')
     .orderBy('account.created_at')
-    .select('account.user_id', 'account.first_name', 'account.last_name', 'account.email');
+    .select('account.user_id', 'account.first_name', 'account.last_name', 'account.email', 'request.requested_role', 'request.requested_at');
 }
 
-async function approveAdmin(db, id, actor, bootstrap) {
+async function approveAdmin(db, id, actor, bootstrap, roleId) {
   return db.transaction(async trx => {
     let actorId = actor.userId;
     if (bootstrap) {
@@ -122,18 +154,25 @@ async function approveAdmin(db, id, actor, bootstrap) {
       }).onConflict().ignore();
       const account = await trx('public.user_account').where({ email: actor.email }).first('user_id');
       actorId = account.user_id;
-    } else if (!await sessionAccount(trx, actorId)) {
+    } else if (!await require('./access-control').hasPermission(trx, actorId, 'Manage access')) {
       return false;
     }
 
+    const role = roleId
+      ? await trx('public.role').where('role_id', roleId).whereIn('role_name', ['Tech/Admin Staff', 'Leadership / Administrator', 'Board Member', 'Worker', 'Partner', 'Donor']).first('role_id')
+      : await trx('public.role').where({ role_name: adminRole }).first('role_id');
+    if (!role) return false;
+
+    const request = await trx('public.access_request').where({ user_id: id }).forUpdate().first('user_id');
+    if (!request) return false;
     const [user] = await trx('public.user_account').where({ user_id: id, account_status: 'Invited' })
       .whereIn('user_id', trx('public.local_admin_credential').select('user_id'))
       .update({ account_status: 'Active' }).returning('user_id');
     if (!user) return false;
 
-    const { role_id } = await trx('public.role').where({ role_name: adminRole }).first('role_id');
-    await trx('public.user_role').insert({ user_id: id, role_id, assigned_by: actorId })
+    await trx('public.user_role').insert({ user_id: id, role_id: role.role_id, assigned_by: actorId })
       .onConflict(['user_id', 'role_id']).ignore();
+    await trx('public.access_request').where({ user_id: id }).delete();
     return true;
   });
 }
@@ -145,6 +184,6 @@ function approvedAdminRequests(db) {
 }
 
 module.exports = {
-  localAdminDatabase, sessionAccount, authenticateAccount, updateAccountSettings, parseRequest, requestAdmin, pendingRequests,
-  approveAdmin, approvedAdminRequests, hashPassword,
+  localAdminDatabase, sessionAccount, accountIdentity, authenticateAccount, authenticateAnyAccount, updateAccountSettings, parseRequest, requestAdmin, pendingRequests,
+  approveAdmin, approvedAdminRequests, hashPassword, REQUEST_ROLES,
 };

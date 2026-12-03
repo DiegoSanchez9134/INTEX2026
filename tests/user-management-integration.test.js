@@ -19,6 +19,8 @@ test('local user management works against isolated PostgreSQL', { skip: !testDb 
   try {
     await db.raw(require('node:fs').readFileSync(require('node:path').join(__dirname, '../migrations/001_case_insensitive_account_email.sql'), 'utf8'));
     await db.raw(require('node:fs').readFileSync(require('node:path').join(__dirname, '../migrations/002_user_directory_removal.sql'), 'utf8'));
+    await db.raw(readFileSync(join(__dirname, '../db/local-admin-credentials.sql'), 'utf8'));
+    await db.raw(readFileSync(join(__dirname, '../migrations/017_access_requests.sql'), 'utf8'));
     const [{ user_id: actor }] = await db('user_account').insert({ first_name: 'Demo', last_name: 'Manager', email: 'manager@example.test', account_status: 'Active' }).returning('user_id');
     const [{ role_id: manager }] = await db('role').insert({ role_name: 'Tech/Admin Staff' }).returning('role_id');
     const [{ role_id: worker }] = await db('role').insert({ role_name: 'Worker' }).returning('role_id');
@@ -39,9 +41,9 @@ test('local user management works against isolated PostgreSQL', { skip: !testDb 
     assert.equal(user.email, 'alex@example.test');
     assert.equal(user.account_status, 'Invited');
     assert.equal((await db('user_role').where({ user_id: id, role_id: worker }).first()).assigned_by, actor);
-    await assert.rejects(saveUser(db, { id: actor, source: 'demo' }, null, body('Duplicate', 'ALEX@example.test')), /already exists/);
+    await assert.rejects(saveUser(db, { id: actor, source: 'demo' }, null, body('Duplicate', 'ALEX@example.test', [String(worker)])), /already exists/);
     await assert.rejects(db('user_account').insert({ email: ' ALEX@example.test ' }), error => error.code === '23505');
-    await assert.rejects(saveUser(db, { id: actor, source: 'verified' }, actor, { ...body('Demo', 'manager@example.test'), account_status: 'Deactivated' }), /must remain active/);
+    await assert.rejects(saveUser(db, { id: actor, source: 'verified' }, actor, { ...body('Demo', 'manager@example.test', [String(manager)]), account_status: 'Deactivated' }), /must remain active/);
     await saveUser(db, { id: actor, source: 'demo' }, id, { ...body('Alexa', 'alex@example.test', [String(worker), String(manager)]), account_status: 'Active' });
     user = await db('user_account').where('user_id', id).first();
     assert.equal(user.first_name, 'Alexa');
@@ -54,8 +56,8 @@ test('local user management works against isolated PostgreSQL', { skip: !testDb 
     assert.equal((await db('user_account').where('user_id', id).first()).account_status, 'Deactivated');
     assert.equal((await db('user_role').where('user_id', id)).length, 2);
     const concurrent = await Promise.allSettled([
-      saveUser(db, { id: actor, source: 'demo' }, null, body('First', 'parallel@example.test')),
-      saveUser(db, { id: actor, source: 'demo' }, null, body('Second', 'PARALLEL@example.test'))
+      saveUser(db, { id: actor, source: 'demo' }, null, body('First', 'parallel@example.test', [String(worker)])),
+      saveUser(db, { id: actor, source: 'demo' }, null, body('Second', 'PARALLEL@example.test', [String(worker)]))
     ]);
     assert.equal(concurrent.filter(result => result.status === 'fulfilled').length, 1);
     assert.equal((await db('user_account').whereRaw('lower(email) = ?', ['parallel@example.test'])).length, 1);
@@ -94,16 +96,12 @@ test('local user management works against isolated PostgreSQL', { skip: !testDb 
     const projectHistory = await db('worker_project_assignment').where('user_id', taylorId).orderBy('project_id');
     assert.deepEqual(projectHistory.map(row => row.assignment_status), ['Inactive', 'Active']);
     assert.ok(projectHistory[0].end_date);
-    const removeStaff = new URLSearchParams({ csrf: token, first_name: 'Taylor', last_name: 'Example', email: 'taylor@example.test', account_status: 'Active', roles: String(partner) });
-    const blockedRoleChange = await fetch(base + url + '/update', { method: 'POST', headers, body: removeStaff, redirect: 'manual' });
-    assert.equal(blockedRoleChange.status, 409);
-    assert.match(await blockedRoleChange.text(), /Remove this user’s project assignments/);
     const auditProjects = await db('audit_log').where({ entity_name: 'user_account', record_id: taylorId, action_type: 'Updated assignments' });
     assert.equal(auditProjects.length, 2);
     const partnerId = await saveUser(db, { id: actor, source: 'demo' }, null, body('Partner', 'partner@example.test', [String(partner)]));
-    assert.doesNotMatch(await (await fetch(base + `/admin/users/${partnerId}`, { headers })).text(), /Project assignments/);
+    assert.match(await (await fetch(base + `/admin/users/${partnerId}`, { headers })).text(), /Project assignments/);
     const partnerAssign = await fetch(base + `/admin/users/${partnerId}/projects`, { method: 'POST', headers, body: assigned, redirect: 'manual' });
-    assert.equal(partnerAssign.status, 403);
+    assert.equal(partnerAssign.status, 303);
     await assert.rejects(updateUserProjects(db, { id: actor, source: 'demo' }, taylorId, ['999999']), /no longer exist/);
     const editPage = await fetch(base + url + '/edit', { headers });
     assert.equal(editPage.status, 200);
@@ -154,7 +152,7 @@ test('local user management works against isolated PostgreSQL', { skip: !testDb 
     assert.equal((await fetch(base + url, { headers })).status, 404);
     assert.doesNotMatch(await (await fetch(base + '/admin/users?search=taylor-edited%40example.test', { headers })).text(), /Taylor Edited/);
     assert.equal((await fetch(base + url + '/delete', { method: 'POST', headers, body: new URLSearchParams({ csrf: token, confirm: 'yes' }) })).status, 404);
-    const replacement = await saveUser(db, { id: actor, source: 'demo' }, null, body('Replacement', 'taylor-edited@example.test'));
+    const replacement = await saveUser(db, { id: actor, source: 'demo' }, null, body('Replacement', 'taylor-edited@example.test', [String(worker)]));
     assert.ok(replacement);
 
     // Exercise the provider-neutral production adapter with test-only simulated identities.
@@ -178,7 +176,7 @@ test('local user management works against isolated PostgreSQL', { skip: !testDb 
       assert.equal((await fetch(prodBase + '/admin/users')).status, 401);
       assert.equal((await fetch(prodBase + '/admin/users', { headers: { 'x-test-identity': 'worker' } })).status, 403);
       assert.equal((await fetch(prodBase + '/admin/users', { headers: { 'x-test-identity': 'manager' } })).status, 200);
-      const create = await fetch(prodBase + '/admin/users', { method: 'POST', headers: { 'x-test-identity': 'manager' }, body: new URLSearchParams({ first_name: 'Production', last_name: 'Example', email: 'production@example.test', csrf: 'a'.repeat(64) }), redirect: 'manual' });
+      const create = await fetch(prodBase + '/admin/users', { method: 'POST', headers: { 'x-test-identity': 'manager' }, body: new URLSearchParams({ first_name: 'Production', last_name: 'Example', email: 'production@example.test', roles: String(worker), csrf: 'a'.repeat(64) }), redirect: 'manual' });
       assert.equal(create.status, 303);
       const createdUser = await db('user_account').where('email', 'production@example.test').first();
       const log = await db('audit_log').where({ entity_name: 'user_account', record_id: createdUser.user_id }).first();
@@ -188,14 +186,14 @@ test('local user management works against isolated PostgreSQL', { skip: !testDb 
       assert.equal((await fetch(prodBase + '/admin/users', { headers: { 'x-test-identity': 'manager' } })).status, 403);
     } finally { prodServer.closeAllConnections(); await new Promise(resolve => prodServer.close(resolve)); }
     // The local demo attribution row can itself be removed without disabling the demo.
-    await saveUser(db, { id: actor, source: 'demo' }, actor, { ...body('Demo Edited', 'manager@example.test'), account_status: 'Deactivated' });
+    await saveUser(db, { id: actor, source: 'demo' }, actor, { ...body('Demo Edited', 'manager@example.test', [String(manager)]), account_status: 'Deactivated' });
     assert.equal((await db('user_account').where('user_id', actor).first()).first_name, 'Demo Edited');
     const demoRemove = await fetch(base + `/admin/users/${actor}/delete`, { method: 'POST', headers: { ...headers, 'X-Requested-With': 'XMLHttpRequest' }, body: new URLSearchParams({ csrf: token, confirm: 'yes' }) });
     assert.equal(demoRemove.status, 200);
     assert.equal(await hasPermission(db, actor, 'Manage access'), false);
     const afterRemoval = await saveUser(db, { id: actor, source: 'demo' }, null, body('Demo Continues', 'continues@example.test', [String(worker)]));
     assert.ok(afterRemoval);
-    await assert.rejects(saveUser(db, { id: actor, source: 'verified' }, null, body('Denied', 'denied@example.test')), /active and have Manage access/);
+    await assert.rejects(saveUser(db, { id: actor, source: 'verified' }, null, body('Denied', 'denied@example.test', [String(worker)])), /active and have Manage access/);
     await verifyAdminApproval(db, base, headers);
 
 
@@ -211,6 +209,9 @@ async function verifyAdminApproval(db, base, adminHeaders) {
   await db.raw(readFileSync(join(__dirname, '../db/local-admin-credentials.sql'), 'utf8'));
   await db('role').insert({ role_name: 'Leadership / Administrator' })
     .onConflict('role_name').ignore();
+  await db.raw(readFileSync(join(__dirname, '../migrations/016_role_permissions.sql'), 'utf8'));
+  await db.raw('CREATE TABLE field_report (report_id integer PRIMARY KEY, project_id integer, report_status text, submitted_at timestamptz, beneficiary_count integer); CREATE TABLE field_report_detail (report_id integer PRIMARY KEY, report_type text)');
+  const adminRole = await db('role').where({ role_name: 'Leadership / Administrator' }).first('role_id');
 
   const previous = { db: app.locals.db, localDatabase: app.locals.localDatabase };
   Object.assign(app.locals, { db, localDatabase: true });
@@ -224,7 +225,7 @@ async function verifyAdminApproval(db, base, adminHeaders) {
     await db.transaction(async trx => {
       await trx.raw('LOCK TABLE public.user_account IN SHARE ROW EXCLUSIVE MODE');
       const blocked = await post('/signup', {
-        first_name: 'Ari', last_name: 'Example', email: blockedEmail, password,
+        first_name: 'Ari', last_name: 'Example', email: blockedEmail, requested_role: 'Board Member', password,
       });
       assert.equal(blocked.status, 503);
       const html = await blocked.text();
@@ -234,31 +235,33 @@ async function verifyAdminApproval(db, base, adminHeaders) {
     });
     assert.equal(await db('user_account').where({ email: blockedEmail }).first(), undefined);
     const email = 'approval@example.test';
-    const signup = await post('/signup', { first_name: 'Ari', last_name: 'Example', email, password });
+    const signup = await post('/signup', { first_name: 'Ari', last_name: 'Example', email, requested_role: 'Board Member', password });
     assert.equal(signup.status, 200);
-    assert.match(await signup.text(), /Thanks for requesting admin access\. Please wait for an administrator to review your request\. You can sign in once it’s approved\./);
+    assert.match(await signup.text(), /Thanks for requesting access\. Please wait for an administrator to review your request\. You can sign in once it’s approved\./);
     assert.equal((await post('/login', { email, password })).status, 401);
     const user = await db('user_account').where({ email }).first('user_id');
     const id = user.user_id;
     const approval = '/admin/users/' + id + '/approve';
     assert.equal((await post(approval, {})).headers.get('location'), '/login');
-    const page = await fetch(base + '/admin/users', { headers: adminHeaders });
+    const page = await fetch(base + '/admin/users?tab=requests', { headers: adminHeaders });
     const html = await page.text();
-    assert.ok(html.includes(approval));
+    assert.ok(html.includes('/admin/users/requests/' + id));
+    assert.match(html, /Board Member/);
+    const detail = await (await fetch(base + '/admin/users/requests/' + id, { headers: adminHeaders })).text();
+    assert.match(detail, /Requested role/);
+    assert.match(detail, /Board Member/);
     const csrf = html.match(/name="csrf" value="([a-f0-9]{64})"/)[1];
     assert.equal((await post(approval, {}, adminHeaders)).status, 403);
-    const approvals = await Promise.all([post(approval, { csrf }, adminHeaders), post(approval, { csrf }, adminHeaders)]);
+    const approvals = await Promise.all([post(approval, { csrf, role_id: String(adminRole.role_id) }, adminHeaders), post(approval, { csrf, role_id: String(adminRole.role_id) }, adminHeaders)]);
     assert.deepEqual(approvals.map(response => response.status).sort(), [303, 404]);
 
     const confirmed = approvals.find(response => response.status === 303);
     const summary = await fetch(base + confirmed.headers.get('location'), { headers: adminHeaders });
     assert.equal(summary.status, 200);
     const summaryHtml = await summary.text();
-    assert.match(summaryHtml, /Ari can now sign in/);
-    assert.match(summaryHtml, /<details open>\s*<summary>Approved requests/);
-    assert.match(summaryHtml, /value="approval@example.test" readonly/);
-    assert.match(summaryHtml, /data-copy-admin-email/);
-    assert.doesNotMatch(summaryHtml, /Resend approval email/);
+    assert.match(summaryHtml, /Request approved/);
+    assert.match(summaryHtml, /approval@example.test/);
+    assert.match(summaryHtml, /email notifications are not configured yet/);
     assert.equal(await db.schema.hasTable('local_admin_approval_email'), false);
 
     const login = await post('/login', { email, password });
@@ -352,7 +355,7 @@ async function verifyWorkerInvitation(db, base, adminHeaders, post) {
     const home = await fetch(base + '/field', { headers });
     assert.equal(home.status, 200);
     assert.ok((await home.text()).includes(projectName));
-    assert.equal((await fetch(base + '/admin/users', { headers, redirect: 'manual' })).headers.get('location'), '/login');
+    assert.equal((await fetch(base + '/admin/users', { headers, redirect: 'manual' })).status, 403);
     const fieldLogin = await post('/login', { email, password, returnTo: '/field' });
     assert.equal(fieldLogin.headers.get('location'), '/field');
   } finally {

@@ -1,4 +1,5 @@
 const { hasPermission } = require('../services/access-control');
+const accessDenied = require('./access-denied');
 
 // This adapter must receive an ID from a real server-side authentication
 // implementation. Never derive getVerifiedUserId from request parameters,
@@ -10,7 +11,7 @@ function createVerifiedUserAccess({ db, getVerifiedUserId }) {
     try {
       const id = await getVerifiedUserId(req);
       if (!Number.isSafeInteger(id) || id < 1 || !req.session) return res.status(401).render('errors/message', { title: 'Sign-in required', message: 'Sign in to manage user accounts.' });
-      if (!await hasPermission(db, id, 'Manage access')) return res.status(403).render('errors/message', { title: 'Access denied', message: 'Your account does not have permission to manage users.' });
+      if (!await hasPermission(db, id, 'Manage access')) return accessDenied(req, res);
       req.userManagementContext = { db, actor: { id, source: 'verified' } };
       return next();
     } catch (error) { return next(error); }

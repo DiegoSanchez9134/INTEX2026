@@ -1,0 +1,11 @@
+<%- include('../partials/admin-start') %>
+<p class="back-link"><a href="/my-projects">← All projects</a></p>
+<section class="project-detail-hero">
+  <div><span class="project-category"><%= project.pillar || 'Project' %></span><p><span aria-hidden="true">⌖</span> <%= project.location %></p></div>
+  <span class="project-status project-status-<%= project.status.toLowerCase().replace(/[^a-z]+/g, '-') %>"><i></i><%= project.status %></span>
+</section>
+<div class="project-detail-grid">
+  <article class="detail-panel"><p class="eyebrow">ABOUT THIS PROJECT</p><h3>Project overview</h3><p><%= project.description || 'No project description has been provided.' %></p><% if (project.nextStep) { %><div class="next-step"><strong>Next step</strong><p><%= project.nextStep %></p></div><% } %></article>
+  <div class="detail-side"><article class="detail-panel report-panel"><p class="eyebrow">LATEST FIELD UPDATE</p><h3><%= project.update ? 'Latest approved update' : 'No approved updates yet' %></h3><% if (project.update) { %><p class="report-date"><%= project.lastSubmitted %></p><p><%= project.update.note %></p><% } else { %><p>Approved project updates will appear here.</p><% } %></article></div>
+</div>
+<%- include('../partials/admin-end') %>

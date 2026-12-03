@@ -1,6 +1,6 @@
 const express = require('express');
 const { canInviteWorker, createWorkerInvitation } = require('../services/worker-invitations');
-const { localAdminDatabase, pendingRequests, approveAdmin, approvedAdminRequests } = require('../services/admin-access');
+const { localAdminDatabase, pendingRequests, approveAdmin, REQUEST_ROLES } = require('../services/admin-access');
 const { randomBytes, timingSafeEqual } = require('node:crypto');
 const requireWorkspaceAccess = require('../middleware/workspace-access');
 const { getUserDirectory, STATUSES } = require('../services/user-directory');
@@ -39,35 +39,56 @@ function createUserRouter({ authorize, context }) {
   }
   router.get('/admin/users', async (req, res) => {
     const { db, actor } = context(req);
-    const approvalDb = res.locals.localDemo ? localAdminDatabase(req.app) : null;
-    let approval = null;
-    if (approvalDb) {
-      const credentialTable = await approvalDb.schema.withSchema('public').hasTable('local_admin_credential');
-      if (credentialTable) {
-        const [requests, approved] = await Promise.all([
-          pendingRequests(approvalDb), approvedAdminRequests(approvalDb),
-        ]);
-        const justApproved = approved.find(account => String(account.user_id) === req.query.approved);
-        approval = { requests, approved, justApproved, token: csrf(req) };
-      }
-    }
-    if (!db) return res.render('admin/users', { title: 'User Management', approval, directory: null, error: null, editable: false, demo: true });
+    if (!db) return res.render('admin/users', { title: 'User Management', directory: null, error: null, editable: false, demo: true });
     try {
       const directory = await getUserDirectory(db, req.query);
-      return res.render('admin/users', { title: 'User Management', approval, directory, error: null, editable: Boolean(actor), demo: actor?.source !== 'verified', csrf: actor ? csrf(req) : null });
+      return res.render('admin/users', { title: 'User Management', directory, error: null, editable: Boolean(actor), demo: actor?.source !== 'verified', csrf: actor ? csrf(req) : null, approved: req.query.approved === '1' });
     } catch (error) {
       console.error('User directory query failed:', error.code || error.name);
-      return res.status(503).render('admin/users', { title: 'User Management', approval, directory: null, editable: false, demo: actor?.source !== 'verified', error: 'The database could not be reached or its user schema is unavailable. Check your database settings and schema.' });
+      return res.status(503).render('admin/users', { title: 'User Management', directory: null, editable: false, demo: actor?.source !== 'verified', error: 'The database could not be reached or its user schema is unavailable. Check your database settings and schema.' });
     }
+  });
+  router.get('/admin/users/requests/:id', enabled, async (req, res, next) => {
+    try {
+      const { db, actor } = context(req);
+      if (!await actorHasPermission(db, actor, 'Manage access')) return res.sendStatus(403);
+      const request = await pendingRequests(db).where('account.user_id', idFrom(req)).first();
+      if (!request) return res.sendStatus(404);
+      const roles = await db('role').whereIn('role_name', REQUEST_ROLES).select('role_id', 'role_name').orderBy('role_name');
+      return res.render('admin/user-request', { title: 'Access request', request, roles, csrf: csrf(req) });
+    } catch (error) { return reportError(error, res, next); }
   });
   router.post('/admin/users/:id/approve', validCsrf, async (req, res, next) => {
     const db = res.locals.localDemo && localAdminDatabase(req.app);
     if (!db || !res.locals.demoUser) return res.sendStatus(503);
     try {
       const id = idFrom(req);
-      const approved = await approveAdmin(db, id, res.locals.demoUser, req.session.demoAdmin === true);
+      if (!/^[1-9]\d{0,9}$/.test(req.body.role_id || '')) return res.status(400).send('Choose a role.');
+      const approved = await approveAdmin(db, id, res.locals.demoUser, req.session.demoAdmin === true, Number(req.body.role_id));
       if (!approved) return res.sendStatus(404);
-      return res.redirect(303, `/admin/users?approved=${id}#admin-requests-heading`);
+      if (req.xhr) return res.json({ ok: true });
+      return res.redirect(303, '/admin/users?tab=active&approved=1');
+    } catch (error) { return reportError(error, res, next); }
+  });
+  router.post('/admin/users/:id/reject', enabled, validCsrf, async (req, res, next) => {
+    try {
+      const { db, actor } = context(req);
+      if (!await actorHasPermission(db, actor, 'Manage access')) return res.sendStatus(403);
+      const id = idFrom(req);
+      const removed = await db.transaction(async trx => {
+        const request = await trx('access_request').where({ user_id: id }).forUpdate().first('user_id');
+        if (!request) return false;
+        const account = await trx('user_account').where({ user_id: id, account_status: 'Invited' }).whereNull('removed_at').forUpdate().first('user_id');
+        if (!account) return false;
+        if (await trx('user_role').where({ user_id: id }).first('user_id')) throw new UserError('This request has an assigned role and cannot be deleted.', 409);
+        await trx('access_request').where({ user_id: id }).delete();
+        await trx('local_admin_credential').where({ user_id: id }).delete();
+        await trx('user_account').where({ user_id: id }).delete();
+        return true;
+      });
+      if (!removed) return res.sendStatus(404);
+      if (req.xhr) return res.json({ ok: true });
+      return res.redirect(303, '/admin/users?tab=requests');
     } catch (error) { return reportError(error, res, next); }
   });
   router.post('/admin/users/:id/worker-invite', enabled, validCsrf, async (req, res, next) => {
@@ -78,7 +99,7 @@ function createUserRouter({ authorize, context }) {
       const invite = await createWorkerInvitation(db, id, res.locals.demoUser.userId || actor.id);
       const ajax = req.xhr;
       if (!invite) {
-        const message = 'This account is not eligible for worker setup.';
+        const message = 'This account is not eligible for password setup.';
         return ajax ? res.status(409).json({ error: message }) : showForm(req, res, next, 'view', 409, message);
       }
 
@@ -94,10 +115,10 @@ function createUserRouter({ authorize, context }) {
       const id = mode === 'create' ? null : idFrom(req);
       const { db, actor } = context(req);
       const { roles, user } = await rolesAndUser(db, id);
+      if (id && await db('access_request').where({ user_id: id }).first('user_id')) return res.redirect(303, `/admin/users/requests/${id}`);
       const projectData = mode === 'view' ? await getUserProjects(db, id, roles.filter(role => user.roles.includes(role.role_id)).map(role => role.role_name)) : null;
       const canEditProjects = Boolean(projectData && actor && await actorHasPermission(db, actor, 'Manage assignments'));
       const workerInvite = mode === 'view' && Boolean(actor && res.locals.localDemo && res.locals.demoUser)
-        && roles.some(role => role.role_name === 'Worker' && user.roles.includes(role.role_id))
         && await db.schema.withSchema('public').hasTable('local_admin_credential')
         && Boolean(await canInviteWorker(db, id));
       let values = user;
@@ -128,6 +149,7 @@ function createUserRouter({ authorize, context }) {
       return res.redirect(303, `/admin/users/${saved}?saved=1`);
     } catch (error) {
       if (mode !== 'deactivate' && (error instanceof UserError && [400, 409].includes(error.status) || error.code === '23505')) {
+        if (mode === 'edit' && error.message === 'Review this access request before changing the account.') return reportError(error, res, next);
         return showForm(req, res, next, mode === 'create' ? 'create' : 'edit', error.status || 409, error.code === '23505' ? 'An account with this email already exists.' : error.message, req.body);
       }
       return reportError(error, res, next);
@@ -158,7 +180,7 @@ function createUserRouter({ authorize, context }) {
 }
 const localRouter = createUserRouter({
   authorize: requireWorkspaceAccess,
-  context: req => ({ db: req.app.locals.localUserDirectoryDb, actor: req.app.locals.localUserActorId ? { id: req.app.locals.localUserActorId, source: 'demo' } : null })
+  context: req => ({ db: req.app.locals.localUserDirectoryDb, actor: req.session?.adminUserId ? { id: req.session.adminUserId, source: 'verified' } : req.app.locals.localUserActorId ? { id: req.app.locals.localUserActorId, source: 'demo' } : null })
 });
 module.exports = localRouter;
 module.exports.createUserRouter = createUserRouter;

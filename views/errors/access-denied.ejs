@@ -1,0 +1,17 @@
+<%- include('../partials/head') %>
+<%- include('../partials/public-nav') %>
+<main id="main" class="access-denied-page">
+  <section class="access-denied-card" aria-labelledby="access-denied-title">
+    <div class="access-denied-icon" aria-hidden="true">
+      <svg viewBox="0 0 32 32" fill="none"><rect x="7.5" y="14" width="17" height="13" rx="3" stroke="currentColor" stroke-width="1.8"/><path d="M11.5 14V10a4.5 4.5 0 0 1 9 0v4M16 19v3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+    </div>
+    <p class="access-denied-eyebrow">ACCOUNT ACCESS</p>
+    <h1 id="access-denied-title">Access restricted</h1>
+    <p class="access-denied-message">You don’t currently have permissions to access this page. Please contact an admin if you believe this is an error.</p>
+    <div class="access-denied-actions">
+      <a class="access-denied-primary" href="<%= destination %>">Return to my workspace <span aria-hidden="true">→</span></a>
+      <a class="access-denied-secondary" href="/">Go to homepage</a>
+    </div>
+  </section>
+</main>
+<%- include('../partials/footer') %>

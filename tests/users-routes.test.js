@@ -19,17 +19,17 @@ test('directory queries bind filters and preserve multiple roles', async () => {
     query.response = { rows, command: 'SELECT' };
     return query;
   };
-  const result = await getUserDirectory(db, { search: 'Nora%_', role: 'Worker', status: 'Active', page: '2' });
+  const result = await getUserDirectory(db, { search: 'Nora%_', tab: 'active', page: '2' });
   assert.equal(result.pages, 2);
   assert.equal(result.total, 16);
   assert.deepEqual(result.users[0].roles, ['Partner', 'Worker']);
   const list = calls.find(call => call.sql.includes('array_agg'));
   assert.ok(list.bindings.includes('%Nora\\%\\_%'));
-  assert.ok(list.bindings.includes('Worker'));
   assert.ok(list.bindings.includes('Active'));
   assert.equal(list.bindings.at(-1), 15);
   assert.doesNotMatch(list.sql, /Nora/);
-  assert.equal(filtersFromQuery({ page: '-3', status: 'invalid' }).page, 1);
+  assert.equal(filtersFromQuery({ page: '-3', tab: 'invalid' }).page, 1);
+  assert.equal(filtersFromQuery({ tab: 'invalid' }).tab, 'active');
   await db.destroy();
 });
 
@@ -72,12 +72,21 @@ test('connected directory renders database data and escapes account values', asy
   try {
     const login = await fetch(base + '/login', { method: 'POST', body: new URLSearchParams({ email: 'test@test.com', password: 'test123456789' }), redirect: 'manual' });
     const cookie = login.headers.get('set-cookie').split(';')[0];
-    const response = await fetch(base + '/admin/users?role=Worker', { headers: { cookie } });
+    const response = await fetch(base + '/admin/users?tab=active', { headers: { cookie } });
     assert.equal(response.status, 200);
     const html = await response.text();
     assert.match(html, /&lt;Nora&gt; Reed/);
     assert.match(html, /Partner, Worker/);
-    assert.match(html, /role=Worker&amp;page=2/);
+    assert.match(html, /tab=active&amp;page=2/);
+    assert.match(html, /Active Users/);
+    assert.match(html, /Requests/);
+    assert.doesNotMatch(html, /Apply filters|Clear filters/);
+    assert.match(html, /aria-label="View &lt;Nora&gt; Reed" title="View"/);
+    const requests = await fetch(base + '/admin/users?tab=requests', { headers: { cookie } });
+    const requestsHtml = await requests.text();
+    assert.match(requestsHtml, /class="users-request-row"/);
+    assert.match(requestsHtml, /data-view-user aria-label="View request from &lt;Nora&gt; Reed"/);
+    assert.doesNotMatch(requestsHtml, />View request<|<th scope="col">Action<\/th>/);
     app.set('env', 'production');
     assert.equal((await fetch(base + '/admin/users', { headers: { cookie } })).status, 503);
   } finally {

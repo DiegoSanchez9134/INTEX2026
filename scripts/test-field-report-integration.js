@@ -21,11 +21,11 @@ async function main() {
     const testDb = new Client({ host, port, user, password, database: name });
     await testDb.connect();
     try {
-      for (const file of ['tests/fixtures/user-schema.sql', 'migrations/002_user_directory_removal.sql', 'tests/fixtures/field-report-schema.sql', 'migrations/007_field_reporting.sql', 'migrations/008_field_report_attribution.sql', 'migrations/009_field_report_education.sql', 'migrations/010_field_report_sync.sql', 'migrations/011_field_report_revision.sql', 'migrations/012_field_report_pending_edits.sql', 'migrations/014_field_photo_storage.sql']) await testDb.query(readFileSync(join(__dirname, '..', file), 'utf8'));
+      for (const file of ['tests/fixtures/user-schema.sql', 'migrations/002_user_directory_removal.sql', 'tests/fixtures/field-report-schema.sql', 'migrations/007_field_reporting.sql', 'migrations/008_field_report_attribution.sql', 'migrations/009_field_report_education.sql', 'migrations/010_field_report_sync.sql', 'migrations/011_field_report_revision.sql', 'migrations/012_field_report_pending_edits.sql', 'migrations/014_field_photo_storage.sql', 'migrations/015_financial_field_reports.sql']) await testDb.query(readFileSync(join(__dirname, '..', file), 'utf8'));
       await testDb.query(readFileSync(join(__dirname, '..', 'migrations/014_field_photo_storage.sql'), 'utf8'));
     }
     finally { await testDb.end(); }
-    const result = spawnSync(process.execPath, ['--test', '--test-concurrency=1', 'tests/field-report-integration.test.js', 'tests/field-sync-integration.test.js', 'tests/field-sync-routes-integration.test.js', 'tests/field-project-workspace.test.js'], {
+    const result = spawnSync(process.execPath, ['--test', '--test-concurrency=1', 'tests/field-report-integration.test.js', 'tests/field-sync-integration.test.js', 'tests/field-sync-routes-integration.test.js', 'tests/field-project-workspace.test.js', 'tests/financial-field-reports-integration.test.js'], {
       cwd: join(__dirname, '..'), stdio: 'inherit', env: { ...process.env, SRCA_FIELD_TEST_DB: name, SRCA_TEST_PG_HOST: host, SRCA_TEST_PG_PORT: String(port), SRCA_TEST_PG_USER: user }
     });
     if (result.error) throw result.error;

@@ -1,5 +1,5 @@
 const session = require('express-session');
-const { localAdminDatabase, sessionAccount } = require('../services/admin-access');
+const { localAdminDatabase, accountIdentity } = require('../services/admin-access');
 const { randomBytes } = require('node:crypto');
 
 const cookieName = 'srca.demo';
@@ -28,11 +28,16 @@ function demoSession(req, res, next) {
     && process.env.LOCAL_FIELD_LAN_PREVIEW === 'true' && privateNetwork;
   res.locals.demoUser = null;
   res.locals.fieldUser = null;
+  res.locals.viewerUser = null;
+  res.locals.fieldPreview = false;
   if (!res.locals.localDemo && !res.locals.fieldLanPreview) return next();
 
   return localSession(req, res, error => {
     if (error) return next(error);
-    if (res.locals.fieldLanPreview) return next();
+    if (res.locals.fieldLanPreview) {
+      res.locals.fieldPreview = Boolean(req.session.fieldPreview);
+      return next();
+    }
     if (req.session.demoAdmin) {
       res.locals.demoUser = account;
       return next();
@@ -42,12 +47,15 @@ function demoSession(req, res, next) {
     const fieldWorker = Boolean(req.session.fieldUserId);
     const userId = fieldWorker ? req.session.fieldUserId : req.session.adminUserId;
     if (!db || !userId) return next();
-    sessionAccount(db, userId, fieldWorker).then(user => {
+    accountIdentity(db, userId).then(user => {
       if (user) {
-        res.locals[fieldWorker ? 'fieldUser' : 'demoUser'] = {
+        const identity = {
           userId: user.user_id, firstName: user.first_name, lastName: user.last_name,
-          email: user.email, role: fieldWorker ? 'Worker' : 'Admin',
+          email: user.email, role: user.roles.join(', '), roles: user.roles, permissions: user.permissions,
         };
+        if (user.permissions.includes('Access admin workspace')) res.locals.demoUser = identity;
+        if (user.permissions.includes('Submit field reports')) res.locals.fieldUser = identity;
+        if (user.permissions.includes('View assigned projects') && user.roles.some(role => role === 'Partner' || role === 'Donor')) res.locals.viewerUser = identity;
       }
       next();
     }).catch(next);

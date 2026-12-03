@@ -1,34 +1,37 @@
 <% const isPreview = typeof preview !== 'undefined' && preview; %>
 <% const hasLiveData = typeof liveData !== 'undefined' && liveData; %>
+<% const isReadOnly = typeof readOnly !== 'undefined' && readOnly; const projectsPath = isReadOnly ? '/my-projects' : isPreview ? '/dev/projects' : '/admin/projects'; %>
 <%- include('../partials/admin-start') %>
-<form class="project-filters" method="get" action="<%= isPreview ? '/dev/projects' : '/admin/projects' %>">
+<form class="project-filters" method="get" action="<%= projectsPath %>">
   <label>Search projects<input type="search" name="q" value="<%= searchQuery || '' %>" placeholder="Name, location, or keyword"></label>
   <label>Project type<select name="type"><option value="">All types</option><% (projectTypes || []).forEach(category => { %><option value="<%= category %>" <%= selectedType === category ? 'selected' : '' %>><%= category %></option><% }) %></select></label>
   <label>Status<select name="status"><option value="">All statuses</option><% ['Planning', 'In progress', 'Completed', 'On hold', 'Cancelled'].forEach(status => { %><option value="<%= status %>" <%= selectedStatus === status ? 'selected' : '' %>><%= status %></option><% }) %></select></label>
-  <label>Sort by<select name="sort"><% [['recent','Recently updated'],['budget','Highest budget'],['spend','Most spent'],['name','Project name A–Z']].forEach(([value, label]) => { %><option value="<%= value %>" <%= selectedSort === value ? 'selected' : '' %>><%= label %></option><% }) %></select></label>
+  <label>Sort by<select name="sort"><% (isReadOnly ? [['recent','Recently updated'],['name','Project name A–Z']] : [['recent','Recently updated'],['budget','Highest budget'],['spend','Most spent'],['name','Project name A–Z']]).forEach(([value, label]) => { %><option value="<%= value %>" <%= selectedSort === value ? 'selected' : '' %>><%= label %></option><% }) %></select></label>
   <button type="submit" class="filter-button">Apply filters</button>
-  <% if (selectedType || selectedLocation || selectedStatus || searchQuery) { %><a class="clear-filters" href="<%= isPreview ? '/dev/projects' : '/admin/projects' %>">Clear filters</a><% } %>
+  <% if (selectedType || selectedLocation || selectedStatus || searchQuery) { %><a class="clear-filters" href="<%= projectsPath %>">Clear filters</a><% } %>
 </form>
 <p class="filter-result-count">Showing <strong><%= projects.length %></strong> of <%= (allProjects || projects).length %> projects</p>
 <div class="project-grid">
   <% projects.forEach(project => { const progress = Number(project.budget) > 0 ? Math.round((Number(project.spent || 0) / Number(project.budget)) * 100) : 0; const hasCoordinates = project.latitude != null && project.longitude != null && Number.isFinite(Number(project.latitude)) && Number.isFinite(Number(project.longitude)) && Math.abs(Number(project.latitude)) <= 90 && Math.abs(Number(project.longitude)) <= 180; const coordinateText = hasCoordinates ? `${Number(project.latitude).toFixed(5)}, ${Number(project.longitude).toFixed(5)}` : 'Coordinates not set'; %>
     <article class="project-card">
-      <a class="project-card-main" href="<%= isPreview ? '/dev/projects/' : '/admin/projects/' %><%= project.id %>">
+      <a class="project-card-main" href="<%= projectsPath %>/<%= project.id %>">
       <div class="project-card-top"><span class="project-category"><%= project.pillar || project.category || 'Pillar not selected' %></span><span class="project-status project-status-<%= project.status.toLowerCase().replace(/[^a-z]+/g, '-') %>"><i></i><%= project.status %></span></div>
       <h3><%= project.name %></h3>
       <p class="project-location"><span aria-hidden="true">⌖</span> <%= project.location %></p>
-      <p class="project-coordinate"><strong>Coordinates:</strong> <%= coordinateText %></p>
+      <% if (!isReadOnly) { %><p class="project-coordinate"><strong>Coordinates:</strong> <%= coordinateText %></p><% } %>
       <p class="project-summary"><%= project.description %></p>
       </a>
-      <div class="project-people"><span class="people-icon" aria-hidden="true">◎</span><div><strong><%= project.employees.length ? `${project.employees.length} employees in charge` : 'No employees assigned yet' %></strong><small><% project.employees.forEach((name, index) => { const employee = employeeProfiles.find(person => person.name === name); const employeeUrl = `${isPreview ? '/dev/employees/' : '/admin/employees/'}${employee ? employee.id : ''}?returnTo=${encodeURIComponent(`${isPreview ? '/dev/projects' : '/admin/projects'}`)}`; %><% if (index) { %> · <% } %><% if (hasLiveData) { %><span><%= name %></span><% } else { %><a href="<%= employeeUrl %>" class="project-employee-link"><%= name %></a><% } %><% }) %></small></div></div>
-      <a class="project-card-main project-card-footer" href="<%= isPreview ? '/dev/projects/' : '/admin/projects/' %><%= project.id %>">
-      <div class="project-report"><span>Latest approved report</span><strong><%= project.lastSubmitted %></strong><small>Submitted by <%= project.submittedBy %></small></div>
+      <% if (!isReadOnly) { %><div class="project-people"><span class="people-icon" aria-hidden="true">◎</span><div><strong><%= project.employees.length ? `${project.employees.length} employees in charge` : 'No employees assigned yet' %></strong><small><% project.employees.forEach((name, index) => { const employee = employeeProfiles.find(person => person.name === name); const employeeUrl = `${isPreview ? '/dev/employees/' : '/admin/employees/'}${employee ? employee.id : ''}?returnTo=${encodeURIComponent(`${isPreview ? '/dev/projects' : '/admin/projects'}`)}`; %><% if (index) { %> · <% } %><% if (hasLiveData) { %><span><%= name %></span><% } else { %><a href="<%= employeeUrl %>" class="project-employee-link"><%= name %></a><% } %><% }) %></small></div></div><% } %>
+      <a class="project-card-main project-card-footer" href="<%= projectsPath %>/<%= project.id %>">
+      <div class="project-report"><span>Latest approved <%= isReadOnly ? 'update' : 'report' %></span><strong><%= project.lastSubmitted %></strong><% if (isReadOnly && project.update) { %><small><%= project.update.note %></small><% } else if (!isReadOnly) { %><small>Submitted by <%= project.submittedBy %></small><% } %></div>
+      <% if (!isReadOnly) { %>
       <div class="project-progress-label"><span>Budget used</span><strong><%= progress %>%</strong></div>
       <div class="project-progress" aria-label="<%= progress %>% of project budget spent"><span style="width:<%= progress %>%"></span></div>
+      <% } %>
       <span class="project-open">View project details <span aria-hidden="true">→</span></span>
       </a>
     </article>
   <% }) %>
 </div>
-<% if (!projects.length) { %><div class="filter-empty"><h3>No projects match these filters</h3><p>Try another type or island / province.</p></div><% } %>
+<% if (!projects.length) { %><div class="filter-empty"><h3><%= isReadOnly && !allProjects.length ? 'No projects assigned yet' : 'No projects match these filters' %></h3><p><%= isReadOnly && !allProjects.length ? 'Assigned projects will appear here.' : 'Try another filter.' %></p></div><% } %>
 <%- include('../partials/admin-end') %>

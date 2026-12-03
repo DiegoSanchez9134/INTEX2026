@@ -61,7 +61,7 @@ async function getWorkspaceProjects(db, currencyCode = process.env.WORKSPACE_CUR
 
   if (!projectRows.length) return [];
   const projectIds = projectRows.map(project => project.id);
-  const [budgetRows, draftBudgetRows, expenseRows, assignmentRows, reportRows] = await Promise.all([
+  const [budgetRows, draftBudgetRows, expenseRows, fieldExpenseRows, assignmentRows, reportRows] = await Promise.all([
     db('project_budget')
       .select('project_id')
       .sum({ amount: 'approved_amount' })
@@ -81,6 +81,14 @@ async function getWorkspaceProjects(db, currencyCode = process.env.WORKSPACE_CUR
       .where('approval_status', 'Approved')
       .whereRaw('UPPER(currency_code) = ?', [String(currencyCode).toUpperCase()])
       .groupBy('project_id'),
+    db('field_report_expense as item')
+      .join('field_report as report', 'report.report_id', 'item.report_id')
+      .join('field_report_detail as detail', 'detail.report_id', 'report.report_id')
+      .select('report.project_id').sum({ amount: 'item.amount' })
+      .whereIn('report.project_id', projectIds).where('report.report_status', 'Approved')
+      .where('detail.report_type', 'financial')
+      .whereRaw('UPPER(detail.expense_currency) = ?', [String(currencyCode).toUpperCase()])
+      .groupBy('report.project_id'),
     db('worker_project_assignment as assignment')
       .join('user_account as account', 'account.user_id', 'assignment.user_id')
       .select({ projectId: 'assignment.project_id', userId: 'account.user_id' })
@@ -91,6 +99,8 @@ async function getWorkspaceProjects(db, currencyCode = process.env.WORKSPACE_CUR
       .orderBy('account.last_name')
       .orderBy('account.first_name'),
     db('field_report as report')
+      .join('field_report_detail as detail', 'detail.report_id', 'report.report_id')
+      .where('detail.report_type', 'general')
       .leftJoin('user_account as account', 'account.user_id', 'report.user_id')
       .select({
         projectId: 'report.project_id',
@@ -109,6 +119,7 @@ async function getWorkspaceProjects(db, currencyCode = process.env.WORKSPACE_CUR
   const budgetsByProject = new Map(budgetRows.map(row => [String(row.project_id), Number(row.amount || 0)]));
   const draftBudgetsByProject = new Map(draftBudgetRows.map(row => [String(row.project_id), Number(row.amount || 0)]));
   const expensesByProject = new Map(expenseRows.map(row => [String(row.project_id), Number(row.amount || 0)]));
+  for (const row of fieldExpenseRows) { const key = String(row.project_id); expensesByProject.set(key, (expensesByProject.get(key) || 0) + Number(row.amount || 0)); }
   const employeesByProject = new Map();
   for (const assignment of assignmentRows) {
     const key = String(assignment.projectId);

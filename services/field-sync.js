@@ -23,9 +23,9 @@ function parseManifest(input) {
   const fields = {};
   if (input.action !== 'delete') {
     if (!input.fields || typeof input.fields !== 'object' || Array.isArray(input.fields)) throw new ReportError('Invalid report fields.');
-    for (const key of ['project_id','visit_date','beneficiary_count','note','employee_count','hours_worked','monthly_revenue','students_assigned','students_attended','latitude','longitude','child_consent_obtained']) {
+    for (const key of ['project_id','visit_date','beneficiary_count','note','employee_count','hours_worked','monthly_revenue','students_assigned','students_attended','latitude','longitude','child_consent_obtained','report_type','expense_currency','expense_items']) {
       const value = input.fields[key];
-      if (value !== undefined) { if (typeof value !== 'string' || value.length > 2000) throw new ReportError('Invalid report fields.'); fields[key]=value; }
+      if (value !== undefined) { if (typeof value !== 'string' || value.length > (key === 'expense_items' ? 16384 : 2000)) throw new ReportError('Invalid report fields.'); fields[key]=value; }
     }
     parseReport(fields);
   }

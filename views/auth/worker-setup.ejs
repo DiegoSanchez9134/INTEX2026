@@ -2,7 +2,7 @@
 <%- include('../partials/public-nav') %>
 <main id="main" class="auth-page">
   <div class="auth-card">
-    <h1>Set up worker sign-in</h1>
+    <h1>Set up your account</h1>
     <% if (worker) { %>
       <p>Set a password for <strong><%= worker.email %></strong>.</p>
       <% if (error) { %><p class="form-status" role="alert"><%= error %></p><% } %>
@@ -17,8 +17,8 @@
         </fieldset>
       </form>
     <% } else { %>
-      <p>Ask your administrator for a new worker setup link.</p>
-      <p><a href="/login?returnTo=%2Ffield">Go to field sign-in</a></p>
+      <p>Ask your administrator for a new setup link.</p>
+      <p><a href="/login">Go to sign-in</a></p>
     <% } %>
   </div>
 </main>

@@ -5,7 +5,7 @@ const { readPublishedContent } = require('../services/cms-content');
 const { listPillars, saveInquiry, InquiryError } = require('../services/inquiries');
 const { countries, inquiryTypes, supportTypes, InquiryValidationError, validateInquiry } = require('../services/public-inquiry-validation');
 const { tokenFor, validToken } = require('./inquiries');
-const { localAdminDatabase, authenticateAccount, parseRequest, requestAdmin } = require('../services/admin-access');
+const { localAdminDatabase, authenticateAnyAccount, accountIdentity, parseRequest, requestAdmin } = require('../services/admin-access');
 const { readWorkerInvitation, acceptWorkerInvitation } = require('../services/worker-invitations');
 const router = express.Router();
 
@@ -147,6 +147,8 @@ router.get('/login', (req, res) => {
   if (fieldSignIn && res.locals.fieldLanPreview && req.session.fieldPreview) return res.redirect('/field');
   if (fieldSignIn && (res.locals.demoUser || res.locals.fieldUser)) return res.redirect('/field');
   if (res.locals.demoUser) return res.redirect('/admin');
+  if (res.locals.fieldUser) return res.redirect('/field');
+  if (res.locals.viewerUser) return res.redirect('/my-projects');
   return renderLogin(res, undefined, fieldSignIn);
 });
 
@@ -171,20 +173,32 @@ router.post('/login', async (req, res, next) => {
   const { email, password, returnTo } = req.body || {};
   const fieldSignIn = returnTo === '/field';
   const localPassword = process.env.LOCAL_DEMO_AUTOFILL === 'true' && process.env.LOCAL_DEMO_PASSWORD;
-  const bootstrap = email === account.email && (password === 'test123456789' || (localPassword && password === localPassword));
+  let bootstrap = email === account.email && (password === 'test123456789' || (localPassword && password === localPassword));
   const db = localAdminDatabase(req.app);
   let userId = null;
-  let workerId = null;
-  if (!bootstrap && db) {
-    userId = await authenticateAccount(db, email, password);
-    if (!userId && fieldSignIn) workerId = await authenticateAccount(db, email, password, true);
+  let identity = null;
+  // Once the demo address has a database credential, its account and role
+  // must be checked like any other account instead of bypassing authorization.
+  if (bootstrap && db && await db.schema.withSchema('public').hasTable('local_admin_credential')) {
+    const credential = await db('user_account as account')
+      .join('local_admin_credential as credential', 'credential.user_id', 'account.user_id')
+      .whereRaw('lower(account.email) = ?', [account.email.toLowerCase()]).first('account.user_id');
+    if (credential) bootstrap = false;
   }
-  if (!bootstrap && !userId && !workerId) {
+  if (!bootstrap && db) {
+    userId = await authenticateAnyAccount(db, email, password);
+    if (userId) identity = await accountIdentity(db, userId);
+  }
+  if (!bootstrap && (!identity || !identity.permissions.some(p => ['Access admin workspace', 'Submit field reports', 'View assigned projects'].includes(p)))) {
     return renderLogin(res, 'Email or password is incorrect.', fieldSignIn);
   }
 
-  const identity = bootstrap ? { demoAdmin: true } : workerId ? { fieldUserId: workerId } : { adminUserId: userId };
-  return startLocalSession(req, res, next, identity, fieldSignIn ? '/field' : '/admin');
+  const sessionIdentity = bootstrap ? { demoAdmin: true } : { adminUserId: userId };
+  const destination = bootstrap ? (fieldSignIn ? '/field' : '/admin')
+    : fieldSignIn && identity.permissions.includes('Submit field reports') ? '/field'
+    : identity.permissions.includes('Access admin workspace') ? '/admin'
+    : identity.permissions.includes('Submit field reports') ? '/field' : '/my-projects';
+  return startLocalSession(req, res, next, sessionIdentity, destination);
 });
 
 router.post('/logout', (req, res, next) => {
@@ -200,7 +214,7 @@ router.post('/logout', (req, res, next) => {
 function renderSignup(req, res, status = 200, message, values = {}) {
   res.set('Cache-Control', 'no-store');
   return res.status(status).render('auth/signup', {
-    title: 'Request Admin Access', message, values,
+    title: 'Request Access', message, values,
     enabled: Boolean(res.locals.localDemo && localAdminDatabase(req.app)),
   });
 }
@@ -233,24 +247,32 @@ router.post('/accept-invitation', async (req, res, next) => {
   }
   const workerId = await acceptWorkerInvitation(db, token, password);
   if (!workerId) return renderWorkerSetup(res, 410);
-  return startLocalSession(req, res, next, { fieldUserId: workerId }, '/field');
+  const identity = await accountIdentity(db, workerId);
+  const destination = identity.permissions.includes('Access admin workspace') ? '/admin'
+    : identity.permissions.includes('Submit field reports') ? '/field' : '/my-projects';
+  return startLocalSession(req, res, next, { adminUserId: workerId }, destination);
 });
 
 router.post('/signup', async (req, res) => {
   const db = localAdminDatabase(req.app);
   if (!res.locals.localDemo || !db) return res.sendStatus(503);
   const request = parseRequest(req.body);
-  if (!request) return renderSignup(req, res, 400, 'Enter your name, a valid email, and a password with at least 12 characters.');
+  if (!request) return renderSignup(req, res, 400, 'Enter your name, a valid email, a requested role, and a password with at least 12 characters.', {
+    first_name: typeof req.body?.first_name === 'string' ? req.body.first_name : '',
+    last_name: typeof req.body?.last_name === 'string' ? req.body.last_name : '',
+    email: typeof req.body?.email === 'string' ? req.body.email : '',
+    requested_role: typeof req.body?.requested_role === 'string' ? req.body.requested_role : '',
+  });
 
-  const { first_name, last_name, email } = request;
+  const { first_name, last_name, email, requested_role } = request;
   try {
     if (email !== account.email) await requestAdmin(db, request);
   } catch (error) {
     if (error.code !== '55P03' && error.name !== 'KnexTimeoutError') throw error;
     return renderSignup(req, res, 503,
       'The database is busy. Please enter your password again and retry in a moment.',
-      { first_name, last_name, email });
+      { first_name, last_name, email, requested_role });
   }
-  return renderSignup(req, res, 200, 'Thanks for requesting admin access. Please wait for an administrator to review your request. You can sign in once it’s approved.');
+  return renderSignup(req, res, 200, 'Thanks for requesting access. Please wait for an administrator to review your request. You can sign in once it’s approved.');
 });
 module.exports = router;

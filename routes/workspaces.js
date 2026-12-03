@@ -1,5 +1,6 @@
 const express = require('express');
 const { assignedProjects } = require('../services/field-projects');
+const accessDenied = require('../middleware/access-denied');
 const fieldReports = require('../services/field-reports');
 const requireWorkspaceAccess = require('../middleware/workspace-access');
 const editorConfig = require('../data/page-editor');
@@ -7,7 +8,7 @@ const reportPreview = require('../data/report-preview');
 const { publishDatabaseContent, readPublishedContent } = require('../services/cms-content');
 const { readContent, publishContent, validateChanges, storePhoto, uploadLimit } = require('../services/page-content');
 const defaultInquiryEmail = require('../data/inquiry-email-template');
-const { getWorkspacePillars, getWorkspaceProjects } = require('../services/workspace-data');
+const { getWorkspacePillars, getWorkspaceProjects, normalizeProjectStatus } = require('../services/workspace-data');
 const { displayPillarName } = require('../services/pillar-labels');
 const { localAdminDatabase, updateAccountSettings } = require('../services/admin-access');
 const router = express.Router();
@@ -371,7 +372,7 @@ router.get('/field/projects/:id', async (req, res, next) => {
     if (!req.session.fieldPreview) return res.redirect('/login?returnTo=%2Ffield');
     return res.sendStatus(404);
   }
-  if (!res.locals.fieldUser && !res.locals.demoUser) return requireWorkspaceAccess(req, res, () => res.sendStatus(403));
+  if (!res.locals.fieldUser && !res.locals.demoUser) return requireWorkspaceAccess(req, res, () => accessDenied(req, res));
   res.set('Cache-Control', 'no-store');
   if (!req.app.locals.db) return res.render('field/project-detail', { title: 'Project', project: null });
   const id = Number(req.params.id);
@@ -397,19 +398,80 @@ const pages = [
 pages.forEach(([url, view, title]) => {
   router.get(url, requireWorkspaceAccess, (req, res) => res.render(view, { title, projects, allProjects: [...projects, ...completedProjects], activeProjectCount: projects.length, completedProjects, provinces, projectTypes, employeeProfiles, selectedType: '', selectedLocation: '', selectedStatus: '', searchQuery: '', selectedSort: 'recent' }));
 });
-router.get('/profile', requireWorkspaceAccess, (req, res) => {
+router.get(['/profile', '/field/profile'], requireWorkspaceAccess, (req, res) => {
   res.set('Cache-Control', 'no-store');
-  return res.render('auth/profile', {
+  return res.render(res.locals.demoUser ? 'auth/profile' : 'auth/profile-simple', {
     title: 'My Profile',
     profileMessage: req.query.updated === '1' ? 'Your account settings were updated.' : '',
     profileError: '',
     settingsAvailable: Boolean(localAdminDatabase(req.app) && req.session.adminUserId),
   });
 });
-router.post('/profile', requireWorkspaceAccess, async (req, res, next) => {
+
+// Restrict the database query itself, and recheck it on each detail request.
+async function viewerProjects(db, userId) {
+    const projects = await db('project as p')
+      .leftJoin('pillar as pil', 'pil.pillar_id', 'p.pillar_id')
+      .whereExists(db('worker_project_assignment as a').select(db.raw('1'))
+        .whereRaw('a.project_id = p.project_id').where({ 'a.user_id': userId, 'a.assignment_status': 'Active' })
+        .where('a.assigned_date', '<=', db.raw('CURRENT_DATE'))
+        .where(q => q.whereNull('a.end_date').orWhere('a.end_date', '>=', db.raw('CURRENT_DATE'))))
+      .select('p.project_id', 'p.project_name', 'p.description', 'p.next_step', 'p.project_status', 'p.city_or_village', 'p.region_or_island', 'p.country', 'pil.pillar_name')
+      .orderBy('p.project_name');
+    const ids = projects.map(project => project.project_id);
+    const updates = ids.length ? await db('field_report as r')
+      .join('field_report_detail as d', 'd.report_id', 'r.report_id')
+      .whereIn('r.project_id', ids).where({ 'r.report_status': 'Approved', 'd.report_type': 'general' })
+      .distinctOn('r.project_id').select('r.project_id', 'r.submitted_at', 'd.note')
+      .orderBy('r.project_id').orderBy('r.submitted_at', 'desc').orderBy('r.report_id', 'desc') : [];
+    const latest = new Map(updates.map(update => [update.project_id, update]));
+    return projects.map(project => {
+      const update = latest.get(project.project_id);
+      return { id: String(project.project_id), name: project.project_name, description: project.description || '',
+        nextStep: project.next_step || '', status: normalizeProjectStatus(project.project_status),
+        pillar: displayPillarName(project.pillar_name), category: project.pillar_name || '',
+        location: [project.city_or_village, project.region_or_island].filter(Boolean).join(', ') || project.country || 'Location unavailable',
+        province: project.region_or_island, update, lastSubmitted: update?.submitted_at
+          ? new Date(update.submitted_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }) : 'No approved updates',
+        budget: 0, spent: 0, employees: [] };
+    });
+}
+function requireViewer(req, res, next) {
+  if (!res.locals.localDemo) return requireWorkspaceAccess(req, res, next);
+  if (!res.locals.viewerUser) return res.locals.demoUser || res.locals.fieldUser ? accessDenied(req, res) : res.redirect('/login');
+  if (!req.app.locals.db) return res.sendStatus(503);
+  res.set('Cache-Control', 'no-store');
+  return next();
+}
+router.get('/my-projects', requireViewer, async (req, res, next) => {
+  try {
+    const allProjects = await viewerProjects(req.app.locals.db, res.locals.viewerUser.userId);
+    const projectTypes = [...new Set(allProjects.map(project => project.pillar).filter(Boolean))].sort();
+    const selectedType = projectTypes.includes(req.query.type) ? req.query.type : '';
+    const selectedStatus = ['Planning', 'In progress', 'Completed', 'On hold', 'Cancelled'].includes(req.query.status) ? req.query.status : '';
+    const searchQuery = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
+    const selectedSort = req.query.sort === 'name' ? 'name' : 'recent';
+    const visible = allProjects.filter(project => (!selectedType || project.pillar === selectedType) && (!selectedStatus || project.status === selectedStatus)
+      && [project.name, project.location, project.description].join(' ').toLowerCase().includes(searchQuery.toLowerCase()));
+    visible.sort((a, b) => selectedSort === 'name' ? a.name.localeCompare(b.name)
+      : (new Date(b.update?.submitted_at || 0) - new Date(a.update?.submitted_at || 0)) || a.name.localeCompare(b.name));
+    return res.render('admin/projects', { title: 'Projects', workspaceDescription: 'Explore the projects assigned to you and their latest updates.',
+      readOnly: true, liveData: true, preview: false, projects: visible, allProjects, projectTypes, employeeProfiles: [],
+      activeProjectCount: allProjects.filter(project => !['Completed', 'Cancelled'].includes(project.status)).length,
+      completedProjects: allProjects.filter(project => project.status === 'Completed'), selectedType, selectedStatus, searchQuery, selectedSort, selectedLocation: '' });
+  } catch (error) { return next(error); }
+});
+router.get('/my-projects/:id', requireViewer, async (req, res, next) => {
+  try {
+    const project = (await viewerProjects(req.app.locals.db, res.locals.viewerUser.userId)).find(item => item.id === req.params.id);
+    if (!project) return res.status(404).render('errors/message', { title: 'Project not found', message: 'We could not find that project.' });
+    return res.render('auth/project-detail', { title: project.name, workspaceDescription: 'Review the latest progress on your assigned project.', readOnly: true, project });
+  } catch (error) { return next(error); }
+});
+router.post(['/profile', '/field/profile'], requireWorkspaceAccess, async (req, res, next) => {
   res.set('Cache-Control', 'no-store');
   const { email, currentPassword, newPassword, confirmPassword } = req.body || {};
-  const renderError = (status, message) => res.status(status).render('auth/profile', {
+  const renderError = (status, message) => res.status(status).render(res.locals.demoUser ? 'auth/profile' : 'auth/profile-simple', {
     title: 'My Profile', profileMessage: '', profileError: message,
     settingsAvailable: Boolean(localAdminDatabase(req.app) && req.session.adminUserId),
   });
@@ -418,7 +480,7 @@ router.post('/profile', requireWorkspaceAccess, async (req, res, next) => {
   if (!db || !req.session.adminUserId) return renderError(403, 'Account changes are available after signing in with a database-backed staff account.');
   try {
     await updateAccountSettings(db, req.session.adminUserId, { email, currentPassword, newPassword });
-    return res.redirect(303, '/profile?updated=1');
+    return res.redirect(303, `${req.path === '/field/profile' ? '/field/profile' : '/profile'}?updated=1`);
   } catch (error) {
     if (error.status) return renderError(error.status, error.message);
     return next(error);
@@ -479,7 +541,8 @@ async function projectCreationActor(req, db) {
   const actor = await db('user_account as account')
     .join('user_role as access', 'access.user_id', 'account.user_id')
     .join('role', 'role.role_id', 'access.role_id')
-    .where({ 'account.user_id': actorId, 'account.account_status': 'Active', 'role.role_name': 'Leadership / Administrator' })
+    .where({ 'account.user_id': actorId, 'account.account_status': 'Active' })
+    .whereIn('role.role_name', ['Leadership / Administrator', 'Tech/Admin Staff', 'Board Member'])
     .whereNull('account.removed_at').first('account.user_id');
   return actor?.user_id || null;
 }

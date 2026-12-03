@@ -7,8 +7,10 @@ class ReportError extends Error { constructor(message, status = 400) { super(mes
 function parseReport(body) {
   const date = typeof body.visit_date === 'string' ? body.visit_date : '';
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date + 'T00:00:00Z')) || new Date(date + 'T00:00:00Z').toISOString().slice(0, 10) !== date) throw new ReportError('Enter a valid visit date.');
+  const report_type = body.report_type || 'general';
+  if (!['general', 'financial'].includes(report_type)) throw new ReportError('Choose a valid report type.');
   const note = typeof body.note === 'string' ? body.note.trim() : '';
-  if (!note || note.length > 2000) throw new ReportError('Enter a note of up to 2,000 characters.');
+  if ((report_type === 'general' && !note) || note.length > 2000) throw new ReportError('Enter a note of up to 2,000 characters.');
   const number = (name, max, integer = false) => {
     const value = body[name];
     if (value === '' || value === undefined) return null;
@@ -26,7 +28,18 @@ function parseReport(body) {
   const latitude = coordinate('latitude', 90), longitude = coordinate('longitude', 180);
   if ((latitude === null) !== (longitude === null)) throw new ReportError('Enter both latitude and longitude, or leave both blank.');
   if (!/^[1-9]\d{0,9}$/.test(body.project_id || '') || Number(body.project_id) > 2147483647) throw new ReportError('Choose a project.');
-  return { project_id: Number(body.project_id), beneficiary_count: number('beneficiary_count', 2147483647, true), visit_date: date, note, employee_count: number('employee_count', 2147483647, true), hours_worked: number('hours_worked', 9999999999.99), monthly_revenue: number('monthly_revenue', 999999999999.99), students_assigned, students_attended, latitude, longitude, child_consent_obtained: body.child_consent_obtained === 'on' };
+  let expense_items = [], expense_currency = null;
+  if (report_type === 'financial') {
+    expense_currency = String(process.env.WORKSPACE_CURRENCY_CODE || 'USD').toUpperCase();
+    if (!/^[A-Z]{3}$/.test(expense_currency) || (body.expense_currency && body.expense_currency !== expense_currency)) throw new ReportError('The project currency has changed. Reopen the report before submitting.');
+    try { expense_items = JSON.parse(body.expense_items || '[]'); } catch { throw new ReportError('Enter valid expense items.'); }
+    if (!Array.isArray(expense_items) || !expense_items.length || expense_items.length > 20) throw new ReportError('Add between 1 and 20 expenses.');
+    expense_items = expense_items.map(item => {
+      if (!item || typeof item.name !== 'string' || !item.name.trim() || item.name.trim().length > 120 || typeof item.amount !== 'string' || !/^\d{1,10}(?:\.\d{1,2})?$/.test(item.amount) || Number(item.amount) <= 0) throw new ReportError('Enter an item name and a valid amount greater than zero for each expense.');
+      return {name:item.name.trim(), amount:item.amount};
+    });
+  }
+  return { report_type, expense_currency, expense_items, project_id: Number(body.project_id), beneficiary_count: report_type === 'general' ? number('beneficiary_count', 2147483647, true) : null, visit_date: date, note: report_type === 'general' ? note : '', employee_count: report_type === 'general' ? number('employee_count', 2147483647, true) : null, hours_worked: report_type === 'general' ? number('hours_worked', 9999999999.99) : null, monthly_revenue: report_type === 'general' ? number('monthly_revenue', 999999999999.99) : null, students_assigned: report_type === 'general' ? students_assigned : null, students_attended: report_type === 'general' ? students_attended : null, latitude: report_type === 'general' ? latitude : null, longitude: report_type === 'general' ? longitude : null, child_consent_obtained: report_type === 'general' && body.child_consent_obtained === 'on' };
 }
 async function prepareFiles(files) {
   const prepared = [];
@@ -64,7 +77,7 @@ async function projects(db, actor) {
   return query;
 }
 async function listReports(db, actor, all = false, projectId = null) {
-  let q = db('field_report as r').join('field_report_detail as d', 'd.report_id', 'r.report_id').join('project as p', 'p.project_id', 'r.project_id').select('r.report_id','r.report_status','r.submitted_at',db.raw("to_char(d.visit_date, 'YYYY-MM-DD') as visit_date"),'p.project_name').orderBy('r.report_id','desc').limit(100);
+  let q = db('field_report as r').join('field_report_detail as d', 'd.report_id', 'r.report_id').join('project as p', 'p.project_id', 'r.project_id').select('r.report_id','r.report_status','r.submitted_at','d.report_type',db.raw("to_char(d.visit_date, 'YYYY-MM-DD') as visit_date"),'p.project_name').orderBy('r.report_id','desc').limit(100);
   if (!all) q = q.where('r.user_id', actor.id);
   if (projectId !== null) q = q.where('r.project_id', projectId);
   return q;
@@ -110,11 +123,12 @@ async function getReport(db, actor, id, all = false) {
   const report = await q.first();
   if (!report) throw new ReportError('This report could not be found.', 404);
   let photos;
-  [report.edits, report.attachments, report.reviews, photos] = await Promise.all([
+  [report.edits, report.attachments, report.reviews, photos, report.expense_items] = await Promise.all([
     db('field_report_edit as e').leftJoin('user_account as u','u.user_id','e.edited_by').where('e.report_id',id).select('e.edited_at','e.actor_source','u.first_name','u.last_name').orderBy('e.edit_id','desc'),
     db('field_report_attachment').select('attachment_id','kind','file_name').where('report_id', id).orderBy('attachment_id'),
     db('review').select('review_status','review_notes','review_date').where('report_id', id).orderBy('review_date','desc').orderBy('review_id','desc'),
-    fieldPhotos.listPhotos(db,id)
+    fieldPhotos.listPhotos(db,id),
+    db('field_report_expense').select({name:'item_name',amount:'amount'}).where('report_id',id).orderBy('position')
   ]);
   report.attachments.push(...photos);
   return report;
@@ -129,10 +143,11 @@ async function saveReport(db, actor, id, body, files, options = {}) {
   return db.transaction(async trx => {
     let existing;
     if (id) {
-      existing = await trx('field_report as r').join('field_report_detail as d', 'd.report_id','r.report_id').select('r.*').where({ 'r.report_id': id, 'r.user_id': actor.id }).forUpdate().first();
+      existing = await trx('field_report as r').join('field_report_detail as d', 'd.report_id','r.report_id').select('r.*','d.report_type').where({ 'r.report_id': id, 'r.user_id': actor.id }).forUpdate().first();
       if (!existing) throw new ReportError('This report could not be found.', 404);
       if (!['Submitted','Returned'].includes(existing.report_status)) throw new ReportError('This report can no longer be edited.', 409);
       if (String(existing.updated_at.getTime()) !== body.version) throw new ReportError('This report changed since you opened it. Reload it before editing.', 409);
+      if (existing.report_type !== data.report_type) throw new ReportError('A report’s type cannot be changed.');
       if (existing.project_id !== data.project_id) throw new ReportError('A report’s project cannot be changed.');
     }
     const availableProjects = await projects(trx, actor);
@@ -149,7 +164,7 @@ async function saveReport(db, actor, id, body, files, options = {}) {
     if (kept.length + prepared.length > 10) throw new ReportError('A report can have at most 10 attachments.');
     if (data.child_consent_obtained && ![...kept,...prepared].some(f => f.kind === 'child_consent')) throw new ReportError('Please upload the child consent form in addition to any photos.');
     if (!data.child_consent_obtained && [...kept,...prepared].some(f => f.kind === 'child_consent')) throw new ReportError('Select Obtained Child Consent Form or remove the consent document.');
-    const { project_id, beneficiary_count, ...detail } = data;
+    const { project_id, beneficiary_count, expense_items, ...detail } = data;
     if (id) {
       await trx('field_report').where('report_id',id).update({ beneficiary_count, report_status:'Submitted', submitted_at: trx.fn.now(), updated_at: trx.fn.now() });
       await trx('field_report_detail').where('report_id',id).update(detail);
@@ -165,6 +180,8 @@ async function saveReport(db, actor, id, body, files, options = {}) {
       }
       await trx('field_report_detail').insert({report_id:id,...detail,created_by_verified:actor.source === 'verified'});
     }
+    await trx('field_report_expense').where('report_id', id).delete();
+    if (expense_items.length) await trx('field_report_expense').insert(expense_items.map((item, position) => ({report_id:id, item_name:item.name, amount:item.amount, position})));
     for (let index=0; index<prepared.length; index++) {
       const file=prepared[index];
       if (file.kind === 'photo') await fieldPhotos.insertPhoto(trx,storage,id,actor,operationId,index,file);
@@ -226,7 +243,7 @@ async function reviewProjectReports(db, actor, projectId) {
     .join('user_account as u', 'u.user_id', 'r.user_id')
     .where('r.project_id', projectId)
     .where('r.report_status', 'Submitted')
-    .select('r.report_id', 'r.report_status', 'r.submitted_at', 'r.beneficiary_count',
+    .select('r.report_id', 'r.report_status', 'r.submitted_at', 'r.beneficiary_count', 'd.report_type',
       'u.first_name', 'u.last_name', db.raw("to_char(d.visit_date, 'YYYY-MM-DD') as visit_date"))
     .orderBy('r.submitted_at', 'desc').orderBy('r.report_id', 'desc');
 }
@@ -253,8 +270,9 @@ async function reviewReport(db, actor, reportId, decision, note) {
   const reviewNotes = typeof note === 'string' ? note.trim().slice(0, 1000) : '';
   if (status === 'Returned' && !reviewNotes) throw new ReportError('Add a short note explaining what needs revision.');
   await db.transaction(async trx => {
-    const report = await trx('field_report').where({ report_id: Number(reportId), report_status: 'Submitted' }).forUpdate().first('report_id');
+    const report = await trx('field_report').where({ report_id: Number(reportId), report_status: 'Submitted' }).forUpdate().first('report_id', 'user_id');
     if (!report) throw new ReportError('This report is no longer waiting for review. Refresh the page.', 409);
+    if (report.user_id === actor.id) throw new ReportError('You cannot review your own report.', 403);
     await trx('review').insert({ report_id: Number(reportId), reviewer_id: actor.id, review_status: status, review_notes: reviewNotes || null });
     await trx('field_report').where('report_id', Number(reportId)).update({ report_status: status });
   });

@@ -88,6 +88,7 @@
   }
   function versionCard(title,fields,files) {
     const card=el('div','','sync-version');card.append(el('h4',title));
+    if (fields?.report_type === 'financial') { let items=[]; try { items=typeof fields.expense_items === 'string' ? JSON.parse(fields.expense_items) : fields.expense_items || []; } catch {} card.append(el('p',`Report type: Financial`),el('p',`Report date: ${fields.visit_date || 'Not provided'}`)); for (const item of items) card.append(el('p',`${item.name}: ${fields.expense_currency || 'USD'} ${item.amount}`)); card.append(el('p',`Attachments: ${files?.length ? files.map(file=>file.name || file.file_name).join(', ') : 'None'}`)); return card; }
     const labels={visit_date:'Visit date',beneficiary_count:'People served',note:'Note',students_assigned:'Students assigned',students_attended:'Students attended',employee_count:'Employees',hours_worked:'Hours',monthly_revenue:'Monthly revenue (SBD)',latitude:'Latitude',longitude:'Longitude',child_consent_obtained:'Child consent form'};
     for(const [key,label] of Object.entries(labels)) {let value=fields?.[key]; if(key==='child_consent_obtained') value=value===true || value==='on'?'Yes':'No';card.append(el('p',`${label}: ${value === null || value === undefined || value === '' ? 'Not provided' : value}`));}
     card.append(el('p',`Attachments: ${files?.length ? files.map(file=>file.name || file.file_name).join(', ') : 'None'}`));return card;
@@ -131,21 +132,21 @@
     });actions.append(later);section.append(actions);conflicts.append(section);
   }
   async function refreshSnapshot() {
-    let after=0,projects=[],all=[];
+    let after=0,projects=[],all=[],currencyCode='USD';
     do {
       const page=await request(`/field/reporting/sync/snapshot?after=${after}`);
       if(page.scope!=='local-demo' || page.version!==5 || !Array.isArray(page.reports)) throw new Error('Could not refresh reports.');
-      if(after===0) projects=page.projects;
+      if(after===0) { projects=page.projects; currencyCode=page.currencyCode || 'USD'; }
       all.push(...page.reports);after=page.next || 0;
     } while(after);
-    const config={scope:'local-demo',version:5,projects,reports:all,completeSnapshot:true};
+    const config={scope:'local-demo',version:5,projects,reports:all,currencyCode,completeSnapshot:true};
     await local.transact('settings','readwrite',store=>store.put(config,'projects'));
     const target=document.querySelector('#server-reports');
     if(target) {
       target.replaceChildren();
       const visible=all.filter(report=>!local.projectId || String(report.project_id)===local.projectId);
       if(!visible.length) target.append(el('p','No reports yet.'));
-      else {const list=el('ul','','report-list');for(const report of [...visible].reverse()) {const item=el('li','');item.dataset.serverReportId=report.report_id;const link=el('a','');link.href=`/field/reporting/${report.report_id}${local.projectId ? `?project=${local.projectId}` : ''}`;link.append(el('strong',report.project_name),el('span',`${report.visit_date} · ${report.report_status}`));item.append(link);list.append(item);}target.append(list);}
+      else {const list=el('ul','','report-list');for(const report of [...visible].reverse()) {const item=el('li','');item.dataset.serverReportId=report.report_id;const link=el('a','');link.href=`/field/reporting/${report.report_id}${local.projectId ? `?project=${local.projectId}` : ''}`;link.append(el('strong',report.project_name),el('span',`${report.report_type === 'financial' ? 'Financial · ' : ''}${report.visit_date} · ${report.report_status}`));item.append(link);list.append(item);}target.append(list);}
     }
     await local.renderReports();
   }

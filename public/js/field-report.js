@@ -21,7 +21,7 @@
   let prepared = false;
   form.addEventListener('submit', async event => {
     if (event.defaultPrevented || prepared || !window.DataTransfer || !window.createImageBitmap) return;
-    const inputs = [...form.querySelectorAll('input[type=file]')].filter(input => !input.disabled);
+    const inputs = [...form.querySelectorAll('input[type=file]')].filter(input => !(input.matches?.(':disabled') ?? input.disabled));
     if (!inputs.some(input => [...input.files].some(file => file.type.startsWith('image/')))) return;
     event.preventDefault();
     const button = form.querySelector('[type=submit]'); button.disabled = true; button.textContent = 'Preparing photos…';

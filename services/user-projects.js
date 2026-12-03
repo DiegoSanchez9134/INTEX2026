@@ -20,7 +20,7 @@ async function updateUserProjects(db, actor, userId, rawProjects) {
     if (!await actorHasPermission(trx, actor, 'Manage access') || !await actorHasPermission(trx, actor, 'Manage assignments')) throw new UserError('Your account must have permission to manage users and assignments.', 403);
     if (!await trx('user_account').where('user_id', userId).whereNull('removed_at').first('user_id')) throw new UserError('The account could not be found.', 404);
     const roleNames = (await trx('user_role as ur').join('role as r', 'r.role_id', 'ur.role_id').where('ur.user_id', userId).select('r.role_name')).map(row => row.role_name);
-    if (!canAssignProjects(roleNames)) throw new UserError('Project assignments are only available for staff and board members.', 403);
+    if (!canAssignProjects(roleNames)) throw new UserError('This account cannot be assigned to projects.', 403);
     const found = desired.length ? await trx('project').select('project_id').whereIn('project_id', desired) : [];
     if (found.length !== desired.length) throw new UserError('One or more selected projects no longer exist.');
     const current = await trx('worker_project_assignment').select('assignment_id', 'project_id').where({ user_id: userId, assignment_status: 'Active' });

@@ -415,7 +415,8 @@
   font-weight: 700;
 }
 
-.auth-form input:not([type="checkbox"]) {
+.auth-form input:not([type="checkbox"]),
+.auth-form select {
   width: 100%;
   margin: 4px 0 16px;
   padding: 10px 12px;

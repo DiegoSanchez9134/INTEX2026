@@ -1,5 +1,5 @@
-const CACHE = 'srca-field-offline-v11';
-const SHELL = ['/field-offline-shell.html','/css/field-offline.css','/css/field-detail.css','/js/field-offline.js','/js/report-education.js','/js/field-sync.js'];
+const CACHE = 'srca-field-offline-v12';
+const SHELL = ['/field-offline-shell.html','/css/field-offline.css','/css/field-detail.css','/js/field-offline.js','/js/report-type.js','/js/report-education.js','/js/field-sync.js'];
 self.addEventListener('install', event => event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener('activate', event => event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith('srca-field-offline-') && key !== CACHE).map(key => caches.delete(key)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', event => {
