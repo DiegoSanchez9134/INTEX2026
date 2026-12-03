@@ -87,6 +87,11 @@ test('workspace access fails closed in production and reference files are not pu
   assert.equal((await fetch(base + '/health/live')).status, 200);
   assert.equal((await fetch(base + '/health/ready')).status, 503);
 });
+test('brand uses the configured CDN and falls back to local assets', async () => {
+  const template = path.join(__dirname, '../views/partials/brand.ejs');
+  assert.match(await ejs.renderFile(template, {}), /src="\/images\/mark.svg"/);
+  assert.match(await ejs.renderFile(template, { assetCdnUrl: 'https://cdn.example.test' }), /src="https:\/\/cdn\.example\.test\/images\/mark.svg"/);
+});
 test('workspace templates render with their locked navigation', async () => {
   const cases = [
     ['admin/overview', '/admin', ['Overview', 'Projects', 'Statistics', 'Finances', 'User Management', 'Partner Inquiries', 'Edit Page', 'Communications', 'My Profile']],
