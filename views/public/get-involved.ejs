@@ -28,8 +28,8 @@ const errorFor = field => include('../partials/inquiry-error', { field, error: e
 <h2 id="inquiry-heading"><% if (typeof content['inquiry-title'] === 'string') { %><%= content['inquiry-title'] %><% } else { %>Start a conversation<% } %></h2>
 <p class="section-lead"><% if (typeof content['inquiry'] === 'string') { %><%= content['inquiry'] %><% } else { %>Tell us how you’d like to help. The SRCA team will follow up to talk through what might be a good fit.<% } %></p>
 <form class="inquiry-form" method="post" action="/get-involved/inquiries#inquiry" data-inquiry-form>
-  <% const canSubmitInquiry = typeof inquiryCsrf !== 'undefined' && inquiryCsrf; %>
-  <% if (canSubmitInquiry) { %><input type="hidden" name="csrf" value="<%= inquiryCsrf %>"><% } %>
+  <% const canSubmitInquiry = typeof inquiryEnabled !== 'undefined' && inquiryEnabled; %>
+  <% if (inquiryCsrf) { %><input type="hidden" name="csrf" value="<%= inquiryCsrf %>"><% } %>
   <% if (typeof inquiryStatus !== 'undefined' && inquiryStatus) { %>
     <p class="form-status" role="status"><%= inquiryStatus %></p>
   <% } else if (!canSubmitInquiry) { %><p class="form-status" role="status">Inquiry submissions are temporarily unavailable.</p><% } %>
