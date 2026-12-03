@@ -13,6 +13,8 @@ const { demoSession } = require('./middleware/demo-session');
 
 const app = express();
 
+app.locals.assetCdnUrl = process.env.ASSET_CDN_URL || '';
+
 const { createDatabase, LOOPBACK_HOSTS } = require('./config/database');
 
 app.set('view engine', 'ejs');
