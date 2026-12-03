@@ -1,5 +1,5 @@
 <%- include('head') %>
-<% const mockWorkspace = path.startsWith('/dev/'); const previewTargets = {'/admin/projects':'/dev/projects','/admin/statistics':'/dev/statistics','/admin/finances':'/dev/finances'}; %>
+<% const mockWorkspace = path.startsWith('/dev/'); const previewTargets = {'/admin/projects':'/dev/projects','/admin/statistics':'/dev/statistics','/admin/finances':'/dev/finances','/admin/donors':'/dev/donors'}; %>
 <div class="workspace">
   <aside class="sidebar">
     <%- include('brand') %>
@@ -9,7 +9,6 @@
         ['/admin', 'Overview'],
         ['/admin/projects', 'Projects'],
         ['/admin/statistics', 'Statistics'],
-        ['/admin/finances', 'Finances'],
         ['/admin/users', 'User Management'],
         ['/admin/partner-inquiries', 'Partner Inquiries'],
         ['/admin/content', 'Edit Page'],

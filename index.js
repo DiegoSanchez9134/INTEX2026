@@ -38,6 +38,7 @@ app.get('/health/live', (req, res) => res.json({ status: 'ok' }));
 
 // One configured pool is shared by database-backed services.
 const db = createDatabase();
+app.locals.db = db;
 
 // This prototype directory is available only with an explicit opt-in and a local database.
 if (process.env.LOCAL_USER_DIRECTORY === 'true' && app.get('env') === 'development' &&
