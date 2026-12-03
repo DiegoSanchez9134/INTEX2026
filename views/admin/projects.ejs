@@ -5,7 +5,7 @@
   <div><p class="eyebrow">PROGRAM OVERVIEW</p><h2>Projects and community programs</h2><p>Explore active work, recent field updates, and the people coordinating each project.</p></div>
   <div class="project-counts"><span class="project-count"><strong><%= activeProjectCount || 0 %></strong> active projects</span><span class="project-count completed-count"><strong><%= completedProjects.length %></strong> completed projects</span></div>
 </section>
-<% if (!hasLiveData) { %><div class="project-create-action"><a class="create-project-button" href="/dev/projects/new"><span aria-hidden="true">＋</span> Create project</a></div><% } %>
+<div class="project-create-action"><a class="create-project-button" href="<%= hasLiveData ? '/admin/projects/new' : '/dev/projects/new' %>"><span aria-hidden="true">＋</span> Create project</a></div>
 <form class="project-filters" method="get" action="<%= isPreview ? '/dev/projects' : '/admin/projects' %>">
   <label>Search projects<input type="search" name="q" value="<%= searchQuery || '' %>" placeholder="Name, location, or keyword"></label>
   <label>Project type<select name="type"><option value="">All types</option><% (projectTypes || []).forEach(category => { %><option value="<%= category %>" <%= selectedType === category ? 'selected' : '' %>><%= category === 'WATER & SANITATION' ? 'Water & sanitation' : category.charAt(0) + category.slice(1).toLowerCase() %></option><% }) %></select></label>

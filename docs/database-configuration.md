@@ -33,6 +33,8 @@ If User Management says the directory is unavailable, check that the directory f
 
 The app does not connect to PostgreSQL automatically. If you do not have database credentials, omit the `DATABASE_*` settings and the local admin pages use fictional sample data. To work with a partner's database, request credentials through your team's approved secret-sharing method and add them to your private `.env.local` file.
 
+Database-backed project creation records its creator. Sign in with an active database-backed administrator account, or, for localhost development using the demo login, set `LOCAL_PROJECT_ACTOR_ID` to an active administrator's `user_id` in `.env.local`. Never use a field worker's ID. Apply `migrations/013_allow_planning_project_drafts.sql` to the database before using name-only Planning drafts; it allows a draft to be saved before its pillar is chosen.
+
 On AWS, set the same variables in the runtime environment and provide the password through the deployment's secret management. Network routing, security groups and the database login must allow the app to connect. `/health/ready` executes `SELECT 1`; it confirms connectivity only, not the schema, permissions, or the health of every feature.
 
 The supplied schema must already be installed. Apply SQL migrations deliberately in order to the target database after reviewing them and taking an appropriate backup. The app does not automatically run migrations or insert seed data. `migrations/001_case_insensitive_account_email.sql` adds a normalized email uniqueness index and stops if existing emails conflict.
