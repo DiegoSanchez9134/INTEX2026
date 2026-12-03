@@ -70,6 +70,14 @@ if (accountForm) {
     password.type = showPassword.checked ? 'text' : 'password';
   });
 
+  if (accountForm.hasAttribute('data-login-form')) {
+    accountForm.addEventListener('keydown', event => {
+      if (event.key !== 'Enter' || event.isComposing || event.repeat || !event.target.matches('input')) return;
+      event.preventDefault();
+      accountForm.requestSubmit(accountForm.querySelector('button[type="submit"]'));
+    });
+  }
+
   if (accountForm.hasAttribute('data-account-preview')) {
     const feedback = accountForm.querySelector('[role="status"]');
     accountForm.addEventListener('submit', event => {
