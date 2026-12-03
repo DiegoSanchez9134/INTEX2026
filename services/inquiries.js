@@ -97,15 +97,31 @@ async function saveInquiry(db, id, input, options = {}) {
     if (pillars.length && (await trx('pillar').whereIn('pillar_id', pillars).count('pillar_id as count').first()).count != pillars.length) throw new InquiryError('One or more selected pillars no longer exist.');
     if (id) { delete fields.inquiry_status; delete fields.notes; await trx('inquiry').where('inquiry_id', id).update(fields); }
     else id = (await trx('inquiry').insert({ ...fields, source_page: options.publicSubmission ? '/get-involved' : 'admin' }).returning('inquiry_id'))[0].inquiry_id;
-    // A missing or unavailable screening schema must not roll back the inquiry.
+    const creatingPublic = options.publicSubmission && !existing;
+
+    // A screening failure must not roll back the inquiry.
     try {
       await trx.transaction(async savepoint => {
-        await savepoint('inquiry_screening').insert({ inquiry_id: id, state: 'pending' }).onConflict('inquiry_id').merge({ state: 'pending', risk: 'Unscreened', report: '{}', screened_at: null, lease_id: null, lease_until: null, updated_at: savepoint.fn.now() });
+        await savepoint('inquiry_screening')
+          .insert({ inquiry_id: id, state: 'pending' })
+          .onConflict('inquiry_id')
+          .merge({
+            state: 'pending',
+            risk: 'Unscreened',
+            report: '{}',
+            screened_at: null,
+            lease_id: null,
+            lease_until: null,
+            updated_at: savepoint.fn.now()
+          });
       });
-    } catch (error) { console.error('Could not queue inquiry screening:', error.code || error.name); }
-    await trx('inquiry_pillar').where('inquiry_id', id).delete();
+    } catch (error) {
+      console.error('Could not queue inquiry screening:', error.code || error.name);
+    }
+
+    if (!creatingPublic) await trx('inquiry_pillar').where('inquiry_id', id).delete();
     if (pillars.length) await trx('inquiry_pillar').insert(pillars.map(pillar_id => ({ inquiry_id: id, pillar_id })));
-    const current = await trx('inquiry_support').where('inquiry_id', id).select('inquiry_support_id', 'support_type');
+    const current = creatingPublic ? [] : await trx('inquiry_support').where('inquiry_id', id).select('inquiry_support_id', 'support_type');
     const removed = current.filter(row => !support.includes(row.support_type)).map(row => row.inquiry_support_id);
     if (removed.length) await trx('inquiry_support').whereIn('inquiry_support_id', removed).delete();
     const added = support.filter(type => !current.some(row => row.support_type === type));

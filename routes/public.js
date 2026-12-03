@@ -29,22 +29,51 @@ for (const [url, pageKey, view, title] of [
     res.render(view, { title, publishedContent });
   });
 }
+function inquiryAccess(req, res) {
+  if (res.locals.localDemo && req.app.locals.localInquiriesDb) {
+    return { db: req.app.locals.localInquiriesDb, local: true };
+  }
+  if (process.env.PUBLIC_INQUIRIES_ENABLED !== 'true' || !req.app.locals.db) return {};
+  const origin = process.env.PUBLIC_INQUIRY_ORIGIN;
+  try {
+    const url = new URL(origin);
+    // Require a single serialized HTTP(S) origin, without credentials or a path.
+    if (!['https:', 'http:'].includes(url.protocol) || url.origin !== origin) return {};
+    return { db: req.app.locals.db, origin };
+  } catch { return {}; }
+}
+
+function matchesInquiryOrigin(req, origin) {
+  const supplied = req.get('Origin');
+  if (supplied !== undefined) return supplied === origin;
+  const referer = req.get('Referer');
+  if (typeof referer !== 'string' || !/^https?:\/\/[^/?#]/i.test(referer) || /[\s\\]/.test(referer)) return false;
+  try {
+    const url = new URL(referer);
+    return !url.username && !url.password && url.origin === origin;
+  } catch { return false; }
+}
+
 async function renderInquiry(req, res, status, inquiryStatus, answers = {}, fieldErrors = {}) {
+  res.set('Cache-Control', 'no-store');
   const publishedContent = await pageContent(req, res, 'involved');
   let inquiryCsrf = null;
+  let inquiryEnabled = false;
   let pillarOptions = [];
-  if (res.locals.localDemo && req.app.locals.localInquiriesDb) {
+  const access = inquiryAccess(req, res);
+  if (access.db) {
     try {
-      const pillars = await listPillars(req.app.locals.localInquiriesDb);
+      const pillars = await listPillars(access.db);
       pillarOptions = pillars.map(pillar => [String(pillar.pillar_id), pillar.pillar_name]);
-      inquiryCsrf = tokenFor(req);
+      if (access.local) inquiryCsrf = tokenFor(req);
+      inquiryEnabled = true;
     } catch (error) {
       console.error('Inquiry form unavailable:', error.code || error.name);
     }
   }
   return res.status(status).render('public/get-involved', {
     title: 'Get Involved', publishedContent, inquiryStatus, answers, fieldErrors,
-    inquiryTypes, countries, pillarOptions, supportTypes, inquiryCsrf,
+    inquiryTypes, countries, pillarOptions, supportTypes, inquiryCsrf, inquiryEnabled,
   });
 }
 
@@ -56,13 +85,14 @@ router.get('/get-involved', (req, res) => {
 router.post(['/get-involved', '/get-involved/inquiries'], async (req, res) => {
   res.set('Cache-Control', 'no-store');
   const answers = req.body ?? {};
-  const { localInquiriesDb: db } = req.app.locals;
+  const { db, local, origin } = inquiryAccess(req, res);
   const ajax = req.get('X-Requested-With') === 'XMLHttpRequest';
   const errorResponse = (status, message, fields) => ajax
     ? res.status(status).json({ error: message, fields })
     : renderInquiry(req, res, status, message, answers, fields);
-  if (!res.locals.localDemo || !db) return errorResponse(503, 'Inquiry submissions are temporarily unavailable. Please try again later.');
-  if (!validToken(req)) return errorResponse(403, 'Your form expired. Please try again.');
+  if (!db) return errorResponse(503, 'Inquiry submissions are temporarily unavailable. Please try again later.');
+  if (local && !validToken(req)) return errorResponse(403, 'Your form expired. Please try again.');
+  if (!local && !matchesInquiryOrigin(req, origin)) return errorResponse(403, 'Reload the form on the SRCA website and try again.');
 
   try {
     const pillars = await listPillars(db);

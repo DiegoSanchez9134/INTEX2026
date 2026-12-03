@@ -4,8 +4,9 @@ const knex = require('knex');
 const app = require('../index');
 const testDb = process.env.SRCA_INQUIRY_TEST_DB;
 
-test('inquiry submission and management use PostgreSQL', { skip: !testDb }, async () => {
+test('inquiry submission and management use PostgreSQL', { skip: !testDb }, async t => {
   assert.match(testDb, /^srca_inquiry_test_[a-f0-9]+$/);
+  assert.ok(['127.0.0.1', 'localhost', '::1'].includes(process.env.SRCA_TEST_PG_HOST || '127.0.0.1'));
   const db = knex({ client: 'pg', connection: { host: process.env.SRCA_TEST_PG_HOST || '127.0.0.1', port: Number(process.env.SRCA_TEST_PG_PORT || 5432), user: process.env.SRCA_TEST_PG_USER || 'postgres', password: process.env.SRCA_TEST_PG_PASSWORD, database: testDb } });
   let server;
   try {
@@ -15,6 +16,104 @@ test('inquiry submission and management use PostgreSQL', { skip: !testDb }, asyn
     const migration = require('node:fs').readFileSync(require('node:path').join(__dirname, '../migrations/004_inquiry_notes_and_unresolved.sql'), 'utf8');
     await db.raw(migration);
     await db.raw(migration);
+    await t.test('anonymous deployed submissions use only the 003/004 schema', async () => {
+      const previous = { env: app.get('env'), db: app.locals.db,
+        enabled: process.env.PUBLIC_INQUIRIES_ENABLED, origin: process.env.PUBLIC_INQUIRY_ORIGIN };
+      const origin = 'https://solomonrca.4-11.is404.net';
+      const [{ pillar_id }] = await db('pillar').insert({ pillar_name: 'Public test pillar' }).returning('pillar_id');
+      app.set('env', 'production');
+      app.locals.db = db;
+      const deployed = app.listen(0);
+      await new Promise(resolve => deployed.once('listening', resolve));
+      const base = `http://127.0.0.1:${deployed.address().port}`;
+      const entry = new URLSearchParams({ first_name: 'Anonymous', last_name: 'Visitor', email: 'deployed@example.test',
+        inquiry_type: 'business', country: 'BZ', inquiry_message: 'Public integration test', contact_consent: 'on',
+        pillars: String(pillar_id), support_types: 'Partnership', inquiry_status: 'Converted', source_page: '/admin' });
+      const post = (path, headers = {}, body = entry) => fetch(base + path, { method: 'POST',
+        headers: { 'X-Requested-With': 'XMLHttpRequest', ...headers }, body, redirect: 'manual' });
+      const snapshot = async () => Promise.all(['inquiry', 'inquiry_pillar', 'inquiry_support', 'audit_log']
+        .map(table => db(table).count('* as count').first().then(row => Number(row.count))));
+      const before = await snapshot();
+      try {
+        delete process.env.PUBLIC_INQUIRIES_ENABLED;
+        process.env.PUBLIC_INQUIRY_ORIGIN = origin;
+        for (const setting of [undefined, 'false', 'TRUE']) {
+          if (setting === undefined) delete process.env.PUBLIC_INQUIRIES_ENABLED;
+          else process.env.PUBLIC_INQUIRIES_ENABLED = setting;
+          assert.match(await (await fetch(base + '/get-involved')).text(), /type="submit" disabled/);
+          for (const path of ['/get-involved', '/get-involved/inquiries']) assert.equal((await post(path, { Origin: origin })).status, 503);
+        }
+        process.env.PUBLIC_INQUIRIES_ENABLED = 'true';
+        for (const setting of [undefined, 'null', 'bad url', origin + '/', origin + '/path', 'ftp://example.test', 'https://user@example.test']) {
+          if (setting === undefined) delete process.env.PUBLIC_INQUIRY_ORIGIN;
+          else process.env.PUBLIC_INQUIRY_ORIGIN = setting;
+          assert.equal((await post('/get-involved', { Origin: origin })).status, 503);
+        }
+        process.env.PUBLIC_INQUIRY_ORIGIN = origin;
+        const page = await fetch(base + '/get-involved');
+        const html = await page.text();
+        assert.match(html, /Public test pillar/);
+        assert.doesNotMatch(html, /name="csrf"|type="submit" disabled/);
+        assert.equal(page.headers.get('set-cookie'), null);
+        // Express also accepts case variations, a trailing slash, and query strings.
+        for (const path of ['/get-involved', '/get-involved/inquiries', '/GET-INVOLVED/?test=1', '/GET-INVOLVED/INQUIRIES/']) {
+          for (const headers of [{}, { Origin: 'null' }, { Origin: 'bad url' }, { Origin: origin + '/' },
+            { Origin: 'https://evil.example', Referer: origin + '/get-involved' }, { Origin: '', Referer: origin },
+            { Origin: 'null', Referer: origin }, { Origin: origin + '.evil.example' },
+            { Referer: 'null' }, { Referer: 'bad url' }, { Referer: 'https://evil.example' },
+            { Referer: origin.replace('https://', 'https:///') }, { Referer: origin + '\\path' },
+            { Referer: 'https://user@solomonrca.4-11.is404.net/' }, { Origin: base, Host: 'solomonrca.4-11.is404.net' }]) {
+            assert.equal((await post(path, headers)).status, 403, `${path} ${JSON.stringify(headers)}`);
+          }
+          const invalid = new URLSearchParams(entry); invalid.set('email', 'bad');
+          assert.equal((await post(path, { Origin: origin }, invalid)).status, 422);
+        }
+        assert.deepEqual(await snapshot(), before);
+        assert.equal((await fetch(base + '/admin/partner-inquiries', { redirect: 'manual' })).status, 503);
+
+        let saved = 0;
+        for (const path of ['/get-involved', '/get-involved/inquiries']) {
+          const response = await post(path, { Origin: origin });
+          assert.equal(response.status, 200); assert.deepEqual(await response.json(), { ok: true });
+          saved++;
+          assert.deepEqual(await snapshot(), before.map(count => count + saved));
+        }
+        const response = await fetch(base + '/get-involved/inquiries/', { method: 'POST',
+          headers: { Referer: origin.replace('https:', 'HTTPS:') + '/get-involved?test=1' }, body: entry, redirect: 'manual' });
+        assert.equal(response.status, 303);
+        assert.equal(response.headers.get('location'), '/get-involved?sent=1#inquiry');
+        assert.match(await (await fetch(base + response.headers.get('location'))).text(), /Thanks\. Your inquiry was sent\./);
+        assert.deepEqual(await snapshot(), before.map(count => count + 3));
+        for (const row of await db('inquiry').where('email', 'deployed@example.test')) {
+          assert.equal(row.inquiry_status, 'Unresolved'); assert.equal(row.source_page, '/get-involved');
+          assert.equal((await db('inquiry_pillar').where('inquiry_id', row.inquiry_id).first()).pillar_id, pillar_id);
+          assert.equal((await db('inquiry_support').where('inquiry_id', row.inquiry_id).first()).support_type, 'Partnership');
+          const audit = await db('audit_log').where({ record_id: row.inquiry_id, entity_name: 'inquiry' }).first();
+          assert.equal(audit.action_type, 'Created'); assert.equal(audit.user_id, null);
+          assert.equal(audit.change_summary, 'Public inquiry submitted.');
+        }
+        // Force the final transaction step to fail; earlier inserts must roll back.
+        await db.raw("ALTER TABLE audit_log ADD CONSTRAINT reject_public_test CHECK (change_summary <> 'Public inquiry submitted.') NOT VALID");
+        const committed = await snapshot();
+        try { assert.equal((await post('/get-involved', { Origin: origin })).status, 503); }
+        finally { await db.raw('ALTER TABLE audit_log DROP CONSTRAINT reject_public_test'); }
+        assert.deepEqual(await snapshot(), committed);
+
+        app.locals.db = null;
+        assert.match(await (await fetch(base + '/get-involved')).text(), /type="submit" disabled/);
+        assert.equal((await post('/get-involved', { Origin: origin })).status, 503);
+        app.locals.db = () => { throw new Error('Database unavailable'); };
+        assert.match(await (await fetch(base + '/get-involved')).text(), /type="submit" disabled/);
+        assert.equal((await post('/get-involved/inquiries', { Origin: origin })).status, 503);
+        assert.deepEqual(await snapshot(), committed);
+      } finally {
+        app.set('env', previous.env); app.locals.db = previous.db;
+        for (const [key, value] of [['PUBLIC_INQUIRIES_ENABLED', previous.enabled], ['PUBLIC_INQUIRY_ORIGIN', previous.origin]]) {
+          if (value === undefined) delete process.env[key]; else process.env[key] = value;
+        }
+        deployed.closeAllConnections(); await new Promise(resolve => deployed.close(resolve));
+      }
+    });
     const outcomeMigration = require('node:fs').readFileSync(require('node:path').join(__dirname, '../migrations/005_inquiry_outcome.sql'), 'utf8');
     await db.raw(outcomeMigration);
     await db.raw(outcomeMigration);
@@ -49,6 +148,8 @@ test('inquiry submission and management use PostgreSQL', { skip: !testDb }, asyn
     const csrf = html.match(/name="csrf" value="([a-f0-9]{64})"/)[1];
     const entry = new URLSearchParams({ csrf, first_name: 'Public', last_name: 'Partner', email: 'person@example.test', inquiry_type: 'business', country: 'BZ', inquiry_message: 'Hello', contact_consent: 'on', pillars: String(pillar_id), support_types: 'Partnership' });
     const invalidEmail = new URLSearchParams(entry);
+    const noToken = new URLSearchParams(entry); noToken.delete('csrf');
+    assert.equal((await fetch(base + '/get-involved/inquiries', { method: 'POST', headers: { cookie: publicCookie }, body: noToken })).status, 403);
     invalidEmail.set('email', 'invalid-email');
     const invalidResponse = await fetch(base + '/get-involved/inquiries', { method: 'POST', headers: { cookie: publicCookie }, body: invalidEmail });
     assert.equal(invalidResponse.status, 422);
