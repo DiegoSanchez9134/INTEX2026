@@ -12,7 +12,7 @@
           <button class="user-button user-button-primary" type="submit"><%= user.account_status === 'Active' ? 'Create password reset link' : 'Create setup link' %></button>
           <p data-invite-status role="status"></p>
           <div class="users-status" data-worker-invite-copy <%= inviteUrl ? '' : 'hidden' %>>
-            <p>Share this link privately with <strong><%= user.email %></strong>. It works once and expires in 24 hours.</p>
+            <p>Share this link privately with <strong><%= user.email %></strong>. It works once and expires in 24 hours. Email is not sent automatically. This local link works only on this computer.</p>
             <label class="user-field">Setup link<input type="text" value="<%= inviteUrl || '' %>" readonly></label>
             <button class="user-button user-button-primary" type="button" data-copy-worker-invite hidden>Copy invite link</button>
             <span data-copy-feedback role="status"></span>
@@ -27,13 +27,14 @@
     </div>
   <% } else { %>
     <% const values = user || {}; %><form class="user-detail-card user-editor" method="post" action="<%= mode === 'create' ? '/admin/users' : '/admin/users/' + user.user_id + '/update' %>">
-      <input type="hidden" name="csrf" value="<%= csrf %>"><p class="user-detail-kicker">ACCOUNT DETAILS</p><h2><%= mode === 'create' ? 'Add a user' : 'Edit account' %></h2><p class="user-editor-help"><%= mode === 'create' ? 'New accounts start as Invited. After saving, open the account to create a password setup link.' : 'Update this account’s details, roles, and status.' %></p>
+      <input type="hidden" name="csrf" value="<%= csrf %>"><p class="user-detail-kicker">ACCOUNT DETAILS</p><h2><%= mode === 'create' ? 'Add a user' : 'Edit account' %></h2><p class="user-editor-help"><%= mode === 'create' ? 'Enter the person’s details and choose their role. They will set their own password using a setup link after you create their account.' : 'Update this account’s details, roles, and status.' %></p>
       <div class="user-form-grid"><label class="user-field">First name <span aria-hidden="true">*</span><input name="first_name" required maxlength="100" value="<%= values.first_name || '' %>" autocomplete="given-name"></label><label class="user-field">Last name <span aria-hidden="true">*</span><input name="last_name" required maxlength="100" value="<%= values.last_name || '' %>" autocomplete="family-name"></label><label class="user-field user-full">Email <span aria-hidden="true">*</span><input name="email" type="email" required maxlength="254" value="<%= values.email || '' %>" autocomplete="email"></label>
       <% if (mode === 'edit') { %><label class="user-field user-full">Account status<select name="account_status" required><% statuses.forEach(status => { %><option value="<%= status %>" <%= values.account_status === status ? 'selected' : '' %>><%= status %></option><% }) %></select></label><% } %></div>
-      <fieldset class="user-role-options"><legend>Assigned roles</legend><p>Select all that apply. Role names come from the database.</p><div><% roles.forEach(role => { %><label><input type="checkbox" name="roles" value="<%= role.role_id %>" <%= (values.roles || []).includes(role.role_id) ? 'checked' : '' %>> <%= role.role_name %></label><% }) %></div></fieldset>
+      <% const roleLabels = { 'Tech/Admin Staff': 'Tech', Worker: 'Field Staff' }; const roleNotes = { 'Tech/Admin Staff': 'Admin workspace and field reports for all projects.', 'Board Member': 'Admin workspace, user management, and report review.', Worker: 'Field app and assigned projects.', Partner: 'Read-only access to assigned projects.', Donor: 'Read-only access to assigned projects.' }; const shownRoles = mode === 'create' ? roles.filter(role => roleNotes[role.role_name]) : roles; %>
+      <fieldset class="user-role-options"><legend>Assigned roles <span aria-hidden="true">*</span></legend><p>Select at least one role. Permissions combine when more than one is selected.</p><div><% shownRoles.forEach(role => { %><label><input type="checkbox" name="roles" value="<%= role.role_id %>" <%= (values.roles || []).includes(role.role_id) ? 'checked' : '' %>> <span><%= roleLabels[role.role_name] || role.role_name %><% if (mode === 'create' && roleNotes[role.role_name]) { %><small><%= roleNotes[role.role_name] %></small><% } %></span></label><% }) %></div></fieldset>
       <div class="user-detail-actions"><button class="user-button user-button-primary" type="submit"><%= mode === 'create' ? 'Create User' : 'Save Changes' %></button><a class="user-button user-button-secondary" href="<%= mode === 'create' ? '/admin/users' : '/admin/users/' + user.user_id %>">Cancel</a></div>
     </form>
   <% } %>
 </section>
-<% if (typeof workerInvite !== 'undefined' && workerInvite) { %><script src="/js/users.js?v=4" defer></script><% } %>
+<% if (typeof workerInvite !== 'undefined' && workerInvite) { %><script src="/js/users.js?v=5" defer></script><% } %>
 <%- include('../partials/admin-end') %>

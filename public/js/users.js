@@ -43,6 +43,7 @@
       result.querySelector('[data-copy-worker-invite]').hidden = false;
       result.querySelector('[data-copy-feedback]').textContent = '';
       result.hidden = false;
+      button.textContent = 'Create a new setup link';
       status.textContent = 'Invite link ready.';
     } catch (error) {
       status.textContent = error.message;
@@ -55,6 +56,8 @@
   if (!page) return;
   const viewDialog = page.querySelector('[data-view-dialog]');
   const viewContent = page.querySelector('[data-view-content]');
+  const createDialog = page.querySelector('[data-create-dialog]');
+  const createContent = page.querySelector('[data-create-content]');
   const editDialog = page.querySelector('[data-edit-dialog]');
   const editContent = page.querySelector('[data-edit-content]');
   const deleteDialog = page.querySelector('[data-delete-dialog]');
@@ -65,7 +68,7 @@
     warning.textContent = 'This server is running an older version. Stop it with Ctrl+C and restart node index.js before using user management.';
     page.querySelector('.users-intro')?.after(warning);
     page.addEventListener('click', event => {
-      if (event.target.closest('[data-view-user], [data-edit-user], [data-delete-user], .users-intro a')) {
+      if (event.target.closest('[data-view-user], [data-edit-user], [data-delete-user], [data-add-user]')) {
         event.preventDefault(); warning.scrollIntoView({ block: 'nearest' });
       }
     });
@@ -121,6 +124,19 @@
     searchTimer = setTimeout(searchDirectory, 250);
   });
   page.addEventListener('click', async event => {
+    const addLink = event.target.closest('[data-add-user]');
+    if (addLink && createDialog?.showModal && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && event.button === 0) {
+      event.preventDefault(); lastTrigger = addLink;
+      createContent.textContent = 'Loading…'; createDialog.showModal();
+      try {
+        const { response, doc } = await fetchDocument(addLink.href);
+        const form = doc?.querySelector('.user-editor');
+        if (!response.ok || !form) throw new Error(errorMessage(doc, 'Could not load the add user form.'));
+        createContent.replaceChildren(form);
+        form.querySelector('input:not([type=hidden])')?.focus();
+      } catch (error) { createContent.textContent = error.message || 'Could not load the add user form.'; }
+      return;
+    }
     const tabLink = event.target.closest('.users-tabs a');
     if (tabLink && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && event.button === 0) {
       event.preventDefault();
@@ -163,8 +179,8 @@
       window.location.assign(viewLink.href);
       return;
     }
-    const cancelEdit = event.target.closest('[data-edit-content] .user-editor a.user-button-secondary');
-    if (cancelEdit) { event.preventDefault(); closeDialog(editDialog); return; }
+    const cancelForm = event.target.closest('[data-create-content] .user-editor a.user-button-secondary, [data-edit-content] .user-editor a.user-button-secondary');
+    if (cancelForm) { event.preventDefault(); closeDialog(cancelForm.closest('dialog')); return; }
     const editLink = event.target.closest('[data-edit-user]');
     if (editLink && editDialog?.showModal && !event.ctrlKey && !event.metaKey && !event.shiftKey && event.button === 0) {
       event.preventDefault();
@@ -195,6 +211,44 @@
   page.addEventListener('submit', async event => {
     if (event.target.matches('[data-users-search]')) {
       event.preventDefault(); clearTimeout(searchTimer); searchDirectory(); return;
+    }
+    const createForm = event.target.closest('[data-create-content] .user-editor');
+    if (createForm) {
+      event.preventDefault();
+      const submit = createForm.querySelector('button[type=submit]');
+      submit.disabled = true;
+      try {
+        const { response, doc, data } = await fetchDocument(createForm.action, { method: 'POST', headers: { 'X-Requested-With': 'XMLHttpRequest' }, body: new URLSearchParams(new FormData(createForm)) });
+        if (!response.ok) {
+          const message = errorMessage(doc, 'Could not create this user.');
+          if (doc?.querySelector('.user-editor')) createContent.replaceChildren(doc.querySelector('.user-editor'));
+          showError(createContent, message);
+          return;
+        }
+        if (!data?.ok || !Number.isSafeInteger(data.userId) || data.userId < 1) throw new Error('The server did not confirm the account was created. Reload the directory to check before trying again.');
+        try { await refreshDirectory(location.href); } catch { say('Account created, but the directory could not be refreshed. Reload the page.'); }
+        if (!createDialog.open || !createContent.contains(createForm)) { say('Account created. Open the account in Inactive to create its password setup link.'); return; }
+        const notice = document.createElement('p'); notice.className = 'users-status'; notice.setAttribute('role', 'status');
+        notice.textContent = 'Account created. Share the setup link privately so the user can choose a password. No email is sent automatically.'; notice.tabIndex = -1;
+        const detailLink = document.createElement('a'); detailLink.href = `/admin/users/${data.userId}`;
+        detailLink.textContent = 'Open account details'; detailLink.className = 'user-button user-button-secondary';
+        const done = document.createElement('button'); done.type = 'button'; done.className = 'user-button user-button-secondary'; done.dataset.closeDialog = ''; done.textContent = 'Done';
+        createContent.replaceChildren(notice); notice.focus();
+        try {
+          const details = await fetchDocument(detailLink.href);
+          const inviteForm = details.doc?.querySelector('[data-worker-invite]');
+          if (!details.response.ok || !inviteForm) throw new Error('The setup link is unavailable. Open account details to try again.');
+          if (!createDialog.open || !notice.isConnected) { say('Account created. Open the account in Inactive to create its password setup link.'); return; }
+          createContent.append(inviteForm, detailLink, done);
+          inviteForm.requestSubmit();
+        } catch (error) {
+          if (!createDialog.open || !notice.isConnected) { say('Account created. Open the account in Inactive to create its password setup link.'); return; }
+          showError(createContent, error.message || 'The setup link is unavailable. Open account details to try again.');
+          createContent.append(detailLink, done);
+        }
+      } catch (error) { showError(createContent, error.message || 'Could not create this user.'); }
+      finally { submit.disabled = false; }
+      return;
     }
     const editForm = event.target.closest('[data-edit-content] .user-editor');
     const deleteForm = event.target.closest('[data-delete-form]');
@@ -235,7 +289,7 @@
     }
     finally { submit.disabled = false; }
   });
-  for (const dialog of [viewDialog, editDialog, deleteDialog].filter(Boolean)) dialog.addEventListener('close', () => { if (lastTrigger?.isConnected) lastTrigger.focus(); });
+  for (const dialog of [viewDialog, createDialog, editDialog, deleteDialog].filter(Boolean)) dialog.addEventListener('close', () => { if (lastTrigger?.isConnected) lastTrigger.focus(); });
   window.addEventListener('popstate', () => {
     clearTimeout(searchTimer);
     const input = page.querySelector('[data-users-search] input[name="search"]');

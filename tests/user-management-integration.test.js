@@ -72,7 +72,14 @@ test('local user management works against isolated PostgreSQL', { skip: !testDb 
     const headers = { cookie };
     const page = await (await fetch(base + '/admin/users/new', { headers })).text();
     assert.match(page, /Create User/);
+    assert.match(page, /Field Staff/);
+    assert.match(page, /Read-only access to assigned projects/);
+    assert.match(page, /set their own password using a setup link/);
     const token = page.match(/name="csrf" value="([a-f0-9]{64})"/)[1];
+    const modalCreate = await fetch(base + '/admin/users', { method: 'POST', headers: { ...headers, 'X-Requested-With': 'XMLHttpRequest' }, body: new URLSearchParams({ csrf: token, first_name: 'Modal', last_name: 'User', email: 'modal@example.test', roles: String(worker) }) });
+    assert.equal(modalCreate.status, 200);
+    const modalId = (await modalCreate.json()).userId;
+    assert.equal((await db('user_account').where('user_id', modalId).first()).account_status, 'Invited');
     const valid = new URLSearchParams({ first_name: 'Taylor', last_name: 'Example', email: 'taylor@example.test', roles: String(worker) });
     assert.equal((await fetch(base + '/admin/users', { method: 'POST', headers, body: valid, redirect: 'manual' })).status, 403);
     valid.set('csrf', token);

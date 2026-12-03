@@ -223,7 +223,7 @@ router.get('/signup', (req, res) => renderSignup(req, res));
 
 function renderWorkerSetup(res, status, { worker = null, token = null, error = null } = {}) {
   res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
-  return res.status(status).render('auth/worker-setup', { title: 'Set up worker sign-in', worker, token, error });
+  return res.status(status).render('auth/worker-setup', { title: 'Set up your account', worker, token, error });
 }
 
 router.get('/accept-invitation', async (req, res) => {
