@@ -2,7 +2,9 @@ const express = require('express');
 const { account, cookieName } = require('../middleware/demo-session');
 const { readContent, uploadedPhotoPath, uploadPrefix } = require('../services/page-content');
 const { readPublishedContent } = require('../services/cms-content');
-const { countries, inquiryTypes, pillarNames, supportTypes, InquiryValidationError, validateInquiry, saveInquiry } = require('../services/inquiries');
+const { listPillars, saveInquiry, InquiryError } = require('../services/inquiries');
+const { countries, inquiryTypes, supportTypes, InquiryValidationError, validateInquiry } = require('../services/public-inquiry-validation');
+const { tokenFor, validToken } = require('./inquiries');
 const { localAdminDatabase, authenticateAccount, parseRequest, requestAdmin } = require('../services/admin-access');
 const router = express.Router();
 
@@ -29,41 +31,52 @@ for (const [url, pageKey, view, title] of [
 }
 async function renderInquiry(req, res, status, inquiryStatus, answers = {}, fieldErrors = {}) {
   const publishedContent = await pageContent(req, res, 'involved');
+  let inquiryCsrf = null;
+  let pillarOptions = [];
+  if (res.locals.localDemo && req.app.locals.localInquiriesDb) {
+    try {
+      const pillars = await listPillars(req.app.locals.localInquiriesDb);
+      pillarOptions = pillars.map(pillar => [String(pillar.pillar_id), pillar.pillar_name]);
+      inquiryCsrf = tokenFor(req);
+    } catch (error) {
+      console.error('Inquiry form unavailable:', error.code || error.name);
+    }
+  }
   return res.status(status).render('public/get-involved', {
-    title: 'Get Involved', publishedContent, inquiryStatus, answers, fieldErrors, inquiryTypes, countries, pillarNames, supportTypes,
+    title: 'Get Involved', publishedContent, inquiryStatus, answers, fieldErrors,
+    inquiryTypes, countries, pillarOptions, supportTypes, inquiryCsrf,
   });
 }
 
 router.get('/get-involved', (req, res) => {
-  const message = req.query.submitted === '1' ? 'Thanks. Your inquiry was sent.' : undefined;
+  const message = req.query.sent === '1' ? 'Thanks. Your inquiry was sent.' : undefined;
   return renderInquiry(req, res, 200, message);
 });
 
-router.post('/get-involved', async (req, res) => {
+router.post(['/get-involved', '/get-involved/inquiries'], async (req, res) => {
   res.set('Cache-Control', 'no-store');
-
   const answers = req.body ?? {};
+  const { localInquiriesDb: db } = req.app.locals;
+  const ajax = req.get('X-Requested-With') === 'XMLHttpRequest';
+  const errorResponse = (status, message, fields) => ajax
+    ? res.status(status).json({ error: message, fields })
+    : renderInquiry(req, res, status, message, answers, fields);
+  if (!res.locals.localDemo || !db) return errorResponse(503, 'Inquiry submissions are temporarily unavailable. Please try again later.');
+  if (!validToken(req)) return errorResponse(403, 'Your form expired. Please try again.');
+
   try {
-    const inquiry = validateInquiry(answers);
-    const { db } = req.app.locals;
-    if (!db) {
-      return renderInquiry(req, res, 503, 'Inquiry submissions are temporarily unavailable. Please try again later.', answers);
-    }
-
-    await saveInquiry(db, inquiry);
-    return res.redirect(303, '/get-involved?submitted=1#inquiry');
+    const pillars = await listPillars(db);
+    const inquiry = validateInquiry(answers, new Set(pillars.map(pillar => String(pillar.pillar_id))));
+    await saveInquiry(db, null, inquiry, { publicSubmission: true });
+    if (ajax) return res.json({ ok: true });
+    return res.redirect(303, '/get-involved?sent=1#inquiry');
   } catch (error) {
-    if (error instanceof InquiryValidationError) {
-      return renderInquiry(req, res, 422, error.message, answers, error.fields);
+    if (error instanceof InquiryValidationError) return errorResponse(422, error.message, error.fields);
+    if (error instanceof InquiryError && error.message === 'One or more selected pillars no longer exist.') {
+      return errorResponse(422, 'Check the highlighted field.', { pillars: error.message });
     }
-    if (error.code === '23514' && error.constraint === 'inquiry_check') {
-      return renderInquiry(req, res, 422, 'Check the highlighted field.', answers, {
-        giving_range_min: 'The minimum giving amount must be at most the maximum.',
-      });
-    }
-
     console.error('Inquiry save failed:', error.code || error.name);
-    return renderInquiry(req, res, 503, 'We could not save your inquiry. Please try again later.', answers);
+    return errorResponse(503, 'We could not save your inquiry. Please try again later.');
   }
 });
 
@@ -91,7 +104,10 @@ function renderLogin(res, error, fieldSignIn) {
   if (fieldSignIn) {
     return res.status(error ? 401 : 200).render('field/sign-in', { title: 'Field sign-in', error });
   }
-  return res.status(error ? 401 : 200).render('auth/login', { title: 'Admin Login', error });
+  const password = process.env.LOCAL_DEMO_PASSWORD;
+  const demoAutofill = res.locals.localDemo && process.env.LOCAL_DEMO_AUTOFILL === 'true' && password
+    ? { email: account.email, password } : null;
+  return res.status(error ? 401 : 200).render('auth/login', { title: 'Admin Login', error, demoAutofill });
 }
 
 router.get('/login', (req, res) => {
@@ -108,7 +124,8 @@ router.post('/login', async (req, res, next) => {
 
   const { email, password, returnTo } = req.body || {};
   const fieldSignIn = returnTo === '/field';
-  const bootstrap = email === account.email && password === 'test123456789';
+  const localPassword = process.env.LOCAL_DEMO_AUTOFILL === 'true' && process.env.LOCAL_DEMO_PASSWORD;
+  const bootstrap = email === account.email && (password === 'test123456789' || (localPassword && password === localPassword));
   const db = localAdminDatabase(req.app);
   let userId = null;
   let workerId = null;

@@ -1,11 +1,10 @@
 const express = require('express');
 const { assignmentsFor, assignedProjects } = require('../services/field-projects');
 const requireWorkspaceAccess = require('../middleware/workspace-access');
-const { buildDonorPage } = require('../services/donors');
-const donorPreview = require('../data/donor-preview');
 const editorConfig = require('../data/page-editor');
 const { publishDatabaseContent } = require('../services/cms-content');
 const { publishContent, validateChanges, storePhoto, uploadLimit } = require('../services/page-content');
+const { getWorkspacePillars, getWorkspaceProjects } = require('../services/workspace-data');
 const router = express.Router();
 
 const projects = [
@@ -67,16 +66,28 @@ const employeeProfiles = [
   { name: 'Lina Fane', id: 'lina-fane', email: 'lina.fane@example.org', tenure: '1 year, 9 months', role: 'Community liaison', hourlyWage: 14.75, accountStatus: 'Active' },
   { name: 'Ruth Kera', id: 'ruth-kera', email: 'ruth.kera@example.org', tenure: '2 years, 2 months', role: 'Housing program lead', hourlyWage: 17.5, accountStatus: 'Active' }
 ];
-function buildFinanceSummary() {
-  const allProjects = [...projects, ...completedProjects];
-  const pillarRows = pillars.map((pillar, index) => {
-    const items = allProjects.filter(project => project.pillar === pillar);
+function buildFinanceSummary(projectRows = [...projects, ...completedProjects], liveData = false, pillarNames = pillars) {
+  const financePillars = liveData
+    ? [...new Set([...pillarNames, ...projectRows.map(project => project.pillar).filter(Boolean)])]
+    : pillars;
+  const pillarRows = financePillars.map((pillar, index) => {
+    const items = projectRows.filter(project => project.pillar === pillar);
     return { pillar, allocated: items.reduce((sum, project) => sum + project.budget, 0), spent: items.reduce((sum, project) => sum + project.spent, 0), color: ['#287b60', '#c59a35', '#43849a'][index] };
   });
   const wagesPaid = 28600;
   const projectSpend = pillarRows.reduce((sum, row) => sum + row.spent, 0);
   const fundsReceived = 150000;
   return { fundsReceived, wagesPaid, projectSpend, totalSpent: wagesPaid + projectSpend, remainingFunds: fundsReceived - wagesPaid - projectSpend, pillarRows, employees: employeeProfiles };
+}
+async function getAdminProjectRows(req) {
+  const db = req.app.locals.db;
+  if (!db) return [...projects, ...completedProjects];
+  return getWorkspaceProjects(db);
+}
+async function getAdminPillarNames(req) {
+  const db = req.app.locals.db;
+  if (!db) return pillars;
+  return getWorkspacePillars(db);
 }
 function getEmployeeProfiles(names) {
   return names.map(name => {
@@ -107,8 +118,8 @@ function readProjectForm(body) {
   const project = { name, category, pillar, province, location: locationName && province ? `${locationName}, ${province}` : '', mission, description, budget, employees: employeeIds.map(id => employeeProfiles.find(employee => employee.id === id).name) };
   return { project, values: { ...body, employees: employeeIds } };
 }
-function buildStatistics(region, pillar) {
-  const allProjects = [...projects, ...completedProjects];
+function buildStatistics(region, pillar, projectRows = [...projects, ...completedProjects], liveData = false, pillarNames = pillars) {
+  const allProjects = projectRows;
   const matching = allProjects.filter(project => (!region || project.province === region) && (!pillar || project.pillar === pillar));
   const mapCoordinates = {
     'Western Province': [28, 40],
@@ -136,30 +147,28 @@ function buildStatistics(region, pillar) {
     const subset = matching.filter(project => project[key] === value);
     return { label: value, projects: subset.length, completed: subset.filter(project => project.status === 'Completed').length, peopleHelped: subset.reduce((sum, project) => sum + (project.peopleHelped || 0), 0) };
   };
-  const regionRows = broadRegions.map(region => {
+  const regions = liveData
+    ? [...new Set(matching.map(project => project.province).filter(Boolean))].map(label => ({ label, provinces: [label] }))
+    : broadRegions;
+  const regionRows = regions.map(region => {
     const subset = matching.filter(project => region.provinces.includes(project.province));
     const peopleHelped = subset.reduce((sum, project) => sum + (project.peopleHelped || 0), 0);
-    const population = region.provinces.reduce((sum, province) => sum + (mockPopulations[province] || 0), 0);
+    const population = liveData ? 0 : region.provinces.reduce((sum, province) => sum + (mockPopulations[province] || 0), 0);
     return { label: region.label, projects: subset.length, completed: subset.filter(project => project.status === 'Completed').length, peopleHelped, population, reachRate: population ? Math.round(peopleHelped / population * 1000) / 10 : 0 };
   });
-  const pillarRows = pillars.map(value => summarize('pillar', value));
+  const pillarLabels = liveData
+    ? [...new Set([...pillarNames, ...allProjects.map(project => project.pillar).filter(Boolean)])]
+    : pillars;
+  const pillarRows = pillarLabels.map(value => summarize('pillar', value));
   const colors = ['#287568', '#d7ac50', '#718e63'];
-  const donutGradient = key => {
-    const total = pillarRows.reduce((sum, row) => sum + row[key], 0);
-    if (!total) return '#edf1ec';
-    let cursor = 0;
-    return pillarRows.map((row, index) => {
-      const start = cursor;
-      cursor += row[key] / total * 360;
-      return `${colors[index]} ${start.toFixed(1)}deg ${cursor.toFixed(1)}deg`;
-    }).join(', ');
-  };
   const completed = matching.filter(project => project.status === 'Completed').length;
+  const cancelled = matching.filter(project => project.status === 'Cancelled').length;
   return {
     totalProjects: matching.length,
     completedProjects: completed,
+    cancelledProjects: cancelled,
     completionRate: matching.length ? Math.round(completed / matching.length * 100) : 0,
-    employeeCount: employeeProfiles.length,
+    employeeCount: liveData ? new Set(allProjects.flatMap(project => project.employees || [])).size : employeeProfiles.length,
     peopleHelped: matching.reduce((sum, project) => sum + (project.peopleHelped || 0), 0),
     mapPoints,
     employees: employeeProfiles,
@@ -167,8 +176,7 @@ function buildStatistics(region, pillar) {
     pillarRows,
     maxRegionalImpact: Math.max(1, ...regionRows.map(row => row.peopleHelped)),
     maxPillarProjects: Math.max(1, ...pillarRows.map(row => row.projects)),
-    pillarProjectGradient: donutGradient('projects'),
-    pillarPeopleGradient: donutGradient('peopleHelped'),
+    maxPillarPeople: Math.max(1, ...pillarRows.map(row => row.peopleHelped)),
     pillarChartColors: colors,
     allProjects
   };
@@ -192,7 +200,7 @@ router.get('/dev/projects', (req, res, next) => {
   const allProjects = [...projects, ...completedProjects];
   const type = projectTypes.includes(req.query.type) ? req.query.type : '';
   const location = provinces.includes(req.query.location) ? req.query.location : '';
-  const status = ['Planning', 'In progress', 'Completed'].includes(req.query.status) ? req.query.status : '';
+  const status = ['Planning', 'In progress', 'Completed', 'On hold', 'Cancelled'].includes(req.query.status) ? req.query.status : '';
   const query = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
   const sort = ['recent', 'budget', 'spend', 'name'].includes(req.query.sort) ? req.query.sort : 'recent';
   const searchable = project => [project.name, project.location, project.category, project.description].join(' ').toLowerCase().includes(query.toLowerCase());
@@ -210,13 +218,12 @@ router.get('/dev/projects', (req, res, next) => {
 });
 router.get('/dev/finances', (req, res, next) => {
   if (process.env.NODE_ENV === 'production') return next();
-  res.set('Cache-Control', 'no-store');
-  res.render('admin/finances', { title: 'Finances Preview', ...buildFinanceSummary(), preview: true });
+  return res.redirect('/dev/statistics');
 });
 router.get('/dev/statistics', (req, res, next) => {
   if (process.env.NODE_ENV === 'production') return next();
   res.set('Cache-Control', 'no-store');
-  res.render('admin/statistics', { title: 'Statistics Preview', ...buildStatistics('', ''), preview: true, showEmployees: req.query.view === 'employees', showMap: req.query.view === 'map', employeeDirectoryUrl: statisticsLink('/dev/statistics', '', '', 'employees'), mapUrl: statisticsLink('/dev/statistics', '', '', 'map'), backToStatisticsUrl: statisticsLink('/dev/statistics', '', '') });
+  res.render('admin/statistics', { title: 'Statistics Preview', ...buildStatistics('', ''), pillarFinanceRows: buildFinanceSummary().pillarRows, preview: true, showEmployees: req.query.view === 'employees', showMap: req.query.view === 'map', employeeDirectoryUrl: statisticsLink('/dev/statistics', '', '', 'employees'), mapUrl: statisticsLink('/dev/statistics', '', '', 'map'), backToStatisticsUrl: statisticsLink('/dev/statistics', '', '') });
 });
 router.get('/dev/projects/new', (req, res, next) => {
   if (process.env.NODE_ENV === 'production') return next();
@@ -323,7 +330,7 @@ router.get('/field/projects/:id', async (req, res) => {
 const pages = [
   ['/profile', 'auth/profile', 'My Profile'],
   ['/admin', 'admin/overview', 'Overview'],
-  ['/admin/projects', 'admin/projects', 'Projects'],
+  ['/admin/users', 'admin/users', 'User Management'],
   ['/admin/communications', 'admin/communications', 'Communications'],
   ['/field/projects', 'field/projects', 'Projects'],
   ['/field/reporting', 'field/reporting', 'Reporting']
@@ -331,13 +338,50 @@ const pages = [
 pages.forEach(([url, view, title]) => {
   router.get(url, requireWorkspaceAccess, (req, res) => res.render(view, { title, projects, allProjects: [...projects, ...completedProjects], activeProjectCount: projects.length, completedProjects, provinces, projectTypes, employeeProfiles, selectedType: '', selectedLocation: '', selectedStatus: '', searchQuery: '', selectedSort: 'recent' }));
 });
-router.get('/admin/finances', requireWorkspaceAccess, (req, res) => {
-  res.render('admin/finances', { title: 'Finances', ...buildFinanceSummary(), preview: false });
+router.get('/admin/projects', requireWorkspaceAccess, async (req, res) => {
+  const liveData = Boolean(req.app.locals.db);
+  const allProjects = await getAdminProjectRows(req);
+  const liveProjectTypes = [...new Set(allProjects.map(project => project.category).filter(Boolean))];
+  const liveProvinces = [...new Set(allProjects.map(project => project.province).filter(Boolean))].sort();
+  const availableTypes = liveData ? liveProjectTypes : projectTypes;
+  const availableProvinces = liveData ? liveProvinces : provinces;
+  const type = availableTypes.includes(req.query.type) ? req.query.type : '';
+  const location = availableProvinces.includes(req.query.location) ? req.query.location : '';
+  const status = ['Planning', 'In progress', 'Completed', 'On hold', 'Cancelled'].includes(req.query.status) ? req.query.status : '';
+  const query = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
+  const sort = ['recent', 'budget', 'spend', 'name'].includes(req.query.sort) ? req.query.sort : 'recent';
+  const searchable = project => [project.name, project.location, project.category, project.description].join(' ').toLowerCase().includes(query.toLowerCase());
+  const filteredProjects = allProjects.filter(project => (!type || project.category === type) && (!location || project.province === location) && (!status || project.status === status) && (!query || searchable(project)));
+  filteredProjects.sort((a, b) => {
+    if (sort === 'budget') return b.budget - a.budget;
+    if (sort === 'spend') return b.spent - a.spent;
+    if (sort === 'name') return a.name.localeCompare(b.name);
+    const aDate = Date.parse(a.lastSubmitted);
+    const bDate = Date.parse(b.lastSubmitted);
+    return (Number.isNaN(bDate) ? 0 : bDate) - (Number.isNaN(aDate) ? 0 : aDate);
+  });
+  const completed = allProjects.filter(project => project.status === 'Completed');
+  res.set('Cache-Control', 'no-store');
+  res.render('admin/projects', {
+    title: 'Projects', projects: filteredProjects, allProjects,
+    activeProjectCount: allProjects.filter(project => !['Completed', 'Cancelled'].includes(project.status)).length, completedProjects: completed,
+    provinces: availableProvinces, projectTypes: availableTypes,
+    employeeProfiles: liveData ? [] : employeeProfiles,
+    selectedType: type, selectedLocation: location, selectedStatus: status,
+    searchQuery: query, selectedSort: sort, preview: false, liveData
+  });
 });
-router.get('/admin/projects/:id', requireWorkspaceAccess, (req, res) => {
-  const project = [...projects, ...completedProjects].find(item => item.id === req.params.id);
+router.get('/admin/finances', requireWorkspaceAccess, (req, res) => {
+  res.redirect('/admin/statistics');
+});
+router.get('/admin/projects/:id', requireWorkspaceAccess, async (req, res) => {
+  const liveData = Boolean(req.app.locals.db);
+  const project = (liveData ? await getAdminProjectRows(req) : [...projects, ...completedProjects]).find(item => item.id === req.params.id);
   if (!project) return res.status(404).render('errors/message', { title: 'Project not found', message: 'We could not find that project.' });
-  res.render('admin/project-detail', { title: project.name, project, team: getEmployeeProfiles(project.employees), projectReady: isProjectReady(project) });
+  const team = liveData
+    ? project.employees.map(name => ({ name, role: 'Assigned project member' }))
+    : getEmployeeProfiles(project.employees);
+  res.render('admin/project-detail', { title: project.name, project, team, liveData, currencyLabel: liveData ? (process.env.WORKSPACE_CURRENCY_CODE || 'USD').toUpperCase() : '$', projectReady: isProjectReady(project) });
 });
 router.get('/admin/content', requireWorkspaceAccess, (req, res) => {
   res.render('admin/edit-page', { title: 'Edit Page', editorConfig });
@@ -382,11 +426,19 @@ router.get('/admin/messages/:id', requireWorkspaceAccess, (req, res) => {
   if (!employee) return res.status(404).render('errors/message', { title: 'Chat not found', message: 'We could not find that mock chat.' });
   res.render('admin/mock-chat', { title: `Chat with ${employee.name}`, employee, preview: false });
 });
-router.get('/admin/statistics', requireWorkspaceAccess, (req, res) => {
-  res.render('admin/statistics', { title: 'Statistics', ...buildStatistics('', ''), preview: false, showEmployees: req.query.view === 'employees', showMap: req.query.view === 'map', employeeDirectoryUrl: statisticsLink('/admin/statistics', '', '', 'employees'), mapUrl: statisticsLink('/admin/statistics', '', '', 'map'), backToStatisticsUrl: statisticsLink('/admin/statistics', '', '') });
-});
-router.get('/admin/donors', requireWorkspaceAccess, (req, res) => {
-  // The data stays fictional until a real repository and authorization exist.
-  res.render('admin/donors', { title: 'Donor Page', ...buildDonorPage(donorPreview, req.query, '/admin/donors'), preview: true });
+router.get('/admin/statistics', requireWorkspaceAccess, async (req, res) => {
+  const liveData = Boolean(req.app.locals.db);
+  const projectRows = liveData ? await getAdminProjectRows(req) : [...projects, ...completedProjects];
+  const pillarNames = liveData ? await getAdminPillarNames(req) : pillars;
+  const currencyLabel = liveData ? (process.env.WORKSPACE_CURRENCY_CODE || 'USD').toUpperCase() : '$';
+  res.render('admin/statistics', {
+    title: 'Statistics', ...buildStatistics('', '', projectRows, liveData, pillarNames),
+    pillarFinanceRows: buildFinanceSummary(projectRows, liveData, pillarNames).pillarRows,
+    preview: false, liveData, currencyLabel,
+    showEmployees: !liveData && req.query.view === 'employees', showMap: !liveData && req.query.view === 'map',
+    employeeDirectoryUrl: statisticsLink('/admin/statistics', '', '', 'employees'),
+    mapUrl: statisticsLink('/admin/statistics', '', '', 'map'),
+    backToStatisticsUrl: statisticsLink('/admin/statistics', '', '')
+  });
 });
 module.exports = router;

@@ -27,10 +27,12 @@ const errorFor = field => include('../partials/inquiry-error', { field, error: e
 <div class="wrap section inquiry-layout">
 <h2 id="inquiry-heading"><% if (typeof content['inquiry-title'] === 'string') { %><%= content['inquiry-title'] %><% } else { %>Start a conversation<% } %></h2>
 <p class="section-lead"><% if (typeof content['inquiry'] === 'string') { %><%= content['inquiry'] %><% } else { %>Tell us how you’d like to help. The SRCA team will follow up to talk through what might be a good fit.<% } %></p>
-<form class="inquiry-form" method="post" action="/get-involved#inquiry" data-inquiry-form>
+<form class="inquiry-form" method="post" action="/get-involved/inquiries#inquiry" data-inquiry-form>
+  <% const canSubmitInquiry = typeof inquiryCsrf !== 'undefined' && inquiryCsrf; %>
+  <% if (canSubmitInquiry) { %><input type="hidden" name="csrf" value="<%= inquiryCsrf %>"><% } %>
   <% if (typeof inquiryStatus !== 'undefined' && inquiryStatus) { %>
     <p class="form-status" role="status"><%= inquiryStatus %></p>
-  <% } %>
+  <% } else if (!canSubmitInquiry) { %><p class="form-status" role="status">Inquiry submissions are temporarily unavailable.</p><% } %>
   <fieldset>
     <legend>Inquiry details</legend>
     <div class="form-grid">
@@ -78,7 +80,7 @@ const errorFor = field => include('../partials/inquiry-error', { field, error: e
         <label>Program<input name="program" value="<%= value('program') %>"<%- invalid('program') %>><%- errorFor('program') %></label>
       </fieldset>
       <%- include('../partials/inquiry-choices', {
-        field: 'pillars', legend: 'Pillars of interest', options: pillarNames,
+        field: 'pillars', legend: 'Pillars of interest', options: pillarOptions,
         selected: choices('pillars'), invalid, errorFor,
       }) %>
       <%- include('../partials/inquiry-choices', {
@@ -90,7 +92,7 @@ const errorFor = field => include('../partials/inquiry-error', { field, error: e
       <label class="form-wide check"><input type="checkbox" name="newsletter_opt_in"<%= choices('newsletter_opt_in').includes('on') ? ' checked' : '' %><%- invalid('newsletter_opt_in') %>> I would like to receive updates. <span>(optional)</span><%- errorFor('newsletter_opt_in') %></label>
       <label class="form-wide check"><input type="checkbox" name="contact_consent" required<%= choices('contact_consent').includes('on') ? ' checked' : '' %><%- invalid('contact_consent') %>> I consent to being contacted about this inquiry.<%- errorFor('contact_consent') %></label>
     </div>
-    <button class="button gold" type="submit">Send inquiry</button>
+    <button class="button gold" type="submit" <%= canSubmitInquiry ? '' : 'disabled' %>>Send inquiry</button>
   </fieldset>
 </form>
 </div>

@@ -52,7 +52,7 @@ async function requestAdmin(db, { password, ...account }) {
   const key = await deriveKey(password, salt, 64);
   await db.transaction(async trx => {
     const [user] = await trx('public.user_account').insert({ ...account, account_status: 'Invited' })
-      .onConflict('email').ignore().returning('user_id');
+      .onConflict().ignore().returning('user_id');
     if (user) await trx('public.local_admin_credential').insert({
       user_id: user.user_id, password_hash: salt + ':' + key.toString('hex'),
     });

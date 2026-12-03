@@ -6,15 +6,25 @@
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
-    "preview:donors": "node scripts/preview-donors.js",
-    "test": "node --test"
+    "test": "node --test",
+    "test:users:db": "node scripts/test-user-integration.js",
+    "test:inquiries:db": "node scripts/test-inquiry-integration.js",
+    "test:field:db": "node scripts/test-field-report-integration.js"
   },
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1184.0",
+    "@aws-sdk/client-secrets-manager": "^3.1184.0",
+    "@aws-sdk/cloudfront-signer": "^3.1177.0",
+    "dotenv": "^18.0.10",
     "ejs": "^7.0.2",
     "express": "^5.3.0",
     "express-session": "^1.19.0",
     "knex": "^3.3.0",
-    "pg": "^8.23.1"
+    "multer": "^2.5.0",
+    "pg": "^8.23.1",
+    "sharp": "^0.35.6"
   }
 }

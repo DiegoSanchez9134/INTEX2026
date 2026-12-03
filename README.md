@@ -11,23 +11,34 @@ npm install
 npm start
 ```
 
-Open `http://localhost:3000`, or forward port 3000 in a Codespace. `PORT` can be set by the hosting environment. Run `npm test` for the route and template checks. `/health/live` reports whether the process is alive; `/health/ready` returns 503 until a database is configured and readiness checking is implemented.
+Open `http://localhost:3000`, or forward port 3000 in a Codespace. `PORT` can be set by the hosting environment. `/health/live` reports whether the process is alive; `/health/ready` checks the configured PostgreSQL connection.
+
+To enable database-backed Admin Projects and Statistics pages, configure `DATABASE_HOST`, `DATABASE_PORT`, `DATABASE_NAME`, `DATABASE_USER`, and `DATABASE_PASSWORD`. The CA certificate is read from `srca-rds-ca.pem`. Set `WORKSPACE_CURRENCY_CODE` to the project's accounting currency and matching expense currency to include in totals; it defaults to `USD`, matching the supplied seed. Without database settings the pages use fictional sample data.
 
 ## Development workspace access
 
-When `NODE_ENV` is unset or `development`, the admin and field pages can be opened without signing in. Use the **Admin workspace** and **Field workspace** links in the public header, or visit `/admin` and `/field` directly. `/admin/donors` displays fictional spotlight data. The pages and development access are placeholders: no real accounts, permissions, or data storage are connected. The original separate `npm run preview:donors` and `/dev/donors` preview also remain available.
+When `NODE_ENV` is unset or `development`, use the loopback-only demo login at `/login`, then open the Admin or Field workspace. `/dev/*` routes display fictional previews. Admin Projects and Statistics read PostgreSQL when configured and use fictional fixtures otherwise. Partner Inquiries and User Management have separate optional local database workflows described below.
 
-Development mode is unauthenticated and `npm start` may listen on network interfaces. Anyone who can reach the server or forwarded port can see the workspaces, so use fictional data and avoid publicly exposing a development server. With `NODE_ENV=production`, all admin, field and profile routes return 503, and the separate preview is unavailable. The central guard in `middleware/workspace-access.js` is the place to add real session and role checks before connecting private data or launching.
+The demo login does not verify a real account. Use fictional data and avoid exposing the development server. With `NODE_ENV=production`, all admin, field and profile routes return 503, and the separate preview is unavailable. The central guard in `middleware/workspace-access.js` is the place to add real session and role checks before connecting private data or launching.
 
 ## Current phase
 
 - Home, About, Get Involved, privacy and account utility pages are server-rendered. Navigation works without JavaScript.
-- Admin and field pages are accessible without login in development; most remain skeletons. Production access is closed until secure authentication and authorization exist.
-- No real data is stored or transmitted through forms. The inquiry, signup and login services are unavailable; the pages say so. There are no real impact figures or records.
+- Admin and field pages use a demo login in development; most remain skeletons. Production access is closed until secure authentication and authorization exist.
+- Admin and field workspace routes remain closed in production until secure authentication and authorization exist. Do not expose a development server containing database credentials or real records.
+- The Projects and Statistics read routes use approved project budgets, approved expenses in the configured currency, active project assignments, and the latest approved field report. The current workspace database layer is read-only; other pages and form workflows still use fictional or placeholder data.
+- The supplied `srca_mock_data.sql` seed is explicitly fictional and creates projects in several countries. Data shown from that seed is for route validation, not SRCA reporting.
+- The schema does not link a project directly to an organization, so Admin Projects currently loads all project records. Do not use this read layer for multiple-tenant data until the schema defines project ownership and access control.
 - The island illustration and preliminary mark are placeholders, not approved client photos or final brand deliverables. Client photos embedded in the prototype require consent verification before public use.
 
 ## Next steps
 
-Coordinate the PostgreSQL schema and ERD with the database team before creating migrations. Then implement real authentication, server-side role checks and persistent sessions, followed by inquiry/project/ledger/content workflows and the offline field queue. The Node dependencies include the existing `pg`, `knex`, and `express-session` packages, but this phase does not use them or connect to a database. No environment secrets, migrations, seeds, or test credentials are needed for the current phase. Do not deploy this foundation as a finished client site. See [requirements and decisions](docs/requirements.md) and [security and data](docs/security.md).
+Review the project queries against the supplied schema and seed data, verify the live database connection, then implement real authentication, server-side role checks and persistent sessions before exposing records. The project routes are read-only; remaining work includes inquiry, ledger, content, and offline field workflows. Do not deploy this foundation as a finished client site. See [requirements and decisions](docs/requirements.md) and [security and data](docs/security.md).
 
-User Management currently contains the V10 layout and a non-submitting account form preview. Real account operations remain unavailable; see [User Management integration dependencies](docs/user-management-integration.md).
+For a local database connection, copy `.env.example` to `.env.local` and edit its values; `node index.js` loads it automatically in development. User Management can manage PostgreSQL account records in local development. Invitations and real sign-in are not implemented; see [User Management integration](docs/user-management-integration.md) for setup and limitations.
+
+
+Partner Inquiries uses fictional in-memory examples until explicitly connected to a local PostgreSQL database. Configure the values in `.env.local` as described in [User Management integration](docs/user-management-integration.md), including `LOCAL_INQUIRIES=true`, before starting the server. The local demo login can then view and mark database inquiries complete; use fictional data only. The supplied seed puts its inquiries in the Past Inquiries tab because they are already `Converted`. The Get Involved form does not yet save submissions.
+
+See [database configuration](docs/database-configuration.md) for local and RDS connection settings, TLS, and migrations.
+

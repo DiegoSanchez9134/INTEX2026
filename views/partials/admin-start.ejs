@@ -9,15 +9,14 @@
         ['/admin', 'Overview'],
         ['/admin/projects', 'Projects'],
         ['/admin/statistics', 'Statistics'],
-        ['/admin/finances', 'Finances'],
         ['/admin/users', 'User Management'],
-        ['/admin/donors', 'Donor Page'],
+        ['/admin/partner-inquiries', 'Partner Inquiries'],
         ['/admin/content', 'Edit Page'],
         ['/admin/communications', 'Communications'],
         ['/profile', 'My Profile']
       ].forEach(([href, label]) => {
         const target = mockWorkspace && previewTargets[href] ? previewTargets[href] : href;
-        const active = path === target || path === href || href === '/admin/projects' && (path.startsWith('/admin/projects/') || path.startsWith('/dev/projects/'));
+        const active = path === target || path === href || href === '/admin/users' && path.startsWith('/admin/users/') || href === '/admin/projects' && (path.startsWith('/admin/projects/') || path.startsWith('/dev/projects/'));
       %>
       <a href="<%= target %>" <%= active ? 'aria-current=page' : '' %>><%= label %></a>
       <% }) %>
