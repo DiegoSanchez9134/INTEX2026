@@ -491,4 +491,5 @@ router.get('/admin/statistics', requireWorkspaceAccess, async (req, res) => {
     backToStatisticsUrl: statisticsLink('/admin/statistics', '', '')
   });
 });
+router.getAdminProjectRows = getAdminProjectRows;
 module.exports = router;

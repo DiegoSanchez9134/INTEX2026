@@ -19,7 +19,7 @@ const { createDatabase, LOOPBACK_HOSTS } = require('./config/database');
 
 // Used by the directory to detect an old running server serving newer assets.
 app.locals.userManagementVersion = '3';
-app.locals.inquiryManagementVersion = '4';
+app.locals.inquiryManagementVersion = '5';
 app.locals.fieldSyncVersion = '1';
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
@@ -53,6 +53,7 @@ if (process.env.LOCAL_USER_DIRECTORY === 'true' && app.get('env') === 'developme
 if (process.env.LOCAL_INQUIRIES === 'true' && app.get('env') === 'development' &&
     app.locals.localDatabase && db) {
   app.locals.localInquiriesDb = db;
+  require('./services/inquiry-screening').startScreeningWorker(db);
 }
 app.get('/health/ready', async (_req, res) => {
   res.set('Cache-Control', 'no-store');

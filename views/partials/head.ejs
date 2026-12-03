@@ -28,10 +28,11 @@
   <link rel="stylesheet" href="/css/statistics-regions.css">
   <link rel="stylesheet" href="/css/statistics-map-colors.css">
   <% } %>
-  <% if (path === '/admin/report-reviews' || path.includes('/reports/latest')) { %><link rel="stylesheet" href="/css/field-reports.css"><% } %>
-  <% if (path === '/admin/partner-inquiries') { %><link rel="stylesheet" href="/css/partner-inquiries.css"><script src="/js/inquiries.js?v=4" defer></script><% } %>
+  <% if (path.startsWith('/admin/report-reviews') || path.includes('/reports/latest')) { %><link rel="stylesheet" href="/css/field-reports.css"><% if (path.startsWith('/admin/report-reviews/projects/') && !path.includes('/reports/')) { %><script src="/js/report-reviews.js" defer></script><% } %><% } %>
+  <% if (path === '/admin/partner-inquiries') { %><link rel="stylesheet" href="/css/partner-inquiries.css"><script src="/js/inquiries.js?v=5" defer></script><% } %>
   <% if (path.startsWith('/admin/users')) { %><link rel="stylesheet" href="/css/users.css"><% if (path === '/admin/users') { %><script src="/js/users.js?v=3" defer></script><% } %><% } %>
-  <% if (path.startsWith('/field/reporting') || path.startsWith('/admin/field-reports') || path === '/admin/child-consent-forms') { %><link rel="stylesheet" href="/css/field-report.css"><% } %>
+  <% if (path.startsWith('/field/reporting') || path.startsWith('/admin/field-reports') || path.startsWith('/admin/report-reviews/projects/') && path.includes('/reports/') || path === '/admin/child-consent-forms') { %><link rel="stylesheet" href="/css/field-report.css"><% } %>
+  <script src="/js/modal-dismiss.js" defer></script>
   <script src="/js/site.js?v=2" defer></script>
 </head>
 <body<% if (path.startsWith('/field/reporting')) { %> class="field-reporting-page"<% } %>>

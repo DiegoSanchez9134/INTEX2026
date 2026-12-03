@@ -19,10 +19,10 @@ function preview(query) {
   const tab = inquiryTab(query);
   const active = examples.filter(item => ACTIVE.includes(item.inquiry_status));
   const past = examples.filter(item => PAST.includes(item.inquiry_status));
-  const rows = tab === 'past' ? past : active;
+  const rows = tab === 'spam' ? [] : tab === 'past' ? past : active;
   const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const page = Math.min(inquiryPage(query), pages);
-  return { tab, counts: { active: active.length, past: past.length }, total: rows.length, page, pages, inquiries: rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE) };
+  return { tab, risk: '', counts: { active: active.length, past: past.length, spam: 0 }, total: rows.length, page, pages, inquiries: rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE) };
 }
 router.get('/admin/partner-inquiries', requireWorkspaceAccess, async (req, res) => {
   const db = req.app.locals.localInquiriesDb;
@@ -39,6 +39,38 @@ function inquiryId(req) {
   if (!/^[1-9]\d{0,9}$/.test(req.params.id) || Number(req.params.id) > 2147483647) throw new InquiryError('This inquiry could not be found.', 404);
   return Number(req.params.id);
 }
+router.post('/admin/partner-inquiries/:id/screening', requireWorkspaceAccess, async (req, res) => {
+  if (!validToken(req)) return res.status(403).json({ error: 'Invalid request token. Reload the page and try again.' });
+  const db = req.app.locals.localInquiriesDb;
+  if (!db) return res.status(503).json({ error: 'The inquiry database is unavailable.' });
+  try {
+    const id = inquiryId(req);
+    await db.transaction(async trx => {
+      const item = await trx('inquiry').where('inquiry_id', id).forUpdate().first('inquiry_id', 'inquiry_status', 'resolution_type');
+      if (!item) throw new InquiryError('This inquiry could not be found.', 404);
+      if (req.body.action === 'retry') {
+        await trx('inquiry_screening').insert({ inquiry_id: id, state: 'pending' }).onConflict('inquiry_id').merge({ state: 'pending', risk: 'Unscreened', report: '{}', screened_at: null, lease_id: null, lease_until: null, updated_at: trx.fn.now() });
+      } else if (req.body.action === 'clear') {
+        const reason = 'Cleared flag and returned inquiry to Active Inquiries.';
+        await trx('inquiry_screening').insert({ inquiry_id: id, spam_override: false, override_reason: reason }).onConflict('inquiry_id').merge({ spam_override: false, override_reason: reason, updated_at: trx.fn.now() });
+        const nextStatus = PAST.includes(item.inquiry_status) ? 'Unresolved' : item.inquiry_status;
+        if (nextStatus !== item.inquiry_status) await trx('inquiry').where('inquiry_id', id).update({ inquiry_status: nextStatus, resolution_type: null, reviewed_at: null, reviewed_by: null });
+        await trx('audit_log').insert({ user_id: res.locals.demoUser?.userId || null, action_type: 'Screening override', entity_name: 'inquiry', record_id: id, change_summary: `${reason} Status ${item.inquiry_status} -> ${nextStatus}; prior outcome ${item.resolution_type || 'none'}.` });
+      } else if (['flag', 'dismiss', 'reset'].includes(req.body.action)) {
+        const reason = typeof req.body.reason === 'string' ? req.body.reason.trim() : '';
+        if (!reason || reason.length > 500) throw new InquiryError('Enter a reason of up to 500 characters.');
+        const override = req.body.action === 'reset' ? null : req.body.action === 'flag';
+        await trx('inquiry_screening').insert({ inquiry_id: id, spam_override: override, override_reason: reason }).onConflict('inquiry_id').merge({ spam_override: override, override_reason: reason, updated_at: trx.fn.now() });
+        await trx('audit_log').insert({ user_id: res.locals.demoUser?.userId || null, action_type: 'Screening override', entity_name: 'inquiry', record_id: id, change_summary: `Local demo screening override: ${req.body.action}. Reason: ${reason}` });
+      } else throw new InquiryError('Choose a valid screening action.');
+    });
+    return res.redirect(303, '/admin/partner-inquiries');
+  } catch (error) {
+    if (error instanceof InquiryError) return res.status(error.status).json({ error: error.message });
+    console.error('Screening action failed:', error.code || error.name);
+    return res.status(503).json({ error: 'The screening action could not be saved.' });
+  }
+});
 router.post('/admin/partner-inquiries/:id/status', requireWorkspaceAccess, async (req, res) => {
   if (!validToken(req)) return res.status(403).json({ error: 'Invalid request token. Reload the page and try again.' });
   try {
@@ -65,7 +97,7 @@ router.post(['/admin/partner-inquiries/new', '/admin/partner-inquiries/:id/updat
   const db = req.app.locals.localInquiriesDb;
   if (!db) return res.status(503).json({ error: 'The inquiry database is unavailable.' });
   try {
-    if (req.path.endsWith('/delete')) await deleteInquiry(db, inquiryId(req));
+    if (req.path.endsWith('/delete')) await deleteInquiry(db, inquiryId(req), { spam: req.body.deletion_reason === 'spam', actorId: res.locals.demoUser?.userId || null });
     else if (req.path.endsWith('/notes')) await saveInquiryNotes(db, inquiryId(req), req.body.notes);
     else await saveInquiry(db, req.params.id ? inquiryId(req) : null, req.body);
     if (req.get('X-Requested-With') === 'XMLHttpRequest') return res.json({ ok: true });

@@ -105,5 +105,19 @@ test('private report files require an active verified owner or authorized review
     assert.equal(await service.canListConsentForms(db,actor(owner)),false);
     assert.equal(await service.canListConsentForms(db,actor(suspended)),false);
     assert.equal(await service.canListConsentForms(db,{id:admin,source:'demo'}),false);
+    await db('field_report_detail').insert({report_id,visit_date:'2026-12-02',note:'A private visit'});
+    const boardActor=actor(board);
+    let summaries=await service.reviewProjectCounts(db,boardActor);
+    let summary=summaries.find(item=>item.project_id===project_id);
+    assert.equal(Number(summary.total),1); assert.equal(Number(summary.pending),1);
+    assert.equal((await service.reviewProjectReports(db,boardActor,project_id))[0].report_id,report_id);
+    assert.equal((await service.reviewDetail(db,boardActor,project_id,report_id)).note,'A private visit');
+    await assert.rejects(service.reviewProjectReports(db,actor(other),project_id),/permission to review/);
+    await assert.rejects(service.reviewDetail(db,boardActor,project_id+1,report_id),/could not be found/);
+    await service.reviewReport(db,boardActor,report_id,'return','Please add details.');
+    summary=(await service.reviewProjectCounts(db,boardActor)).find(item=>item.project_id===project_id);
+    assert.equal(Number(summary.total),1); assert.equal(Number(summary.pending),0);
+    assert.equal((await service.reviewProjectReports(db,boardActor,project_id))[0].report_status,'Returned');
+    assert.equal((await service.reviewDetail(db,boardActor,project_id,report_id)).reviews[0].review_notes,'Please add details.');
   } finally { await db.destroy(); }
 });

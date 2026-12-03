@@ -194,6 +194,32 @@ async function reviewQueue(db, actor) {
     ]
   }));
 }
+async function reviewProjectReports(db, actor, projectId) {
+  await requireReportReviewer(db, actor);
+  return db('field_report as r')
+    .join('field_report_detail as d', 'd.report_id', 'r.report_id')
+    .join('user_account as u', 'u.user_id', 'r.user_id')
+    .where('r.project_id', projectId)
+    .whereIn('r.report_status', ['Submitted', 'Returned', 'Approved'])
+    .select('r.report_id', 'r.report_status', 'r.submitted_at', 'r.beneficiary_count',
+      'u.first_name', 'u.last_name', db.raw("to_char(d.visit_date, 'YYYY-MM-DD') as visit_date"))
+    .orderBy('r.submitted_at', 'desc').orderBy('r.report_id', 'desc');
+}
+async function reviewProjectCounts(db, actor) {
+  await requireReportReviewer(db, actor);
+  return db('field_report').whereIn('report_status', ['Submitted', 'Returned', 'Approved'])
+    .select('project_id').count({ total: '*' })
+    .count({ pending: db.raw("CASE WHEN report_status = 'Submitted' THEN 1 END") })
+    .groupBy('project_id');
+}
+async function reviewDetail(db, actor, projectId, reportId) {
+  await requireReportReviewer(db, actor);
+  const report = await getReport(db, actor, reportId, true);
+  if (String(report.project_id) !== String(projectId) || !['Submitted', 'Returned', 'Approved'].includes(report.report_status)) {
+    throw new ReportError('This report could not be found.', 404);
+  }
+  return report;
+}
 async function reviewReport(db, actor, reportId, decision, note) {
   await requireReportReviewer(db, actor);
   if (!/^[1-9]\d{0,9}$/.test(String(reportId)) || Number(reportId) > 2147483647) throw new ReportError('This report could not be found.', 404);
@@ -208,4 +234,4 @@ async function reviewReport(db, actor, reportId, decision, note) {
     await trx('field_report').where('report_id', Number(reportId)).update({ report_status: status });
   });
 }
-module.exports = { ReportError, parseReport, prepareFiles, projects, listReports, listConsentForms, privateAttachmentAccess, canListConsentForms, getReport, saveReport, deleteReport, reviewQueue, reviewReport };
+module.exports = { ReportError, parseReport, prepareFiles, projects, listReports, listConsentForms, privateAttachmentAccess, canListConsentForms, getReport, saveReport, deleteReport, reviewQueue, reviewProjectReports, reviewProjectCounts, reviewDetail, reviewReport };
