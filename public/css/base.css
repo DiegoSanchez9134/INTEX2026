@@ -440,6 +440,17 @@
   margin: 0;
 }
 
+.inquiry-required-note {
+  margin: 0 0 14px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.inquiry-form .inquiry-required {
+  color: #9e2925;
+  font-weight: 700;
+}
+
 .inquiry-form textarea {
   resize: none;
   overflow-y: auto;
@@ -935,4 +946,51 @@
 
 .inquiry-form .inquiry-error a {
   color: inherit;
+}
+
+.site-header .header-inner {
+  width: 100%;
+  padding-inline: 12px;
+}
+
+.site-header .brand img {
+  width: 72px;
+  height: 72px;
+}
+
+.site-header .brand strong {
+  color: var(--deep-green);
+}
+
+.site-header .brand .amp {
+  color: var(--flag-yellow);
+  -webkit-text-stroke: 0.35px var(--deep-green);
+}
+
+.site-header .brand small {
+  color: var(--ocean-blue);
+  font-weight: 700;
+}
+
+@media (min-width: 761px) {
+  .site-header .header-inner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  }
+
+  .site-header .brand {
+    justify-self: start;
+  }
+}
+
+@media (max-width: 760px) {
+  .site-header .brand img {
+    width: 60px;
+    height: 60px;
+  }
+
+  .site-header .public-nav {
+    justify-content: center;
+    gap: clamp(16px, 6vw, 34px);
+  }
 }

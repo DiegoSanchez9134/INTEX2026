@@ -35,8 +35,9 @@ const errorFor = field => include('../partials/inquiry-error', { field, error: e
   <% } else if (!canSubmitInquiry) { %><p class="form-status" role="status">Inquiry submissions are temporarily unavailable.</p><% } %>
   <fieldset>
     <legend>Inquiry details</legend>
+    <p class="inquiry-required-note"><span class="inquiry-required">*</span> Required fields</p>
     <div class="form-grid">
-      <label class="form-wide">Inquiry type
+      <label class="form-wide">Inquiry type <span class="inquiry-required" aria-hidden="true">*</span>
         <select name="inquiry_type" required<%- invalid('inquiry_type') %>>
           <option value="">Select a type</option>
           <% if (value('inquiry_type') && !inquiryTypes.has(value('inquiry_type'))) { %>
@@ -48,13 +49,13 @@ const errorFor = field => include('../partials/inquiry-error', { field, error: e
         </select>
         <%- errorFor('inquiry_type') %>
       </label>
-      <label>First name<input name="first_name" autocomplete="given-name" required value="<%= value('first_name') %>"<%- invalid('first_name') %>><%- errorFor('first_name') %></label>
-      <label>Last name<input name="last_name" autocomplete="family-name" required value="<%= value('last_name') %>"<%- invalid('last_name') %>><%- errorFor('last_name') %></label>
-      <label>Email<input type="<%= errors.email ? 'text' : 'email' %>" inputmode="email" name="email" autocomplete="email" required value="<%= value('email') %>"<%- invalid('email') %>><%- errorFor('email') %></label>
+      <label>First name <span class="inquiry-required" aria-hidden="true">*</span><input name="first_name" autocomplete="given-name" required value="<%= value('first_name') %>"<%- invalid('first_name') %>><%- errorFor('first_name') %></label>
+      <label>Last name <span class="inquiry-required" aria-hidden="true">*</span><input name="last_name" autocomplete="family-name" required value="<%= value('last_name') %>"<%- invalid('last_name') %>><%- errorFor('last_name') %></label>
+      <label>Email <span class="inquiry-required" aria-hidden="true">*</span><input type="<%= errors.email ? 'text' : 'email' %>" inputmode="email" name="email" autocomplete="email" required value="<%= value('email') %>"<%- invalid('email') %>><%- errorFor('email') %></label>
       <label>Phone <span>(optional)</span><input type="tel" name="phone" autocomplete="tel" value="<%= value('phone') %>"<%- invalid('phone') %>><%- errorFor('phone') %></label>
       <label>Organization <span>(if applicable)</span><input name="organization_name" autocomplete="organization" value="<%= value('organization_name') %>"<%- invalid('organization_name') %>><%- errorFor('organization_name') %></label>
       <label>Role or position <span>(if applicable)</span><input name="role_or_position" autocomplete="organization-title" value="<%= value('role_or_position') %>"<%- invalid('role_or_position') %>><%- errorFor('role_or_position') %></label>
-      <label>Country
+      <label>Country <span class="inquiry-required" aria-hidden="true">*</span>
         <select name="country" autocomplete="country" required<%- invalid('country') %>>
           <option value="">Select a country</option>
           <% const selectedCountry = value('country'); %>
@@ -88,7 +89,7 @@ const errorFor = field => include('../partials/inquiry-error', { field, error: e
       <label class="form-wide">Message <span>(optional)</span><textarea name="inquiry_message" rows="5"<%- invalid('inquiry_message') %>>
 <%= value('inquiry_message') %></textarea><%- errorFor('inquiry_message') %></label>
       <label class="form-wide check"><input type="checkbox" name="newsletter_opt_in"<%= choices('newsletter_opt_in').includes('on') ? ' checked' : '' %><%- invalid('newsletter_opt_in') %>> I would like to receive updates. <span>(optional)</span><%- errorFor('newsletter_opt_in') %></label>
-      <label class="form-wide check"><input type="checkbox" name="contact_consent" required<%= choices('contact_consent').includes('on') ? ' checked' : '' %><%- invalid('contact_consent') %>> I consent to being contacted about this inquiry.<%- errorFor('contact_consent') %></label>
+      <label class="form-wide check"><input type="checkbox" name="contact_consent" required<%= choices('contact_consent').includes('on') ? ' checked' : '' %><%- invalid('contact_consent') %>> I consent to being contacted about this inquiry. <span class="inquiry-required" aria-hidden="true">*</span><%- errorFor('contact_consent') %></label>
     </div>
     <button class="button gold" type="submit" <%= canSubmitInquiry ? '' : 'disabled' %>>Send inquiry</button>
   </fieldset>
