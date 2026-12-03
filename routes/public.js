@@ -2,17 +2,39 @@ const express = require('express');
 const { account, cookieName } = require('../middleware/demo-session');
 const { readContent, uploadedPhotoPath, uploadPrefix, isPublishedPhoto } = require('../services/page-content');
 const router = express.Router();
+const { tokenFor, validToken } = require('./inquiries');
+const { listPillars, saveInquiry, InquiryError } = require('../services/inquiries');
 
 for (const [url, pageKey, view, title] of [
   ['/', 'home', 'public/home', 'Home'],
   ['/about', 'about', 'public/about', 'About'],
   ['/get-involved', 'involved', 'public/get-involved', 'Get Involved']
 ]) {
-  router.get(url, (req, res) => {
+  router.get(url, async (req, res) => {
     const publishedContent = res.locals.localDemo ? readContent()[pageKey] : undefined;
-    res.render(view, { title, publishedContent });
+    let inquiryPillars = [], inquiryCsrf = null;
+    if (pageKey === 'involved' && res.locals.localDemo && req.app.locals.localInquiriesDb) {
+      try { inquiryPillars = await listPillars(req.app.locals.localInquiriesDb); inquiryCsrf = tokenFor(req); }
+      catch (error) { console.error('Inquiry form unavailable:', error.code || error.name); }
+    }
+    res.render(view, { title, publishedContent, inquiryPillars, inquiryCsrf, sent: req.query.sent === '1' });
   });
 }
+
+router.post('/get-involved/inquiries', async (req, res) => {
+  if (!res.locals.localDemo || !req.app.locals.localInquiriesDb) return res.status(503).json({ error: 'Inquiry submissions are currently unavailable.' });
+  if (!validToken(req)) return res.status(403).json({ error: 'Your form expired. Reload the page and try again.' });
+  try {
+    await saveInquiry(req.app.locals.localInquiriesDb, null, req.body, { publicSubmission: true });
+    if (req.get('X-Requested-With') === 'XMLHttpRequest') return res.json({ ok: true });
+    return res.redirect(303, '/get-involved?sent=1#inquiry');
+  } catch (error) {
+    if (error instanceof InquiryError) return res.status(error.status).json({ error: error.message });
+    console.error('Inquiry submission failed:', error.code || error.name);
+    return res.status(503).json({ error: 'Your inquiry could not be sent. Please try again.' });
+  }
+});
+
 router.get(uploadPrefix + ':filename', (req, res, next) => {
   const src = uploadPrefix + req.params.filename;
   const file = uploadedPhotoPath(src);
@@ -28,7 +50,10 @@ router.get(uploadPrefix + ':filename', (req, res, next) => {
 
 router.get('/privacy', (req, res) => res.render('public/privacy', { title: 'Privacy' }));
 function renderLogin(res, error) {
-  return res.status(error ? 401 : 200).render('auth/login', { title: 'Admin Login', error });
+  const password = process.env.LOCAL_DEMO_PASSWORD;
+  const demoAutofill = res.locals.localDemo && process.env.LOCAL_DEMO_AUTOFILL === 'true' && password
+    ? { email: account.email, password } : null;
+  return res.status(error ? 401 : 200).render('auth/login', { title: 'Admin Login', error, demoAutofill });
 }
 
 router.get('/login', (req, res) => {
@@ -42,7 +67,8 @@ router.post('/login', (req, res, next) => {
   if (!res.locals.localDemo) return res.sendStatus(404);
 
   const { email, password } = req.body || {};
-  if (email !== account.email || password !== 'test123456789') {
+  const localPassword = process.env.LOCAL_DEMO_AUTOFILL === 'true' && process.env.LOCAL_DEMO_PASSWORD;
+  if (email !== account.email || (password !== 'test123456789' && (!localPassword || password !== localPassword))) {
     return renderLogin(res, 'Email or password is incorrect.');
   }
 

@@ -19,8 +19,10 @@
 <div class="wrap section inquiry-layout">
 <h2 id="inquiry-heading"><% if (typeof content['inquiry-title'] === 'string') { %><%= content['inquiry-title'] %><% } else { %>Start a conversation<% } %></h2>
 <p class="section-lead"><% if (typeof content['inquiry'] === 'string') { %><%= content['inquiry'] %><% } else { %>Tell us how you’d like to help. The SRCA team will follow up to talk through what might be a good fit.<% } %></p>
-<form class="inquiry-form" data-inquiry-preview aria-describedby="inquiry-status">
-  <p id="inquiry-status" class="form-status">Form preview · submissions are not yet available</p>
+<form class="inquiry-form" data-inquiry-form method="post" action="/get-involved/inquiries" aria-describedby="inquiry-status">
+  <% const canSubmitInquiry = typeof inquiryCsrf !== 'undefined' && inquiryCsrf; %>
+  <% if (canSubmitInquiry) { %><input type="hidden" name="csrf" value="<%= inquiryCsrf %>"><% } %>
+  <p id="inquiry-status" class="form-status" role="status"><%= canSubmitInquiry ? (typeof sent !== 'undefined' && sent ? 'Your inquiry has been sent.' : 'Complete the form below to contact us.') : 'Inquiry submissions are currently unavailable.' %></p>
   <fieldset>
     <legend>Inquiry details</legend>
     <div class="form-grid">
@@ -61,9 +63,7 @@
       <fieldset class="form-wide inquiry-choices">
         <legend>Pillars of interest <span>(select all that apply)</span></legend>
         <div class="checkbox-row">
-          <label><input type="checkbox" name="pillars" value="education"> Education</label>
-          <label><input type="checkbox" name="pillars" value="basic-human-needs"> Basic Human Needs</label>
-          <label><input type="checkbox" name="pillars" value="job-creation"> Job Creation</label>
+          <% (typeof inquiryPillars === 'undefined' ? [] : inquiryPillars).forEach(pillar => { %><label><input type="checkbox" name="pillars" value="<%= pillar.pillar_id %>"> <%= pillar.pillar_name %></label><% }) %>
         </div>
       </fieldset>
       <fieldset class="form-wide inquiry-choices">
@@ -78,7 +78,7 @@
       <label class="form-wide check"><input type="checkbox" name="newsletter_opt_in"> I would like to receive updates. <span>(optional)</span></label>
       <label class="form-wide check"><input type="checkbox" name="contact_consent" required> I consent to being contacted about this inquiry.</label>
     </div>
-    <button class="button gold" type="submit" disabled>Send inquiry</button>
+    <button class="button gold" type="submit" <%= canSubmitInquiry ? '' : 'disabled' %>>Send inquiry</button>
   </fieldset>
 </form>
 </div>

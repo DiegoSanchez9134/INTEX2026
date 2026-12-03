@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const knex = require('knex');
 const app = require('../index');
-const { getInquiries, completeInquiry } = require('../services/inquiries');
+const { getInquiries, parseWorkflow } = require('../services/inquiries');
 
 test('database queries select the requested statuses and paginate to 15', async () => {
   const db = knex({ client: 'pg' });
@@ -19,7 +19,7 @@ test('database queries select the requested statuses and paginate to 15', async 
     assert.equal(active.pages, 2);
     assert.equal(active.total, 18);
     const list = calls.find(c => c.sql.includes('json_agg'));
-    assert.deepEqual(list.bindings, ['New', 'Contacted', 15, 15]);
+    assert.deepEqual(list.bindings, ['Unresolved', 'Contacted', 15, 15]);
     calls.length = 0;
     const past = await getInquiries(db, { tab: 'past', page: '99' });
     assert.equal(past.page, 1);
@@ -27,36 +27,11 @@ test('database queries select the requested statuses and paginate to 15', async 
   } finally { await db.destroy(); }
 });
 
-test('completion is conditional and audit insertion is in the same transaction', async () => {
-  const db = knex({ client: 'pg' });
-  const calls = [];
-  let changed = 1;
-  let failAudit = false;
-  db.client.acquireConnection = async () => ({ query(config, callback) {
-    calls.push({ sql: config.text, bindings: config.values });
-    if (failAudit && config.text.startsWith('insert into')) return callback(new Error('audit failed'));
-    callback(null, { command: config.text.startsWith('update') ? 'UPDATE' : 'SELECT', rowCount: changed, rows: [] });
-  } });
-  db.client.releaseConnection = async () => {};
-  try {
-    assert.equal(await completeInquiry(db, 42), true);
-    assert.ok(calls[0].sql.startsWith('BEGIN'));
-    const update = calls.find(c => c.sql.startsWith('update'));
-    assert.ok(update.bindings.includes('Closed'));
-    assert.ok(update.bindings.includes('New'));
-    assert.ok(update.bindings.includes('Contacted'));
-    assert.ok(calls.some(c => c.sql.startsWith('insert into "audit_log"')));
-    assert.ok(calls.at(-1).sql.startsWith('COMMIT'));
-    calls.length = 0;
-    changed = 0;
-    assert.equal(await completeInquiry(db, 42), false);
-    assert.ok(!calls.some(c => c.sql.startsWith('insert into "audit_log"')));
-    calls.length = 0;
-    changed = 1;
-    failAudit = true;
-    await assert.rejects(completeInquiry(db, 42), /audit failed/);
-    assert.ok(calls.at(-1).sql.startsWith('ROLLBACK'));
-  } finally { await db.destroy(); }
+test('workflow validates active statuses and specific outcomes', () => {
+  assert.deepEqual(parseWorkflow('Unresolved'), { inquiry_status: 'Unresolved', resolution_type: null });
+  assert.deepEqual(parseWorkflow('outcome:university'), { inquiry_status: 'Converted', resolution_type: 'university' });
+  assert.throws(() => parseWorkflow('outcome:unknown'), /valid status or outcome/);
+  assert.throws(() => parseWorkflow('Converted'), /valid status or outcome/);
 });
 
 test('preview shows details and moves an inquiry only with a session token', async () => {
@@ -74,9 +49,9 @@ test('preview shows details and moves an inquiry only with a session token', asy
     assert.match(page, /Learning materials/);
     assert.doesNotMatch(page, /Maya Ross/);
     const token = page.match(/name="csrf" value="([a-f0-9]{64})"/)[1];
-    const url = base + '/admin/partner-inquiries/1/complete';
+    const url = base + '/admin/partner-inquiries/1/status';
     assert.equal((await fetch(url, { method: 'POST', headers, redirect: 'manual' })).status, 403);
-    const complete = await fetch(url, { method: 'POST', headers, body: new URLSearchParams({ csrf: token }), redirect: 'manual' });
+    const complete = await fetch(url, { method: 'POST', headers, body: new URLSearchParams({ csrf: token, workflow: 'outcome:donor', previous_status: 'Unresolved', previous_outcome: '' }), redirect: 'manual' });
     assert.equal(complete.status, 303);
     assert.equal(complete.headers.get('location'), '/admin/partner-inquiries?tab=past');
     const active = await (await fetch(base + '/admin/partner-inquiries', { headers })).text();
@@ -84,7 +59,7 @@ test('preview shows details and moves an inquiry only with a session token', asy
     assert.doesNotMatch(active, /Iris Bell/);
     assert.match(past, /Iris Bell/);
     assert.match(past, /Maya Ross/);
-    assert.equal((await fetch(url, { method: 'POST', headers, body: new URLSearchParams({ csrf: token }), redirect: 'manual' })).status, 404);
+    assert.equal((await fetch(url, { method: 'POST', headers, body: new URLSearchParams({ csrf: token, workflow: 'Closed', previous_status: 'Unresolved' }), redirect: 'manual' })).status, 409);
     const previous = app.get('env'); app.set('env', 'production');
     try { assert.equal((await fetch(base + '/admin/partner-inquiries', { headers })).status, 503); }
     finally { app.set('env', previous); }

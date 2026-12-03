@@ -1,6 +1,6 @@
 const { PAGE_SIZE } = require('./user-directory');
 
-const ACTIVE = ['New', 'Contacted'];
+const ACTIVE = ['Unresolved', 'Contacted'];
 const PAST = ['Closed', 'Converted'];
 function inquiryTab(query) { return query.tab === 'past' ? 'past' : 'active'; }
 function inquiryPage(query) {
@@ -9,25 +9,112 @@ function inquiryPage(query) {
 async function getInquiries(db, query) {
   const tab = inquiryTab(query);
   const statuses = tab === 'past' ? PAST : ACTIVE;
-  const counts = await db('inquiry').select(db.raw("count(*) filter (where inquiry_status in ('New', 'Contacted'))::integer as active, count(*) filter (where inquiry_status in ('Closed', 'Converted'))::integer as past")).first();
+  const counts = await db('inquiry').select(db.raw("count(*) filter (where inquiry_status in ('Unresolved', 'Contacted'))::integer as active, count(*) filter (where inquiry_status in ('Closed', 'Converted'))::integer as past")).first();
   const total = Number(counts[tab]);
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const page = Math.min(inquiryPage(query), pages);
   const inquiries = await db('inquiry as i')
     .select('i.*')
+    .select(db.raw("coalesce((select array_agg(ip.pillar_id) from inquiry_pillar ip where ip.inquiry_id = i.inquiry_id), array[]::integer[]) as pillar_ids"))
     .select(db.raw("coalesce((select array_agg(p.pillar_name order by p.pillar_name) from inquiry_pillar ip join pillar p on p.pillar_id = ip.pillar_id where ip.inquiry_id = i.inquiry_id), array[]::text[]) as pillars"))
     .select(db.raw("coalesce((select json_agg(json_build_object('type', s.support_type, 'description', s.support_description) order by s.inquiry_support_id) from inquiry_support s where s.inquiry_id = i.inquiry_id), '[]'::json) as support"))
     .whereIn('i.inquiry_status', statuses).orderBy('i.submitted_at', 'desc').orderBy('i.inquiry_id', 'desc')
     .limit(PAGE_SIZE).offset((page - 1) * PAGE_SIZE);
   return { tab, counts, total, pages, page, inquiries };
 }
-async function completeInquiry(db, id) {
+module.exports = { getInquiries, inquiryTab, inquiryPage, ACTIVE, PAST };
+
+const SUPPORT_TYPES = ['Funding', 'Student Projects', 'Volunteering', 'Partnership', 'Mentoring', 'Expertise', 'In-kind'];
+const INQUIRY_TYPES = ['donor', 'funder', 'university', 'business', 'volunteer-mentor', 'other'];
+class InquiryError extends Error {
+  constructor(message, status = 400) { super(message); this.status = status; }
+}
+function parseInquiry(body, { publicSubmission = false } = {}) {
+  const text = (key, max = 250) => {
+    if (body[key] === undefined || body[key] === '') return null;
+    if (typeof body[key] !== 'string' || body[key].trim().length > max) throw new InquiryError(`Invalid ${key.replaceAll('_', ' ')}.`);
+    return body[key].trim() || null;
+  };
+  const first_name = text('first_name', 100), last_name = text('last_name', 100), email = text('email', 254);
+  if (!first_name || !last_name || !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new InquiryError('Enter a first name, last name, and valid email address.');
+  const inquiry_type = text('inquiry_type', 30);
+  if (inquiry_type && !INQUIRY_TYPES.includes(inquiry_type)) throw new InquiryError('Choose a valid inquiry type.');
+  if (publicSubmission && !inquiry_type) throw new InquiryError('Choose an inquiry type.');
+  let country = text('country', 100);
+  if (publicSubmission && country && /^[A-Z]{2}$/.test(country)) country = new Intl.DisplayNames(['en'], { type: 'region' }).of(country);
+  const inquiry_message = text('inquiry_message', 5000);
+  const contact_consent = body.contact_consent === 'on' || body.contact_consent === 'yes';
+  if (publicSubmission && (!country || !inquiry_message || !contact_consent)) throw new InquiryError('Enter your country and message and consent to being contacted.');
+  const amount = key => {
+    const value = text(key, 30);
+    if (value === null) return null;
+    if (!/^\d{1,15}(?:\.\d{1,2})?$/.test(value)) throw new InquiryError('Enter valid non-negative giving amounts with at most two decimal places.');
+    return value;
+  };
+  const giving_range_min = amount('giving_range_min'), giving_range_max = amount('giving_range_max');
+  if (giving_range_min !== null && giving_range_max !== null && Number(giving_range_min) > Number(giving_range_max)) throw new InquiryError('The minimum giving amount cannot exceed the maximum.');
+  const inquiry_status = 'Unresolved';
+  const array = name => body[name] === undefined ? [] : Array.isArray(body[name]) ? body[name] : [body[name]];
+  const pillars = [...new Set(array('pillars'))];
+  if (pillars.some(id => typeof id !== 'string' || !/^[1-9]\d{0,9}$/.test(id) || Number(id) > 2147483647)) throw new InquiryError('Choose valid pillars.');
+  const support = [...new Set(array('support_types'))];
+  if (support.some(value => typeof value !== 'string' || value.length > 100)) throw new InquiryError('Choose valid support types.');
+  if (publicSubmission && support.some(value => !SUPPORT_TYPES.includes(value))) throw new InquiryError('Choose valid support types.');
+  return { fields: { first_name, last_name, email: email.toLowerCase(), phone: text('phone', 100), organization_name: text('organization_name'), role_or_position: text('role_or_position'), country, state_province: text('state_province'), university: text('university'), program: text('program'), inquiry_message, ...(publicSubmission || body.notes !== undefined ? { notes: publicSubmission ? null : text('notes', 10000) } : {}), inquiry_type, giving_range_min, giving_range_max, contact_consent, newsletter_opt_in: body.newsletter_opt_in === 'on' || body.newsletter_opt_in === 'yes', inquiry_status }, pillars: pillars.map(Number), support };
+}
+function parseWorkflow(value) {
+  if (typeof value !== 'string') throw new InquiryError('Choose a valid status or outcome.');
+  if (['Unresolved', 'Contacted', 'Closed'].includes(value)) return { inquiry_status: value, resolution_type: null };
+  if (value.startsWith('outcome:') && INQUIRY_TYPES.includes(value.slice(8))) return { inquiry_status: 'Converted', resolution_type: value.slice(8) };
+  throw new InquiryError('Choose a valid status or outcome.');
+}
+async function changeInquiryWorkflow(db, id, value, previousStatus, previousOutcome) {
+  const next = parseWorkflow(value);
   return db.transaction(async trx => {
-    const changed = await trx('inquiry').where({ inquiry_id: id }).whereIn('inquiry_status', ACTIVE)
-      .update({ inquiry_status: 'Closed' });
-    if (!changed) return false;
-    await trx('audit_log').insert({ user_id: null, action_type: 'Closed', entity_name: 'inquiry', record_id: id, change_summary: 'Marked complete in the local development inquiry preview; no authenticated database user.' });
-    return true;
+    const current = await trx('inquiry').where('inquiry_id', id).forUpdate().first('inquiry_status', 'resolution_type');
+    if (!current) throw new InquiryError('This inquiry could not be found.', 404);
+    if (current.inquiry_status !== previousStatus || (current.resolution_type || '') !== (previousOutcome || '')) throw new InquiryError('This inquiry changed since the page was loaded. Refresh the page and try again.', 409);
+    if (current.inquiry_status === next.inquiry_status && (current.resolution_type || null) === next.resolution_type) return;
+    await trx('inquiry').where('inquiry_id', id).update({ ...next, reviewed_at: PAST.includes(next.inquiry_status) ? trx.fn.now() : null, reviewed_by: null });
+    await trx('audit_log').insert({ user_id: null, action_type: 'Updated status', entity_name: 'inquiry', record_id: id, change_summary: `Local demo; no authenticated staff identity; status ${current.inquiry_status} -> ${next.inquiry_status}; outcome ${current.resolution_type || 'none'} -> ${next.resolution_type || 'none'}.` });
   });
 }
-module.exports = { getInquiries, completeInquiry, inquiryTab, inquiryPage, ACTIVE, PAST };
+async function listPillars(db) { return db('pillar').select('pillar_id', 'pillar_name').orderBy('pillar_name'); }
+async function saveInquiry(db, id, input, options = {}) {
+  const { fields, pillars, support } = parseInquiry(input, options);
+  return db.transaction(async trx => {
+    const existing = id ? await trx('inquiry').where('inquiry_id', id).forUpdate().first() : null;
+    if (id && !existing) throw new InquiryError('This inquiry could not be found.', 404);
+    if (pillars.length && (await trx('pillar').whereIn('pillar_id', pillars).count('pillar_id as count').first()).count != pillars.length) throw new InquiryError('One or more selected pillars no longer exist.');
+    if (id) { delete fields.inquiry_status; delete fields.notes; await trx('inquiry').where('inquiry_id', id).update(fields); }
+    else id = (await trx('inquiry').insert({ ...fields, source_page: options.publicSubmission ? '/get-involved' : 'admin' }).returning('inquiry_id'))[0].inquiry_id;
+    await trx('inquiry_pillar').where('inquiry_id', id).delete();
+    if (pillars.length) await trx('inquiry_pillar').insert(pillars.map(pillar_id => ({ inquiry_id: id, pillar_id })));
+    const current = await trx('inquiry_support').where('inquiry_id', id).select('inquiry_support_id', 'support_type');
+    const removed = current.filter(row => !support.includes(row.support_type)).map(row => row.inquiry_support_id);
+    if (removed.length) await trx('inquiry_support').whereIn('inquiry_support_id', removed).delete();
+    const added = support.filter(type => !current.some(row => row.support_type === type));
+    if (added.length) await trx('inquiry_support').insert(added.map(support_type => ({ inquiry_id: id, support_type })));
+    await trx('audit_log').insert({ user_id: null, action_type: existing ? 'Updated' : 'Created', entity_name: 'inquiry', record_id: id, change_summary: options.publicSubmission ? 'Public inquiry submitted.' : 'Inquiry updated through local demo; no authenticated staff identity.' });
+    return id;
+  });
+}
+async function deleteInquiry(db, id) {
+  return db.transaction(async trx => {
+    const existing = await trx('inquiry').where('inquiry_id', id).forUpdate().first('inquiry_id');
+    if (!existing) throw new InquiryError('This inquiry could not be found.', 404);
+    await trx('inquiry_pillar').where('inquiry_id', id).delete();
+    await trx('inquiry_support').where('inquiry_id', id).delete();
+    await trx('inquiry').where('inquiry_id', id).delete();
+    await trx('audit_log').insert({ user_id: null, action_type: 'Deleted', entity_name: 'inquiry', record_id: id, change_summary: 'Inquiry deleted through local demo; no authenticated staff identity.' });
+  });
+}
+async function saveInquiryNotes(db, id, notes) {
+  if (typeof notes !== 'string' || notes.length > 10000) throw new InquiryError('Notes must be at most 10,000 characters.');
+  return db.transaction(async trx => {
+    const changed = await trx('inquiry').where('inquiry_id', id).update({ notes: notes.trim() || null });
+    if (!changed) throw new InquiryError('This inquiry could not be found.', 404);
+    await trx('audit_log').insert({ user_id: null, action_type: 'Updated notes', entity_name: 'inquiry', record_id: id, change_summary: 'Inquiry notes updated through local demo; no authenticated staff identity.' });
+  });
+}
+Object.assign(module.exports, { SUPPORT_TYPES, INQUIRY_TYPES, InquiryError, parseInquiry, listPillars, saveInquiry, deleteInquiry, saveInquiryNotes, parseWorkflow, changeInquiryWorkflow });

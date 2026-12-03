@@ -42,7 +42,7 @@ if (impactCarousel) {
   restartRotation();
 }
 
-const inquiryPreview = document.querySelector('[data-inquiry-preview]');
+const inquiryPreview = document.querySelector('[data-inquiry-form]');
 
 if (inquiryPreview) {
   const inquiryType = inquiryPreview.elements.inquiry_type;
@@ -57,7 +57,20 @@ if (inquiryPreview) {
   }
 
   inquiryType.addEventListener('change', updateInquirySections);
-  inquiryPreview.addEventListener('submit', event => event.preventDefault());
+  inquiryPreview.addEventListener('submit', async event => {
+    event.preventDefault();
+    const status = inquiryPreview.querySelector('#inquiry-status');
+    const button = inquiryPreview.querySelector('button[type=submit]');
+    button.disabled = true;
+    try {
+      const response = await fetch(inquiryPreview.action, { method: 'POST', headers: { 'X-Requested-With': 'XMLHttpRequest' }, body: new URLSearchParams(new FormData(inquiryPreview)) });
+      const result = await response.json();
+      if (!response.ok || !result.ok) throw new Error(result.error || 'Your inquiry could not be sent.');
+      inquiryPreview.reset(); updateInquirySections();
+      status.textContent = 'Your inquiry has been sent. Thank you for getting in touch.';
+    } catch (error) { status.textContent = error.message || 'Your inquiry could not be sent. Please try again.'; }
+    finally { button.disabled = false; status.scrollIntoView({ block: 'nearest' }); }
+  });
   updateInquirySections();
 }
 

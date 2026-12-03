@@ -41,7 +41,7 @@ Codex inspected the supplied V13 specification, prototype and assignment, and ge
 
 ## Partner Inquiries
 
-New and Contacted records appear as active; Closed and Converted records appear as past. Mark Complete changes an active record to Closed. The demo uses fictional examples unless explicitly connected to a local database. The supplied seed contains only Converted inquiries, so those records appear under Past Inquiries. The Get Involved form is still a preview and does not submit records.
+Unresolved and Contacted records appear as active; Closed and Converted records appear as past. A status selector moves inquiries between tabs and records a specific outcome separately from the submitted inquiry type. Older converted records retain an unspecified outcome until reviewed. The demo uses fictional examples unless explicitly connected to a local database. When the local database is enabled, the Get Involved form submits inquiries. Production access remains disabled until the public and staff integrations are secured.
 
 ## Temporary development access
 

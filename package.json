@@ -7,7 +7,8 @@
   "scripts": {
     "start": "node index.js",
     "test": "node --test",
-    "test:users:db": "node scripts/test-user-integration.js"
+    "test:users:db": "node scripts/test-user-integration.js",
+    "test:inquiries:db": "node scripts/test-inquiry-integration.js"
   },
   "engines": {
     "node": ">=20"

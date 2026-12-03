@@ -6,9 +6,9 @@
     <input id="account-name" name="full_name" autocomplete="name" required>
     <% } %>
     <label for="account-email">Email</label>
-    <input id="account-email" name="email" type="email" autocomplete="email" required>
+    <input id="account-email" name="email" type="email" autocomplete="email" value="<%= !creatingAccount && typeof demoAutofill !== 'undefined' && demoAutofill ? demoAutofill.email : '' %>" required>
     <label for="account-password">Password</label>
-    <input id="account-password" name="password" type="password" autocomplete="<%= creatingAccount ? 'new-password' : 'current-password' %>" required>
+    <input id="account-password" name="password" type="password" autocomplete="<%= creatingAccount ? 'new-password' : 'current-password' %>" value="<%= !creatingAccount && typeof demoAutofill !== 'undefined' && demoAutofill ? demoAutofill.password : '' %>" required>
     <label class="auth-password-toggle">
       <input type="checkbox" data-show-password aria-controls="account-password"> Show password
     </label>
