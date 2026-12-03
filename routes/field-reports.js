@@ -148,12 +148,12 @@ router.get(['/field/reporting/:id','/admin/field-reports/:id'],requireWorkspaceA
   try { const {db,actor}=context(req); const admin=req.path.startsWith('/admin/'); const report=await reports.getReport(db,actor,parseId(req.params.id),admin); res.render('field/report-detail',{title:'Report details',report,admin,csrf:token(req)}); } catch(error) { return fail(error,res,next); }
 });
 router.get(['/field/reporting/:id/attachments/:attachment','/admin/field-reports/:id/attachments/:attachment'],requireWorkspaceAccess,available,async (req,res,next)=>{
-  try { const {db,actor}=context(req); const id=parseId(req.params.id); await reports.getReport(db,actor,id,req.path.startsWith('/admin/')); const file=await db('field_report_attachment').where({report_id:id,attachment_id:parseId(req.params.attachment)}).first(); if(!file) throw new reports.ReportError('This attachment could not be found.',404); res.set({'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Content-Disposition':'attachment'}).type(file.content_type).send(file.content); } catch(error) { return fail(error,res,next); }
+  try { const {db,actor}=context(req); const id=parseId(req.params.id); const attachmentId=parseId(req.params.attachment); const file=await db('field_report_attachment').where({report_id:id,attachment_id:attachmentId}).first('kind','content_type'); if(!file || !await reports.privateAttachmentAccess(db,actor,id,file.kind)) throw new reports.ReportError('This attachment could not be found.',404); const content=await db('field_report_attachment').where({report_id:id,attachment_id:attachmentId}).first('content'); if(!content) throw new reports.ReportError('This attachment could not be found.',404); res.set({'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Content-Disposition':'attachment'}).type(file.content_type).send(content.content); } catch(error) { return fail(error,res,next); }
 });
 router.get('/admin/field-reports',requireWorkspaceAccess,available,async(req,res,next)=>{ try { const {db,actor}=context(req); res.render('admin/field-reports',{title:'Field reports',items:await reports.listReports(db,actor,true)}); } catch(error) {return fail(error,res,next);} });
 router.get('/admin/child-consent-forms',requireWorkspaceAccess,available,async(req,res,next)=>{
   try {
-    const {db}=context(req); const search = typeof req.query.q === 'string' ? req.query.q.trim().slice(0,100) : '';
+    const {db,actor}=context(req); if (!await reports.canListConsentForms(db,actor)) throw new reports.ReportError('An authorized account is required.',403); const search = typeof req.query.q === 'string' ? req.query.q.trim().slice(0,100) : '';
     const files = await reports.listConsentForms(db,search);
     const grouped = new Map();
     for (const file of files) {
