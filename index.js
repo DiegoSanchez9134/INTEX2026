@@ -43,6 +43,13 @@ const db = createDatabase(process.env);
 app.locals.localDatabase = app.get('env') === 'development' && LOOPBACK_HOSTS.has(process.env.DATABASE_HOST);
 app.locals.db = db;
 
+if (app.get('env') === 'development') {
+  const projectActorId = process.env.LOCAL_PROJECT_ACTOR_ID;
+  if (/^[1-9]\d{0,9}$/.test(projectActorId || '') && Number(projectActorId) <= 2147483647) {
+    app.locals.localProjectActorId = Number(projectActorId);
+  }
+}
+
 // This prototype directory is available only with an explicit opt-in and a local database.
 if (process.env.LOCAL_USER_DIRECTORY === 'true' && app.get('env') === 'development' &&
     app.locals.localDatabase && db) {
