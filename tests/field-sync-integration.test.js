@@ -31,9 +31,11 @@ test('sync resumes chunks, prevents duplicates, and resolves conflicts without l
     assert.equal((await sync.start(db,actor,manifest)).completed,true);
     assert.equal((await db('field_sync_chunk')).length,0);
     await assert.rejects(sync.start(db,actor,{...manifest,fields:{...manifest.fields,note:'Changed'}}),/does not match/);
-    const before=await reports.getReport(db,actor,result.reportId);const ids=before.attachments.map(x=>x.attachment_id);
+    let before=await reports.getReport(db,actor,result.reportId);const ids=before.attachments.map(x=>x.attachment_id);
     const legacy={operationId:randomUUID(),action:'update',serverId:result.reportId,baseVersion:String(before.updated_at.getTime()),fields:{...manifest.fields,note:'Legacy edit'},baseAttachmentIds:ids,keptAttachmentIds:ids,files:[]};
-    await sync.start(db,actor,legacy);assert.equal((await sync.finish(db,actor,legacy.operationId,{})).conflict,true);assert.equal((await sync.cancel(db,actor,legacy.operationId)).cancelled,true);
+    await sync.start(db,actor,legacy);const legacyConflict=await sync.finish(db,actor,legacy.operationId,{});assert.equal(legacyConflict.conflict,true);
+    await sync.finish(db,actor,legacy.operationId,{choice:'local',expectedRevision:String(legacyConflict.current.report_revision)});
+    before=await reports.getReport(db,actor,result.reportId);assert.equal(before.note,'Legacy edit');assert.equal(before.attachments.length,2);
     const [{user_id:otherId}]=await db('user_account').insert({email:'other-sync@example.test'}).returning('user_id');
     await assert.rejects(sync.status(db,{id:otherId,source:'demo'},manifest.operationId),/not found/);
     const update={operationId:randomUUID(),action:'update',serverId:result.reportId,baseVersion:String(before.updated_at.getTime()),baseRevision:String(before.report_revision),fields:{...manifest.fields,note:'Offline edit'},baseAttachmentIds:ids,keptAttachmentIds:ids,files:[]};
@@ -42,7 +44,15 @@ test('sync resumes chunks, prevents duplicates, and resolves conflicts without l
     const conflict=await sync.finish(db,actor,update.operationId,{});assert.equal(conflict.conflict,true);assert.equal(conflict.current.note,'Server edit');
     const done=await sync.finish(db,actor,update.operationId,{choice:'local',expectedRevision:String(conflict.current.report_revision)});assert.equal(done.reportId,result.reportId);
     const updated=await reports.getReport(db,actor,result.reportId);assert.equal(updated.note,'Offline edit');assert.equal(updated.attachments.length,3);
+    assert.equal(updated.edits.length,3, 'legacy, server and offline edits are attributed');
     const deletion={operationId:randomUUID(),action:'delete',serverId:result.reportId,baseVersion:String(updated.updated_at.getTime()),baseRevision:String(updated.report_revision),fields:{},baseAttachmentIds:ids,keptAttachmentIds:ids,files:[]};
     await sync.start(db,actor,deletion);await sync.finish(db,actor,deletion.operationId,{});assert.equal((await db('field_report').where('report_id',result.reportId)).length,0);assert.equal((await sync.finish(db,actor,deletion.operationId,{})).action,'delete');
+    const reviewedId=await reports.saveReport(db,actor,null,{project_id:String(project_id),visit_date:'2026-12-02',note:'Reviewed report'},[]);
+    await assert.rejects(db('field_report').where('report_id',reviewedId).update({report_status:'Approved'}),/Insert a review/);
+    await db('review').insert({report_id:reviewedId,review_status:'Approved'});
+    await assert.rejects(db('field_report').where('report_id',reviewedId).update({report_status:'Approved',beneficiary_count:5}),/Review must not change/);
+    await db('field_report').where('report_id',reviewedId).update({report_status:'Approved'});
+    await assert.rejects(db('field_report').where('report_id',reviewedId).update({beneficiary_count:5}),/Reviewed reports are historical/);
+    await assert.rejects(db('field_report').where('report_id',reviewedId).delete(),/Reviewed reports are historical/);
   }finally{await db.destroy();}
 });
