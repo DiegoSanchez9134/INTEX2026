@@ -1,13 +1,19 @@
 <%- include('../partials/field-screen-start', { signedIn: false }) %>
   <h1>Sign in</h1>
   <% if (error) { %><p class="field-screen-error" role="alert"><%= error %></p><% } %>
+  <% const previewOnLan = typeof fieldLanPreview !== 'undefined' && fieldLanPreview; %>
+  <% if (previewOnLan) { %><p>This preview uses a sample project.</p><% } %>
   <form class="field-sign-in" method="post" action="/login">
     <input type="hidden" name="returnTo" value="/field">
+    <% if (previewOnLan) { %>
+      <button type="submit" name="preview" value="1">Open test workspace</button>
+    <% } else { %>
     <label for="field-email">Email</label>
     <input id="field-email" name="email" type="email" autocomplete="username" required>
     <label for="field-password">Password</label>
     <input id="field-password" name="password" type="password" autocomplete="current-password" required>
     <button type="submit">Sign in</button>
+    <% } %>
   </form>
 </main>
 </body>

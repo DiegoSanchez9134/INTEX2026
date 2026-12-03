@@ -183,12 +183,16 @@ test('workspace templates render with their locked navigation', async () => {
     ['partials/admin-start', '/admin/projects', ['Projects', 'Statistics', 'Report Reviews', 'User Management', 'Partner Inquiries', 'Edit Page', 'Communications', 'My Profile']],
     ['admin/users', '/admin/users'],
     ['admin/partner-inquiries', '/admin/partner-inquiries'], ['admin/edit-page', '/admin/content'], ['admin/communications', '/admin/communications'],
-    ['field/home', '/field', ['Home', 'Projects', 'Reporting']], ['field/projects', '/field/projects'], ['field/project-detail', '/field/projects/1'], ['field/reporting', '/field/reporting'], ['auth/profile', '/profile']
+    ['field/home', '/field'], ['field/project-detail', '/field/projects/1'], ['field/reporting', '/field/reporting'], ['auth/profile', '/profile']
   ];
   for (const [template, route, labels] of cases) {
     const html = await ejs.renderFile(path.join(__dirname, '../views', `${template}.ejs`), { title: 'Test', path: route, roles: ROLES });
+    if (template === 'field/home') {
+      assert.match(html, /<nav class="field-project-tabs" aria-label="Project status">/);
+    }
+    if (route.startsWith('/field')) assert.doesNotMatch(html, /aria-label="Field navigation"/);
     if (labels) {
-      const nav = html.match(/<nav (?:class="field-nav"|aria-label="Admin navigation")[\s\S]*?<\/nav>/)[0];
+      const nav = html.match(/<nav aria-label="Admin navigation"[\s\S]*?<\/nav>/)[0];
       assert.deepEqual([...nav.matchAll(/<a [^>]+>([^<]+)<\/a>/g)].map(x => x[1]), labels);
     }
   }

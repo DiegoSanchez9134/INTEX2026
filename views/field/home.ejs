@@ -1,6 +1,11 @@
 <%
 const past = typeof showPast !== 'undefined' && showPast;
 const projects = typeof assigned === 'undefined' ? [] : assigned;
+const pillarIcons = new Map([
+  ['Clean Water', 'water'],
+  ['Education', 'book'],
+  ['Job Creation', 'briefcase'],
+]);
 %>
 <%- include('../partials/field-screen-start', { signedIn: true }) %>
   <h1>My projects</h1>
@@ -13,18 +18,22 @@ const projects = typeof assigned === 'undefined' ? [] : assigned;
   <% } else if (!projects.length) { %>
     <p><%= past ? 'No past projects assigned to you.' : 'No current projects assigned to you.' %></p>
   <% } else { %>
-    <ul class="field-project-rows">
+    <ul class="field-project-list">
       <% for (const project of projects) { %>
-        <li><a href="/field/projects/<%= project.id %>">
-          <strong><%= project.name %></strong>
-          <span><%= project.location %></span>
-        </a></li>
+        <li>
+          <a class="field-project-card" href="/field/projects/<%= project.id %>">
+            <span class="field-project-icon field-project-icon--<%= pillarIcons.get(project.pillar) || 'neutral' %>" aria-hidden="true"></span>
+            <span class="field-project-copy">
+              <strong><%= project.name %></strong>
+              <span class="field-project-location"><%= project.location %></span>
+              <span class="field-project-pillar"><%= project.pillar ? 'Pillar: ' + project.pillar : 'Pillar unavailable' %></span>
+            </span>
+            <span class="field-project-chevron" aria-hidden="true"></span>
+          </a>
+        </li>
       <% } %>
     </ul>
   <% } %>
 </main>
-<% if (typeof fieldUser === 'undefined' || !fieldUser) { %>
-  <%- include('../partials/field-nav') %>
-<% } %>
 </body>
 </html>

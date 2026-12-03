@@ -1,5 +1,57 @@
 (() => {
-  const page = document.querySelector('.users-page');
+  const copySelector = '[data-copy-admin-email], [data-copy-worker-invite]';
+  document.querySelectorAll(copySelector).forEach(button => { button.hidden = false; });
+  document.addEventListener('click', async event => {
+    const button = event.target.closest(copySelector);
+    if (!button) return;
+    const row = button.closest('li, [data-worker-invite-copy]');
+    const label = button.hasAttribute('data-copy-worker-invite') ? 'Link' : 'Email';
+    const input = row.querySelector('input');
+    const status = row.querySelector('[data-copy-feedback]');
+    try {
+      await navigator.clipboard.writeText(input.value);
+      status.textContent = label + ' copied.';
+    } catch {
+      input.select();
+      status.textContent = label + ' selected. Copy it with your keyboard.';
+    }
+  });
+
+  document.addEventListener('submit', async event => {
+    const form = event.target.closest('[data-worker-invite]');
+    if (!form) return;
+    event.preventDefault();
+
+    const button = form.querySelector('[type=submit]');
+    const status = form.querySelector('[data-invite-status]');
+    const result = form.querySelector('[data-worker-invite-copy]');
+    const input = result.querySelector('input');
+    button.disabled = true;
+    status.textContent = 'Creating invite link…';
+
+    try {
+      const response = await fetch(form.action, {
+        method: 'POST',
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+        body: new URLSearchParams(new FormData(form)),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || typeof data.url !== 'string') {
+        throw new Error(data.error || 'Could not create an invite link. Refresh and try again.');
+      }
+      input.value = data.url;
+      result.querySelector('[data-copy-worker-invite]').hidden = false;
+      result.querySelector('[data-copy-feedback]').textContent = '';
+      result.hidden = false;
+      status.textContent = 'Invite link ready.';
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  const page = document.querySelector('[data-users-version]');
   if (!page) return;
   const viewDialog = page.querySelector('[data-view-dialog]');
   const viewContent = page.querySelector('[data-view-content]');
@@ -112,7 +164,7 @@
     const editForm = event.target.closest('[data-edit-content] .user-editor');
     const deleteForm = event.target.closest('[data-delete-form]');
     const projectForm = event.target.closest('[data-view-content] [data-project-form]');
-    const viewActionForm = event.target.closest('[data-view-content] form:not([data-project-form])');
+    const viewActionForm = event.target.closest('[data-view-content] form:not([data-project-form], [data-worker-invite])');
     if (!editForm && !deleteForm && !projectForm && !viewActionForm) return;
     event.preventDefault();
     const form = editForm || deleteForm || projectForm || viewActionForm;

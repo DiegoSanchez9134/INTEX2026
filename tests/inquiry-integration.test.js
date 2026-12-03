@@ -144,23 +144,52 @@ test('inquiry submission and management use PostgreSQL', { skip: !testDb }, asyn
     const publicPage = await fetch(base + '/get-involved');
     const publicCookie = publicPage.headers.get('set-cookie').split(';')[0];
     const html = await publicPage.text();
-    assert.match(html, /Clean Water/);
+    assert.match(html, /Basic Human Needs/);
     const csrf = html.match(/name="csrf" value="([a-f0-9]{64})"/)[1];
     const entry = new URLSearchParams({ csrf, first_name: 'Public', last_name: 'Partner', email: 'person@example.test', inquiry_type: 'business', country: 'BZ', inquiry_message: 'Hello', contact_consent: 'on', pillars: String(pillar_id), support_types: 'Partnership' });
-    const invalidEmail = new URLSearchParams(entry);
     const noToken = new URLSearchParams(entry); noToken.delete('csrf');
     assert.equal((await fetch(base + '/get-involved/inquiries', { method: 'POST', headers: { cookie: publicCookie }, body: noToken })).status, 403);
-    invalidEmail.set('email', 'invalid-email');
-    const invalidResponse = await fetch(base + '/get-involved/inquiries', { method: 'POST', headers: { cookie: publicCookie }, body: invalidEmail });
+    assert.match(html, /<form [^>]*data-inquiry-form novalidate>/);
+    const invalid = new URLSearchParams(entry);
+    invalid.set('inquiry_type', 'donor');
+    invalid.set('first_name', '');
+    invalid.set('email', 'invalid-email');
+    invalid.set('giving_range_min', 'oops');
+    invalid.set('giving_range_max', '50.00');
+    invalid.set('newsletter_opt_in', 'on');
+    invalid.delete('contact_consent');
+    const submitPublic = body => fetch(base + '/get-involved/inquiries', {
+      method: 'POST', headers: { cookie: publicCookie }, body, redirect: 'manual',
+    });
+    const [pillarCount] = await db('inquiry_pillar').count();
+    const invalidResponse = await submitPublic(invalid);
     assert.equal(invalidResponse.status, 422);
     const invalidHtml = await invalidResponse.text();
-    assert.equal((invalidHtml.match(/aria-invalid="true"/g) ?? []).length, 1);
-    assert.match(invalidHtml, /name="email"[^>]*value="invalid-email" aria-invalid="true"/);
-    assert.match(invalidHtml, /<option value="BZ" selected>/);
+    assert.deepEqual(
+      [...invalidHtml.matchAll(/aria-invalid="true" aria-describedby="inquiry-error-([^"]+)"/g)].map(match => match[1]),
+      ['first_name', 'email', 'giving_range_min', 'contact_consent'],
+    );
+    assert.match(invalidHtml, /name="email"[^>]*value="invalid-email"/);
     assert.match(invalidHtml, /Enter a valid email address/);
-    assert.equal(await db('inquiry').where('first_name', 'Public').first(), undefined);
-    const submit = await fetch(base + '/get-involved/inquiries', { method: 'POST', headers: { cookie: publicCookie, 'X-Requested-With': 'XMLHttpRequest' }, body: entry });
-    assert.equal(submit.status, 200); assert.equal((await submit.json()).ok, true);
+    assert.match(invalidHtml, /name="last_name"[^>]*value="Partner"/);
+    assert.match(invalidHtml, /<option value="BZ" selected>/);
+    assert.match(invalidHtml, /<option value="donor" selected>/);
+    assert.match(invalidHtml, /name="giving_range_min" value="oops"/);
+    assert.match(invalidHtml, /name="giving_range_max" value="50.00"/);
+    assert.ok(invalidHtml.includes(`name="pillars" value="${pillar_id}" checked`));
+    assert.match(invalidHtml, /name="support_types" value="Partnership" checked/);
+    assert.match(invalidHtml, /name="newsletter_opt_in" checked/);
+    assert.match(invalidHtml, /Hello<\/textarea>/);
+    assert.deepEqual(await db('inquiry_pillar').count(), [pillarCount]);
+    assert.equal(await db('inquiry').whereIn('email', ['invalid-email', 'person@example.test']).first(), undefined);
+    invalid.set('first_name', 'Public');
+    invalid.set('email', 'person@example.test');
+    invalid.set('giving_range_min', '25.00');
+    invalid.set('contact_consent', 'on');
+    const submit = await submitPublic(invalid);
+    assert.equal(submit.status, 303);
+    assert.equal(submit.headers.get('location'), '/get-involved?sent=1#inquiry');
+    assert.equal((await db('inquiry').where('email', 'person@example.test')).length, 1);
     const item = await db('inquiry').where('email', 'person@example.test').first();
     assert.equal((await db('inquiry_screening').where('inquiry_id', item.inquiry_id).first()).state, 'pending');
     const savedKey = process.env.OPENAI_API_KEY; const savedModel = process.env.INQUIRY_SCREENING_MODEL;
@@ -171,12 +200,12 @@ test('inquiry submission and management use PostgreSQL', { skip: !testDb }, asyn
       assert.equal(unavailable.state, 'unavailable'); assert.equal(unavailable.risk, 'Unscreened');
       assert.ok(unavailable.report.checks.email);
     } finally { if (savedKey === undefined) delete process.env.OPENAI_API_KEY; else process.env.OPENAI_API_KEY = savedKey; if (savedModel === undefined) delete process.env.INQUIRY_SCREENING_MODEL; else process.env.INQUIRY_SCREENING_MODEL = savedModel; }
-    assert.equal(item.inquiry_type, 'business'); assert.equal(item.inquiry_status, 'Unresolved'); assert.equal(item.country, 'Belize');
+    assert.equal(item.inquiry_type, 'donor'); assert.equal(item.giving_range_min, '25.00'); assert.equal(item.newsletter_opt_in, true); assert.equal(item.inquiry_status, 'Unresolved'); assert.equal(item.country, 'Belize');
     assert.equal((await db('inquiry_pillar').where('inquiry_id', item.inquiry_id)).length, 1);
     assert.equal((await db('inquiry_support').where('inquiry_id', item.inquiry_id)).length, 1);
     await db('inquiry_support').where('inquiry_id', item.inquiry_id).update({ support_description: 'Existing detail' });
-    const invalid = new URLSearchParams(entry); invalid.delete('contact_consent');
-    assert.equal((await fetch(base + '/get-involved/inquiries', { method: 'POST', headers: { cookie: publicCookie }, body: invalid })).status, 422);
+    const missingConsent = new URLSearchParams(entry); missingConsent.delete('contact_consent');
+    assert.equal((await fetch(base + '/get-involved/inquiries', { method: 'POST', headers: { cookie: publicCookie }, body: missingConsent })).status, 422);
     assert.equal((await fetch(base + '/admin/partner-inquiries')).status, 200); // redirect to login follows
     const login = await fetch(base + '/login', { method: 'POST', body: new URLSearchParams({ email: 'test@test.com', password: 'test123456789' }), redirect: 'manual' });
     const cookie = login.headers.get('set-cookie').split(';')[0], headers = { cookie, 'X-Requested-With': 'XMLHttpRequest' };

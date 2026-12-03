@@ -7,7 +7,8 @@
   <title><%= title %> | Solomon Rise & Care Association</title>
   <link rel="icon" href="/images/mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/base.css">
-  <% if (!path.startsWith('/field/reporting')) { %>
+  <% const fieldLayout = typeof fieldContent !== 'undefined' && fieldContent; %>
+  <% if (!fieldLayout && !path.startsWith('/field/reporting')) { %>
   <link rel="stylesheet" href="/css/projects.css">
   <link rel="stylesheet" href="/css/project-coordinates.css">
   <link rel="stylesheet" href="/css/finances.css">
@@ -33,6 +34,7 @@
   <% if (path === '/admin/content') { %><link rel="stylesheet" href="/css/email-template-editor.css"><% } %>
   <% if (path.startsWith('/admin/users')) { %><link rel="stylesheet" href="/css/users.css"><% if (path === '/admin/users') { %><script src="/js/users.js?v=3" defer></script><% } %><% } %>
   <% if (path.startsWith('/field/reporting') || path.startsWith('/admin/field-reports') || path.startsWith('/admin/report-reviews/projects/') && path.includes('/reports/') || path === '/admin/child-consent-forms') { %><link rel="stylesheet" href="/css/field-report.css"><% } %>
+  <% if (fieldLayout) { %><link rel="stylesheet" href="/css/field-screen.css"><% } %>
   <script src="/js/modal-dismiss.js" defer></script>
   <script src="/js/site.js?v=3" defer></script>
 </head>

@@ -6,6 +6,7 @@ const { listPillars, saveInquiry, InquiryError } = require('../services/inquirie
 const { countries, inquiryTypes, supportTypes, InquiryValidationError, validateInquiry } = require('../services/public-inquiry-validation');
 const { tokenFor, validToken } = require('./inquiries');
 const { localAdminDatabase, authenticateAccount, parseRequest, requestAdmin } = require('../services/admin-access');
+const { readWorkerInvitation, acceptWorkerInvitation } = require('../services/worker-invitations');
 const router = express.Router();
 
 async function pageContent(req, res, pageKey) {
@@ -142,14 +143,29 @@ function renderLogin(res, error, fieldSignIn) {
 
 router.get('/login', (req, res) => {
   res.set('Cache-Control', 'no-store');
-  const fieldSignIn = req.query.returnTo === '/field' && res.locals.localDemo;
+  const fieldSignIn = req.query.returnTo === '/field' && (res.locals.localDemo || res.locals.fieldLanPreview);
+  if (fieldSignIn && res.locals.fieldLanPreview && req.session.fieldPreview) return res.redirect('/field');
   if (fieldSignIn && (res.locals.demoUser || res.locals.fieldUser)) return res.redirect('/field');
   if (res.locals.demoUser) return res.redirect('/admin');
   return renderLogin(res, undefined, fieldSignIn);
 });
 
+function startLocalSession(req, res, next, identity, destination) {
+  return req.session.regenerate(error => {
+    if (error) return next(error);
+    Object.assign(req.session, identity);
+    req.session.save(saveError => {
+      if (saveError) return next(saveError);
+      return res.redirect(303, destination);
+    });
+  });
+}
+
 router.post('/login', async (req, res, next) => {
   res.set('Cache-Control', 'no-store');
+  if (res.locals.fieldLanPreview && req.body?.returnTo === '/field' && req.body?.preview === '1') {
+    return startLocalSession(req, res, next, { fieldPreview: true }, '/field');
+  }
   if (!res.locals.localDemo) return res.sendStatus(404);
 
   const { email, password, returnTo } = req.body || {};
@@ -167,20 +183,12 @@ router.post('/login', async (req, res, next) => {
     return renderLogin(res, 'Email or password is incorrect.', fieldSignIn);
   }
 
-  return req.session.regenerate(error => {
-    if (error) return next(error);
-    if (bootstrap) req.session.demoAdmin = true;
-    else if (workerId) req.session.fieldUserId = workerId;
-    else req.session.adminUserId = userId;
-    req.session.save(saveError => {
-      if (saveError) return next(saveError);
-      res.redirect(303, fieldSignIn ? '/field' : '/admin');
-    });
-  });
+  const identity = bootstrap ? { demoAdmin: true } : workerId ? { fieldUserId: workerId } : { adminUserId: userId };
+  return startLocalSession(req, res, next, identity, fieldSignIn ? '/field' : '/admin');
 });
 
 router.post('/logout', (req, res, next) => {
-  if (!res.locals.localDemo) return res.sendStatus(404);
+  if (!res.locals.localDemo && !res.locals.fieldLanPreview) return res.sendStatus(404);
 
   return req.session.destroy(error => {
     if (error) return next(error);
@@ -189,15 +197,44 @@ router.post('/logout', (req, res, next) => {
   });
 });
 
-function renderSignup(req, res, status = 200, message) {
+function renderSignup(req, res, status = 200, message, values = {}) {
   res.set('Cache-Control', 'no-store');
   return res.status(status).render('auth/signup', {
-    title: 'Request Admin Access', message,
+    title: 'Request Admin Access', message, values,
     enabled: Boolean(res.locals.localDemo && localAdminDatabase(req.app)),
   });
 }
 
-router.get(['/signup', '/accept-invitation'], (req, res) => renderSignup(req, res));
+router.get('/signup', (req, res) => renderSignup(req, res));
+
+function renderWorkerSetup(res, status, { worker = null, token = null, error = null } = {}) {
+  res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+  return res.status(status).render('auth/worker-setup', { title: 'Set up worker sign-in', worker, token, error });
+}
+
+router.get('/accept-invitation', async (req, res) => {
+  const db = res.locals.localDemo && localAdminDatabase(req.app);
+  const { token } = req.query;
+  if (!token) return renderWorkerSetup(res, 200);
+  const worker = db && await readWorkerInvitation(db, token);
+  if (!worker) return renderWorkerSetup(res, 410);
+  return renderWorkerSetup(res, 200, { worker, token });
+});
+
+router.post('/accept-invitation', async (req, res, next) => {
+  res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+  const db = res.locals.localDemo && localAdminDatabase(req.app);
+  if (!db) return renderWorkerSetup(res, 410);
+  const { token, password, confirmPassword } = req.body || {};
+  if (typeof password !== 'string' || password.length < 12 || password.length > 128 || password !== confirmPassword) {
+    const worker = await readWorkerInvitation(db, token);
+    if (!worker) return renderWorkerSetup(res, 410);
+    return renderWorkerSetup(res, 422, { worker, token, error: 'Enter matching passwords between 12 and 128 characters.' });
+  }
+  const workerId = await acceptWorkerInvitation(db, token, password);
+  if (!workerId) return renderWorkerSetup(res, 410);
+  return startLocalSession(req, res, next, { fieldUserId: workerId }, '/field');
+});
 
 router.post('/signup', async (req, res) => {
   const db = localAdminDatabase(req.app);
@@ -205,7 +242,15 @@ router.post('/signup', async (req, res) => {
   const request = parseRequest(req.body);
   if (!request) return renderSignup(req, res, 400, 'Enter your name, a valid email, and a password with at least 12 characters.');
 
-  if (request.email !== account.email) await requestAdmin(db, request);
-  return renderSignup(req, res, 200, 'If the email is eligible, an administrator can review your request. You can sign in after approval.');
+  const { first_name, last_name, email } = request;
+  try {
+    if (email !== account.email) await requestAdmin(db, request);
+  } catch (error) {
+    if (error.code !== '55P03' && error.name !== 'KnexTimeoutError') throw error;
+    return renderSignup(req, res, 503,
+      'The database is busy. Please enter your password again and retry in a moment.',
+      { first_name, last_name, email });
+  }
+  return renderSignup(req, res, 200, 'Thanks for requesting admin access. Please wait for an administrator to review your request. You can sign in once it’s approved.');
 });
 module.exports = router;

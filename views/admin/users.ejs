@@ -2,6 +2,7 @@
 <% if (typeof approval !== 'undefined' && approval) { %>
   <section class="users-page" aria-labelledby="admin-requests-heading">
     <h2 id="admin-requests-heading">Admin access requests</h2>
+    <% if (approval.justApproved) { %><p class="form-status" role="status"><%= approval.justApproved.first_name %> can now sign in. Copy their email below to let them know.</p><% } %>
     <% if (!approval.requests.length) { %><p>No pending requests.</p><% } else { %>
       <p>Verify the requester’s identity before granting admin access.</p>
       <ul>
@@ -15,6 +16,23 @@
           </li>
         <% } %>
       </ul>
+    <% } %>
+    <% if (approval.approved.length) { %>
+      <details <%= approval.justApproved ? 'open' : '' %>>
+        <summary>Approved requests</summary>
+        <ul>
+          <% for (const account of approval.approved) { %>
+            <li>
+              <label>
+                <%= account.first_name %> <%= account.last_name %>
+                <input type="text" value="<%= account.email %>" readonly>
+              </label>
+              <button class="user-button user-button-quiet" type="button" data-copy-admin-email hidden>Copy email</button>
+              <span data-copy-feedback role="status"></span>
+            </li>
+          <% } %>
+        </ul>
+      </details>
     <% } %>
   </section>
 <% } %>

@@ -1,5 +1,6 @@
 const express = require('express');
-const { localAdminDatabase, pendingRequests, approveAdmin } = require('../services/admin-access');
+const { canInviteWorker, createWorkerInvitation } = require('../services/worker-invitations');
+const { localAdminDatabase, pendingRequests, approveAdmin, approvedAdminRequests } = require('../services/admin-access');
 const { randomBytes, timingSafeEqual } = require('node:crypto');
 const requireWorkspaceAccess = require('../middleware/workspace-access');
 const { getUserDirectory, STATUSES } = require('../services/user-directory');
@@ -42,12 +43,18 @@ function createUserRouter({ authorize, context }) {
     let approval = null;
     if (approvalDb) {
       const credentialTable = await approvalDb.schema.withSchema('public').hasTable('local_admin_credential');
-      if (credentialTable) approval = { requests: await pendingRequests(approvalDb), token: csrf(req) };
+      if (credentialTable) {
+        const [requests, approved] = await Promise.all([
+          pendingRequests(approvalDb), approvedAdminRequests(approvalDb),
+        ]);
+        const justApproved = approved.find(account => String(account.user_id) === req.query.approved);
+        approval = { requests, approved, justApproved, token: csrf(req) };
+      }
     }
     if (!db) return res.render('admin/users', { title: 'User Management', approval, directory: null, error: null, editable: false, demo: true });
     try {
       const directory = await getUserDirectory(db, req.query);
-      return res.render('admin/users', { title: 'User Management', directory, error: null, editable: Boolean(actor), demo: actor?.source !== 'verified', csrf: actor ? csrf(req) : null });
+      return res.render('admin/users', { title: 'User Management', approval, directory, error: null, editable: Boolean(actor), demo: actor?.source !== 'verified', csrf: actor ? csrf(req) : null });
     } catch (error) {
       console.error('User directory query failed:', error.code || error.name);
       return res.status(503).render('admin/users', { title: 'User Management', approval, directory: null, editable: false, demo: actor?.source !== 'verified', error: 'The database could not be reached or its user schema is unavailable. Check your database settings and schema.' });
@@ -57,17 +64,42 @@ function createUserRouter({ authorize, context }) {
     const db = res.locals.localDemo && localAdminDatabase(req.app);
     if (!db || !res.locals.demoUser) return res.sendStatus(503);
     try {
-      const approved = await approveAdmin(db, idFrom(req), res.locals.demoUser, req.session.demoAdmin === true);
-      return approved ? res.redirect(303, '/admin/users') : res.sendStatus(404);
+      const id = idFrom(req);
+      const approved = await approveAdmin(db, id, res.locals.demoUser, req.session.demoAdmin === true);
+      if (!approved) return res.sendStatus(404);
+      return res.redirect(303, `/admin/users?approved=${id}#admin-requests-heading`);
     } catch (error) { return reportError(error, res, next); }
   });
-  async function showForm(req, res, next, mode, status = 200, error = null, input = null) {
+  router.post('/admin/users/:id/worker-invite', enabled, validCsrf, async (req, res, next) => {
+    if (!res.locals.localDemo || !res.locals.demoUser) return res.sendStatus(404);
+    try {
+      const { db, actor } = context(req);
+      const id = idFrom(req);
+      const invite = await createWorkerInvitation(db, id, res.locals.demoUser.userId || actor.id);
+      const ajax = req.xhr;
+      if (!invite) {
+        const message = 'This account is not eligible for worker setup.';
+        return ajax ? res.status(409).json({ error: message }) : showForm(req, res, next, 'view', 409, message);
+      }
+
+      const url = new URL('/accept-invitation', `http://localhost:${req.socket.localPort}`);
+      url.searchParams.set('token', invite.token);
+      res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+      if (ajax) return res.json({ url: url.href });
+      return showForm(req, res, next, 'view', 200, null, null, url.href);
+    } catch (error) { return reportError(error, res, next); }
+  });
+  async function showForm(req, res, next, mode, status = 200, error = null, input = null, inviteUrl = null) {
     try {
       const id = mode === 'create' ? null : idFrom(req);
       const { db, actor } = context(req);
       const { roles, user } = await rolesAndUser(db, id);
       const projectData = mode === 'view' ? await getUserProjects(db, id, roles.filter(role => user.roles.includes(role.role_id)).map(role => role.role_name)) : null;
       const canEditProjects = Boolean(projectData && actor && await actorHasPermission(db, actor, 'Manage assignments'));
+      const workerInvite = mode === 'view' && Boolean(actor && res.locals.localDemo && res.locals.demoUser)
+        && roles.some(role => role.role_name === 'Worker' && user.roles.includes(role.role_id))
+        && await db.schema.withSchema('public').hasTable('local_admin_credential')
+        && Boolean(await canInviteWorker(db, id));
       let values = user;
       if (input) values = {
         ...user,
@@ -77,7 +109,7 @@ function createUserRouter({ authorize, context }) {
         account_status: typeof input.account_status === 'string' ? input.account_status : user?.account_status,
         roles: (input.roles === undefined ? [] : Array.isArray(input.roles) ? input.roles : [input.roles]).map(Number)
       };
-      return res.status(status).render('admin/user-detail', { title: mode === 'create' ? 'Add User' : mode === 'edit' ? 'Edit User' : 'User Details', mode, user: values, roles, projectData, canEditProjects, statuses: STATUSES, csrf: csrf(req), error, actorId: actor?.id, demo: actor?.source !== 'verified', saved: req.query.saved === '1' });
+      return res.status(status).render('admin/user-detail', { title: mode === 'create' ? 'Add User' : mode === 'edit' ? 'Edit User' : 'User Details', mode, user: values, roles, projectData, canEditProjects, workerInvite, inviteUrl, statuses: STATUSES, csrf: csrf(req), error, actorId: actor?.id, demo: actor?.source !== 'verified', saved: req.query.saved === '1' });
     } catch (error) { return reportError(error, res, next); }
   }
   router.get('/admin/users/new', enabled, (req, res, next) => showForm(req, res, next, 'create'));

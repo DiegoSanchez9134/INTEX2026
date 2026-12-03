@@ -9,3 +9,7 @@
 .users-table{table-layout:fixed;min-width:1000px}.users-table th,.users-table td{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.users-table th:nth-child(1){width:15%}.users-table th:nth-child(2){width:23%}.users-table th:nth-child(3){width:25%}.users-table th:nth-child(4){width:10%}.users-table th:nth-child(5){width:11%}.users-table th:nth-child(6){width:16%}.users-table td{height:52px;padding:8px 14px;vertical-align:middle}.users-table-filler td{color:transparent}.users-pagination .user-button{min-width:104px}.users-pagination .is-disabled{opacity:.45;cursor:default}.users-table-wrap{transition:opacity .15s ease}.users-page [data-users-region][aria-busy=true] .users-table-wrap{opacity:.7}@media(prefers-reduced-motion:reduce){.users-table-wrap{transition:none}}
 
 .users-feedback:not(:empty){position:fixed;right:24px;bottom:24px;z-index:50;background:#fff;border:1px solid #a8c1b8;border-radius:8px;padding:12px 16px;box-shadow:0 4px 20px #0002;font-size:14px}
+
+[data-invite-status]:empty { margin: 0; }
+[data-worker-invite-copy] { margin-top: 12px; }
+[data-worker-invite-copy] .user-field { margin-bottom: 10px; }

@@ -342,8 +342,17 @@ router.get('/dev/employees/:id', (req, res, next) => {
   res.render('admin/employee-profile', { title: employee.name, employee: profile, preview: true, returnTo: employeeReturnTo(req.query.returnTo, '/dev/statistics?view=employees') });
 });
 
+const fieldPreviewProject = {
+  id: 23, name: 'Field App Test — Rainwater Tank', location: 'Auki, Malaita', pillar: 'Clean Water',
+};
+
 router.get('/field', (req, res, next) => {
   res.set('Cache-Control', 'no-store');
+  if (res.locals.fieldLanPreview) {
+    if (!req.session.fieldPreview) return res.redirect('/login?returnTo=%2Ffield');
+    const showPast = req.query.tab === 'past';
+    return res.render('field/home', { title: 'My projects', showPast, assigned: showPast ? [] : [fieldPreviewProject] });
+  }
   if (!res.locals.localDemo) return requireWorkspaceAccess(req, res, next);
   const user = res.locals.fieldUser || res.locals.demoUser;
   if (!user) return res.redirect('/login?returnTo=%2Ffield');
@@ -361,7 +370,15 @@ function renderFieldProject(req, res) {
   return res.render('field/project-detail', { title: 'Project' });
 }
 
+router.get('/field/projects', (_req, res) => res.redirect('/field'));
+
 router.get('/field/projects/:id', async (req, res) => {
+  if (res.locals.fieldLanPreview) {
+    res.set('Cache-Control', 'no-store');
+    if (!req.session.fieldPreview) return res.redirect('/login?returnTo=%2Ffield');
+    if (req.params.id !== String(fieldPreviewProject.id)) return res.sendStatus(404);
+    return res.render('field/project-detail', { title: fieldPreviewProject.name });
+  }
   const worker = res.locals.fieldUser;
   if (!worker) return requireWorkspaceAccess(req, res, () => renderFieldProject(req, res));
   res.set('Cache-Control', 'no-store');
@@ -375,7 +392,6 @@ router.get('/field/projects/:id', async (req, res) => {
 // Workspace routes use the shared workspace guard.
 const pages = [
   ['/admin/users', 'admin/users', 'User Management'],
-  ['/field/projects', 'field/projects', 'Projects'],
   ['/field/reporting', 'field/reporting', 'Reporting']
 ];
 pages.forEach(([url, view, title]) => {

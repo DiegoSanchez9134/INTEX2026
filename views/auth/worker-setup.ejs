@@ -1,0 +1,25 @@
+<%- include('../partials/head') %>
+<%- include('../partials/public-nav') %>
+<main id="main" class="auth-page">
+  <div class="auth-card">
+    <h1>Set up worker sign-in</h1>
+    <% if (worker) { %>
+      <p>Set a password for <strong><%= worker.email %></strong>.</p>
+      <% if (error) { %><p class="form-status" role="alert"><%= error %></p><% } %>
+      <form class="auth-form" method="post" action="/accept-invitation">
+        <input type="hidden" name="token" value="<%= token %>">
+        <fieldset>
+          <label for="worker-password">Password (at least 12 characters)</label>
+          <input id="worker-password" name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
+          <label for="worker-confirm">Confirm password</label>
+          <input id="worker-confirm" name="confirmPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
+          <button class="button gold" type="submit">Set password and sign in</button>
+        </fieldset>
+      </form>
+    <% } else { %>
+      <p>Ask your administrator for a new worker setup link.</p>
+      <p><a href="/login?returnTo=%2Ffield">Go to field sign-in</a></p>
+    <% } %>
+  </div>
+</main>
+<%- include('../partials/footer') %>

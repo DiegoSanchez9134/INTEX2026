@@ -1,19 +1,11 @@
-<%- include('head') %>
-<% const fieldAccount = (typeof fieldUser !== 'undefined' && fieldUser) || (typeof demoUser !== 'undefined' && demoUser); %>
+<%- include('head', { fieldContent: true }) %>
+<% const signedIn = Boolean(
+  (typeof fieldUser !== 'undefined' && fieldUser) ||
+  (typeof demoUser !== 'undefined' && demoUser) ||
+  (typeof fieldLanPreview !== 'undefined' && fieldLanPreview)
+); %>
 <div class="field-shell">
-  <header class="field-header">
-    <%- include('brand') %>
-    <% if (fieldAccount) { %>
-      <div class="field-account-links">
-        <span class="field-account-identity"><strong><%= fieldAccount.firstName %> <%= fieldAccount.lastName %></strong><span><%= fieldAccount.role %></span></span>
-        <form method="post" action="/logout">
-          <input type="hidden" name="returnTo" value="/field">
-          <button type="submit">Log Out</button>
-        </form>
-      </div>
-    <% } %>
-  </header>
+  <%- include('field-screen-header', { signedIn }) %>
   <main id="main" class="field-main">
-    <p class="eyebrow">FIELD WORKSPACE</p>
     <h1><%= title %></h1>
     <%- include('workspace-account', { sessionInHeader: true }) %>

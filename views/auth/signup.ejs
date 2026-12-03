@@ -8,11 +8,11 @@
       <form class="auth-form" method="post" action="/signup">
         <fieldset>
           <label for="first-name">First name</label>
-          <input id="first-name" name="first_name" autocomplete="given-name" maxlength="120" required>
+          <input id="first-name" name="first_name" value="<%= values.first_name ?? '' %>" autocomplete="given-name" maxlength="120" required>
           <label for="last-name">Last name</label>
-          <input id="last-name" name="last_name" autocomplete="family-name" maxlength="120" required>
+          <input id="last-name" name="last_name" value="<%= values.last_name ?? '' %>" autocomplete="family-name" maxlength="120" required>
           <label for="email">Email</label>
-          <input id="email" name="email" type="email" autocomplete="email" maxlength="254" required>
+          <input id="email" name="email" value="<%= values.email ?? '' %>" type="email" autocomplete="email" maxlength="254" required>
           <label for="password">Password (at least 12 characters)</label>
           <input id="password" name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
           <button class="button gold" type="submit">Request access</button>

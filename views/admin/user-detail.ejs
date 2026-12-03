@@ -6,6 +6,19 @@
   <% if (mode === 'view') { %>
     <div class="user-detail-card"><div class="user-detail-heading"><div><p class="user-detail-kicker">ACCOUNT</p><h2><%= [user.first_name, user.last_name].filter(Boolean).join(' ') || 'Unnamed user' %></h2><p><%= user.email %></p></div><span class="user-status-badge"><%= user.account_status %></span></div>
       <dl class="user-facts"><div><dt>Roles</dt><dd><%= roles.filter(role => user.roles.includes(role.role_id)).map(role => role.role_name).join(', ') || 'No roles assigned' %></dd></div><div><dt>Created</dt><dd><%= user.created_at ? new Date(user.created_at).toLocaleDateString('en-US', { timeZone: 'UTC' }) : '—' %></dd></div><div><dt>Last login</dt><dd><%= user.last_login_at ? new Date(user.last_login_at).toLocaleDateString('en-US', { timeZone: 'UTC' }) : 'Never' %></dd></div></dl>
+      <% if (typeof workerInvite !== 'undefined' && workerInvite) { %>
+        <form method="post" action="/admin/users/<%= user.user_id %>/worker-invite" data-worker-invite>
+          <input type="hidden" name="csrf" value="<%= csrf %>">
+          <button class="user-button user-button-primary" type="submit">Create worker invite link</button>
+          <p data-invite-status role="status"></p>
+          <div class="users-status" data-worker-invite-copy <%= inviteUrl ? '' : 'hidden' %>>
+            <p>Share this link privately with <strong><%= user.email %></strong>. It works once and expires in 24 hours.</p>
+            <label class="user-field">Setup link<input type="text" value="<%= inviteUrl || '' %>" readonly></label>
+            <button class="user-button user-button-primary" type="button" data-copy-worker-invite hidden>Copy invite link</button>
+            <span data-copy-feedback role="status"></span>
+          </div>
+        </form>
+      <% } %>
       <% if (projectData) { %><section class="user-projects"><div class="user-projects-heading"><h3>Project assignments</h3><span><%= projectData.activeIds.length %> assigned</span></div>
         <% if (projectData.activeIds.length) { %><ul class="user-projects-list"><% projectData.projects.filter(project => projectData.activeIds.includes(project.project_id)).forEach(project => { %><li><strong><%= project.project_name %></strong><span><%= project.project_status %></span></li><% }) %></ul><% } else { %><p>No projects assigned.</p><% } %>
         <% if (canEditProjects) { %><details class="user-projects-edit"><summary>Edit project assignments</summary><p>Select the projects assigned to this person. Removed assignments are kept as history.</p><form method="post" action="/admin/users/<%= user.user_id %>/projects" data-project-form><input type="hidden" name="csrf" value="<%= csrf %>"><div class="user-project-choices"><% projectData.projects.forEach(project => { %><label><input type="checkbox" name="projects" value="<%= project.project_id %>" <%= projectData.activeIds.includes(project.project_id) ? 'checked' : '' %>> <span><%= project.project_name %> <small>· <%= project.project_status %></small></span></label><% }) %></div><% if (!projectData.projects.length) { %><p>No projects are available.</p><% } %><button class="user-button user-button-primary" type="submit">Save Assignments</button></form></details><% } %>
@@ -14,7 +27,7 @@
     </div>
   <% } else { %>
     <% const values = user || {}; %><form class="user-detail-card user-editor" method="post" action="<%= mode === 'create' ? '/admin/users' : '/admin/users/' + user.user_id + '/update' %>">
-      <input type="hidden" name="csrf" value="<%= csrf %>"><p class="user-detail-kicker">ACCOUNT DETAILS</p><h2><%= mode === 'create' ? 'Add a user' : 'Edit account' %></h2><p class="user-editor-help"><%= mode === 'create' ? 'New records are created with Invited status. No invitation email or sign-in is created.' : 'Update this account’s details, roles, and status.' %></p>
+      <input type="hidden" name="csrf" value="<%= csrf %>"><p class="user-detail-kicker">ACCOUNT DETAILS</p><h2><%= mode === 'create' ? 'Add a user' : 'Edit account' %></h2><p class="user-editor-help"><%= mode === 'create' ? 'New records start as Invited. After saving a Worker account, open it to create a setup link.' : 'Update this account’s details, roles, and status.' %></p>
       <div class="user-form-grid"><label class="user-field">First name <span aria-hidden="true">*</span><input name="first_name" required maxlength="100" value="<%= values.first_name || '' %>" autocomplete="given-name"></label><label class="user-field">Last name <span aria-hidden="true">*</span><input name="last_name" required maxlength="100" value="<%= values.last_name || '' %>" autocomplete="family-name"></label><label class="user-field user-full">Email <span aria-hidden="true">*</span><input name="email" type="email" required maxlength="254" value="<%= values.email || '' %>" autocomplete="email"></label>
       <% if (mode === 'edit') { %><label class="user-field user-full">Account status<select name="account_status" required><% statuses.forEach(status => { %><option value="<%= status %>" <%= values.account_status === status ? 'selected' : '' %>><%= status %></option><% }) %></select></label><% } %></div>
       <fieldset class="user-role-options"><legend>Assigned roles</legend><p>Select all that apply. Role names come from the database.</p><div><% roles.forEach(role => { %><label><input type="checkbox" name="roles" value="<%= role.role_id %>" <%= (values.roles || []).includes(role.role_id) ? 'checked' : '' %>> <%= role.role_name %></label><% }) %></div></fieldset>
@@ -22,4 +35,5 @@
     </form>
   <% } %>
 </section>
+<% if (typeof workerInvite !== 'undefined' && workerInvite) { %><script src="/js/users.js?v=3" defer></script><% } %>
 <%- include('../partials/admin-end') %>

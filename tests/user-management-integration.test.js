@@ -1,6 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const knex = require('knex');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
 const app = require('../index');
 const { saveUser } = require('../services/user-management');
 const { hasPermission } = require('../services/access-control');
@@ -194,6 +196,7 @@ test('local user management works against isolated PostgreSQL', { skip: !testDb 
     const afterRemoval = await saveUser(db, { id: actor, source: 'demo' }, null, body('Demo Continues', 'continues@example.test', [String(worker)]));
     assert.ok(afterRemoval);
     await assert.rejects(saveUser(db, { id: actor, source: 'verified' }, null, body('Denied', 'denied@example.test')), /active and have Manage access/);
+    await verifyAdminApproval(db, base, headers);
 
 
   } finally {
@@ -202,3 +205,157 @@ test('local user management works against isolated PostgreSQL', { skip: !testDb 
     await db.destroy();
   }
 });
+
+
+async function verifyAdminApproval(db, base, adminHeaders) {
+  await db.raw(readFileSync(join(__dirname, '../db/local-admin-credentials.sql'), 'utf8'));
+  await db('role').insert({ role_name: 'Leadership / Administrator' })
+    .onConflict('role_name').ignore();
+
+  const previous = { db: app.locals.db, localDatabase: app.locals.localDatabase };
+  Object.assign(app.locals, { db, localDatabase: true });
+
+  const password = 'Example request password';
+  const post = (path, body, headers) => fetch(base + path, {
+    method: 'POST', headers, body: new URLSearchParams(body), redirect: 'manual',
+  });
+  try {
+    const blockedEmail = 'blocked-mail@example.test';
+    await db.transaction(async trx => {
+      await trx.raw('LOCK TABLE public.user_account IN SHARE ROW EXCLUSIVE MODE');
+      const blocked = await post('/signup', {
+        first_name: 'Ari', last_name: 'Example', email: blockedEmail, password,
+      });
+      assert.equal(blocked.status, 503);
+      const html = await blocked.text();
+      assert.match(html, /The database is busy/);
+      assert.match(html, /value="blocked-mail@example.test"/);
+      assert.ok(!html.includes(password));
+    });
+    assert.equal(await db('user_account').where({ email: blockedEmail }).first(), undefined);
+    const email = 'approval@example.test';
+    const signup = await post('/signup', { first_name: 'Ari', last_name: 'Example', email, password });
+    assert.equal(signup.status, 200);
+    assert.match(await signup.text(), /Thanks for requesting admin access\. Please wait for an administrator to review your request\. You can sign in once it’s approved\./);
+    assert.equal((await post('/login', { email, password })).status, 401);
+    const user = await db('user_account').where({ email }).first('user_id');
+    const id = user.user_id;
+    const approval = '/admin/users/' + id + '/approve';
+    assert.equal((await post(approval, {})).headers.get('location'), '/login');
+    const page = await fetch(base + '/admin/users', { headers: adminHeaders });
+    const html = await page.text();
+    assert.ok(html.includes(approval));
+    const csrf = html.match(/name="csrf" value="([a-f0-9]{64})"/)[1];
+    assert.equal((await post(approval, {}, adminHeaders)).status, 403);
+    const approvals = await Promise.all([post(approval, { csrf }, adminHeaders), post(approval, { csrf }, adminHeaders)]);
+    assert.deepEqual(approvals.map(response => response.status).sort(), [303, 404]);
+
+    const confirmed = approvals.find(response => response.status === 303);
+    const summary = await fetch(base + confirmed.headers.get('location'), { headers: adminHeaders });
+    assert.equal(summary.status, 200);
+    const summaryHtml = await summary.text();
+    assert.match(summaryHtml, /Ari can now sign in/);
+    assert.match(summaryHtml, /<details open>\s*<summary>Approved requests/);
+    assert.match(summaryHtml, /value="approval@example.test" readonly/);
+    assert.match(summaryHtml, /data-copy-admin-email/);
+    assert.doesNotMatch(summaryHtml, /Resend approval email/);
+    assert.equal(await db.schema.hasTable('local_admin_approval_email'), false);
+
+    const login = await post('/login', { email, password });
+    assert.equal(login.status, 303);
+    assert.equal(login.headers.get('location'), '/admin');
+    const cookie = login.headers.get('set-cookie').split(';')[0];
+    const admin = await fetch(base + '/admin', { headers: { cookie }, redirect: 'manual' });
+    assert.equal(admin.headers.get('location'), '/admin/projects');
+    await verifyWorkerInvitation(db, base, adminHeaders, post);
+  } finally {
+    Object.assign(app.locals, previous);
+  }
+}
+
+
+async function verifyWorkerInvitation(db, base, adminHeaders, post) {
+  const email = 'invited-worker@example.test';
+  const password = 'Worker sets this password';
+  const [{ user_id: userId }] = await db('user_account').insert({
+    first_name: 'Test', last_name: 'Worker', email, account_status: 'Invited',
+  }).returning('user_id');
+  const { user_id: inviterId } = await db('user_account').where({ email: 'test@test.com' }).first();
+  const { role_id: workerRole } = await db('role').where({ role_name: 'Worker' }).first();
+  const { project_id: projectId, project_name: projectName } = await db('project').where({ project_status: 'Active' }).first();
+  await db('user_role').insert({ user_id: userId, role_id: workerRole, assigned_by: inviterId });
+  const actorId = app.locals.localUserActorId;
+  app.locals.localUserActorId = inviterId;
+
+  try {
+    const issuer = `/admin/users/${userId}/worker-invite`;
+    const detail = await fetch(base + '/admin/users/' + userId, { headers: adminHeaders });
+    const detailHtml = await detail.text();
+    assert.ok(detailHtml.includes(issuer));
+    const csrf = detailHtml.match(/name="csrf" value="([a-f0-9]{64})"/)[1];
+    assert.equal((await post(issuer, { csrf })).headers.get('location'), '/login');
+    assert.equal((await post(issuer, {}, adminHeaders)).status, 403);
+    assert.equal((await post('/login', { email, password, returnTo: '/field' })).status, 401);
+
+    const generate = async (inline = true) => {
+      const headers = { ...adminHeaders, ...(inline ? { 'X-Requested-With': 'XMLHttpRequest' } : {}) };
+      const response = await post(issuer, { csrf }, headers);
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get('cache-control'), 'no-store');
+      if (inline) {
+        const { url } = await response.json();
+        assert.equal(new URL(url).pathname, '/accept-invitation');
+        return new URL(url).searchParams.get('token');
+      }
+      const html = await response.text();
+      assert.match(html, /User Details/);
+      assert.match(html, /Project assignments/);
+      assert.match(html, /Copy invite link/);
+      return html.match(/accept-invitation\?token=([0-9]+\.[a-f0-9]{64})/)[1];
+    };
+    const setup = token => fetch(base + '/accept-invitation?token=' + token);
+    const expired = await generate(false);
+    await db('account_invitation').where({ user_id: userId, invitation_status: 'Pending' })
+      .update({ expires_at: db.raw("clock_timestamp() - interval '1 minute'") });
+    assert.equal((await setup(expired)).status, 410);
+    const revoked = await generate();
+    const token = await generate();
+    assert.equal((await setup(revoked)).status, 410);
+    assert.equal((await setup(token)).status, 200);
+    const receipt = await db('account_invitation').where({ user_id: userId, invitation_status: 'Pending' }).first();
+    assert.match(receipt.token_hash, /^field-worker:[a-f0-9]{64}$/);
+    assert.ok(!receipt.token_hash.includes(token));
+
+    const confirm = { token, password, confirmPassword: password };
+    assert.equal((await post('/accept-invitation', { ...confirm, confirmPassword: 'wrong' })).status, 422);
+    const accepted = await Promise.all([
+      post('/accept-invitation', confirm, adminHeaders),
+      post('/accept-invitation', confirm, adminHeaders),
+    ]);
+    assert.deepEqual(accepted.map(response => response.status).sort(), [303, 410]);
+    const success = accepted.find(response => response.status === 303);
+    assert.equal(success.headers.get('location'), '/field');
+    const cookie = success.headers.get('set-cookie').split(';')[0];
+    assert.match(cookie, /^srca\.demo=.+/);
+    assert.notEqual(cookie, adminHeaders.cookie);
+    const headers = { cookie };
+    const staleAdmin = await fetch(base + '/admin/users', { headers: adminHeaders, redirect: 'manual' });
+    assert.equal(staleAdmin.headers.get('location'), '/login');
+    assert.equal((await db('worker_project_assignment').where({ user_id: userId })).length, 0);
+    assert.equal((await setup(token)).status, 410);
+    assert.equal((await db('account_invitation').where({ invitation_id: receipt.invitation_id }).first()).invitation_status, 'Accepted');
+    assert.equal((await db('user_account').where({ user_id: userId }).first()).account_status, 'Active');
+    const beforeAssignment = await fetch(base + '/field', { headers });
+    assert.equal(beforeAssignment.status, 200);
+    assert.match(await beforeAssignment.text(), /No current projects assigned to you/);
+    await db('worker_project_assignment').insert({ user_id: userId, project_id: projectId });
+    const home = await fetch(base + '/field', { headers });
+    assert.equal(home.status, 200);
+    assert.ok((await home.text()).includes(projectName));
+    assert.equal((await fetch(base + '/admin/users', { headers, redirect: 'manual' })).headers.get('location'), '/login');
+    const fieldLogin = await post('/login', { email, password, returnTo: '/field' });
+    assert.equal(fieldLogin.headers.get('location'), '/field');
+  } finally {
+    app.locals.localUserActorId = actorId;
+  }
+}

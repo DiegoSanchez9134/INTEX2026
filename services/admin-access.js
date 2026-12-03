@@ -25,6 +25,12 @@ function validPassword(password) {
   return typeof password === 'string' && password.length <= 128;
 }
 
+async function hashPassword(password) {
+  const salt = randomBytes(16).toString('hex');
+  const key = await deriveKey(password, salt, 64);
+  return salt + ':' + key.toString('hex');
+}
+
 async function authenticateAccount(db, email, password, fieldWorker = false) {
   if (typeof email !== 'string' || email.length > 254 || !validPassword(password)) return null;
   const row = await approvedAccounts(db, fieldWorker ? 'Worker' : adminRole).where('account.email', email.trim().toLowerCase())
@@ -67,9 +73,8 @@ async function updateAccountSettings(db, userId, { email, currentPassword, newPa
     }
     await trx('public.user_account').where({ user_id: userId }).update({ email: nextEmail });
     if (newPassword) {
-      const newSalt = randomBytes(16).toString('hex');
-      const newKey = await deriveKey(newPassword, newSalt, 64);
-      await trx('public.local_admin_credential').where({ user_id: userId }).update({ password_hash: `${newSalt}:${newKey.toString('hex')}` });
+      const password_hash = await hashPassword(newPassword);
+      await trx('public.local_admin_credential').where({ user_id: userId }).update({ password_hash });
     }
     return nextEmail;
   });
@@ -89,13 +94,13 @@ function parseRequest(body = {}) {
 }
 
 async function requestAdmin(db, { password, ...account }) {
-  const salt = randomBytes(16).toString('hex');
-  const key = await deriveKey(password, salt, 64);
+  const password_hash = await hashPassword(password);
   await db.transaction(async trx => {
+    await trx.raw("SET LOCAL lock_timeout = '3s'");
     const [user] = await trx('public.user_account').insert({ ...account, account_status: 'Invited' })
       .onConflict().ignore().returning('user_id');
     if (user) await trx('public.local_admin_credential').insert({
-      user_id: user.user_id, password_hash: salt + ':' + key.toString('hex'),
+      user_id: user.user_id, password_hash,
     });
   });
 }
@@ -114,7 +119,7 @@ async function approveAdmin(db, id, actor, bootstrap) {
     if (bootstrap) {
       await trx('public.user_account').insert({
         first_name: actor.firstName, last_name: actor.lastName, email: actor.email, account_status: 'Active',
-      }).onConflict('email').ignore();
+      }).onConflict().ignore();
       const account = await trx('public.user_account').where({ email: actor.email }).first('user_id');
       actorId = account.user_id;
     } else if (!await sessionAccount(trx, actorId)) {
@@ -133,4 +138,13 @@ async function approveAdmin(db, id, actor, bootstrap) {
   });
 }
 
-module.exports = { localAdminDatabase, sessionAccount, authenticateAccount, updateAccountSettings, parseRequest, requestAdmin, pendingRequests, approveAdmin };
+function approvedAdminRequests(db) {
+  return approvedAccounts(db, adminRole)
+    .select('account.user_id', 'account.first_name', 'account.last_name', 'account.email')
+    .orderBy('access.assigned_at', 'desc');
+}
+
+module.exports = {
+  localAdminDatabase, sessionAccount, authenticateAccount, updateAccountSettings, parseRequest, requestAdmin, pendingRequests,
+  approveAdmin, approvedAdminRequests, hashPassword,
+};

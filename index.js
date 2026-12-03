@@ -4,8 +4,10 @@ const path = require('path');
 // Local developer settings are optional and never override the process environment.
 // Production and Node's test runner do not load the developer's private settings.
 if ((!process.env.NODE_ENV || process.env.NODE_ENV === 'development') && !process.env.NODE_TEST_CONTEXT) {
-  const result = require('dotenv').config({ path: path.join(__dirname, '.env.local'), quiet: true });
-  if (result.error && result.error.code !== 'ENOENT') throw result.error;
+  for (const filename of ['.env.local', '.env']) {
+    const result = require('dotenv').config({ path: path.join(__dirname, filename), quiet: true });
+    if (result.error && result.error.code !== 'ENOENT') throw result.error;
+  }
 }
 const publicRoutes = require('./routes/public');
 const workspaceRoutes = require('./routes/workspaces');
@@ -113,7 +115,7 @@ app.use((err, req, res, next) => {
 
 if (require.main === module) {
   const port = process.env.PORT || 3000;
-  const host = app.get('env') === 'development' ? 'localhost' : undefined;
-  app.listen(port, host, () => console.log(`SRCA listening on port ${port}`));
+  const host = app.get('env') === 'development' ? '0.0.0.0' : undefined;
+  app.listen(port, host, () => console.log(`SRCA listening on ${host || 'all interfaces'}:${port}`));
 }
 module.exports = app;
