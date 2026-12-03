@@ -124,9 +124,30 @@ async function getWorkspaceProjects(db, currencyCode = process.env.WORKSPACE_CUR
       peopleHelped: Number(latestReport?.beneficiaryCount || 0),
       lastSubmitted: formatDate(latestReport?.submittedAt),
       submittedBy: latestReport?.submitted_by || '—',
+      reportId: latestReport?.reportId || null,
       employees: employeesByProject.get(key) || [],
     };
   });
 }
 
-module.exports = { getWorkspacePillars, getWorkspaceProjects, normalizeProjectStatus };
+async function getWorkspaceReport(db, reportId) {
+  const report = await db('field_report as r')
+    .join('project as p', 'p.project_id', 'r.project_id')
+    .join('user_account as u', 'u.user_id', 'r.user_id')
+    .select({ id: 'r.report_id', projectId: 'r.project_id', project: 'p.project_name', worker: db.raw("TRIM(CONCAT(u.first_name, ' ', u.last_name))"), status: 'r.report_status', beneficiaries: 'r.beneficiary_count', submittedAt: 'r.submitted_at' })
+    .where({ 'r.report_id': reportId, 'r.report_status': 'Approved' })
+    .whereNotNull('r.submitted_at')
+    .first();
+  if (!report) return null;
+  const [answers, reviews] = await Promise.all([
+    db('report_answer as a')
+      .join('project_form_question as fq', 'fq.form_question_id', 'a.form_question_id')
+      .join('question_library as q', 'q.question_id', 'fq.question_id')
+      .select({ question: 'q.question_text', answer: 'a.answer_value', order: 'fq.display_order' })
+      .where('a.report_id', reportId).orderBy('fq.display_order'),
+    db('review').select('review_status', 'review_notes', 'review_date').where('report_id', reportId).orderBy('review_date', 'desc').orderBy('review_id', 'desc')
+  ]);
+  return { ...report, answers, reviews };
+}
+
+module.exports = { getWorkspacePillars, getWorkspaceProjects, getWorkspaceReport, normalizeProjectStatus };

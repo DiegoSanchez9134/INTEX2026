@@ -59,7 +59,6 @@ if (process.env.LOCAL_INQUIRIES === 'true' && app.get('env') === 'development' &
     app.locals.localDatabase && db) {
   app.locals.localInquiriesDb = db;
 }
-
 app.get('/health/ready', async (_req, res) => {
   res.set('Cache-Control', 'no-store');
 

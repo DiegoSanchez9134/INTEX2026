@@ -17,15 +17,16 @@
 </form>
 <p class="filter-result-count">Showing <strong><%= projects.length %></strong> of <%= (allProjects || projects).length %> projects</p>
 <div class="project-grid">
-  <% projects.forEach(project => { const progress = Math.round((project.spent / project.budget) * 100); %>
+  <% projects.forEach(project => { const progress = Number(project.budget) > 0 ? Math.round((Number(project.spent || 0) / Number(project.budget)) * 100) : 0; const hasCoordinates = project.latitude != null && project.longitude != null && Number.isFinite(Number(project.latitude)) && Number.isFinite(Number(project.longitude)) && Math.abs(Number(project.latitude)) <= 90 && Math.abs(Number(project.longitude)) <= 180; const coordinateText = hasCoordinates ? `${Number(project.latitude).toFixed(5)}, ${Number(project.longitude).toFixed(5)}` : 'Coordinates not set'; %>
     <article class="project-card">
       <a class="project-card-main" href="<%= isPreview ? '/dev/projects/' : '/admin/projects/' %><%= project.id %>">
-      <div class="project-card-top"><span class="project-category"><%= project.category %></span><span class="project-status"><i></i><%= project.status %></span></div>
+      <div class="project-card-top"><span class="project-category"><%= project.pillar || project.category || 'Pillar not selected' %></span><span class="project-status project-status-<%= project.status.toLowerCase().replace(/[^a-z]+/g, '-') %>"><i></i><%= project.status %></span></div>
       <h3><%= project.name %></h3>
       <p class="project-location"><span aria-hidden="true">⌖</span> <%= project.location %></p>
+      <p class="project-coordinate"><strong>Coordinates:</strong> <%= coordinateText %></p>
       <p class="project-summary"><%= project.description %></p>
       </a>
-      <div class="project-people"><span class="people-icon" aria-hidden="true">◎</span><div><strong><%= project.employees.length %> employees in charge</strong><small><% project.employees.forEach((name, index) => { const employee = employeeProfiles.find(person => person.name === name); const employeeUrl = `${isPreview ? '/dev/employees/' : '/admin/employees/'}${employee ? employee.id : ''}?returnTo=${encodeURIComponent(`${isPreview ? '/dev/projects' : '/admin/projects'}`)}`; %><% if (index) { %> · <% } %><% if (hasLiveData) { %><span><%= name %></span><% } else { %><a href="<%= employeeUrl %>" class="project-employee-link"><%= name %></a><% } %><% }) %></small></div></div>
+      <div class="project-people"><span class="people-icon" aria-hidden="true">◎</span><div><strong><%= project.employees.length ? `${project.employees.length} employees in charge` : 'No employees assigned yet' %></strong><small><% project.employees.forEach((name, index) => { const employee = employeeProfiles.find(person => person.name === name); const employeeUrl = `${isPreview ? '/dev/employees/' : '/admin/employees/'}${employee ? employee.id : ''}?returnTo=${encodeURIComponent(`${isPreview ? '/dev/projects' : '/admin/projects'}`)}`; %><% if (index) { %> · <% } %><% if (hasLiveData) { %><span><%= name %></span><% } else { %><a href="<%= employeeUrl %>" class="project-employee-link"><%= name %></a><% } %><% }) %></small></div></div>
       <a class="project-card-main project-card-footer" href="<%= isPreview ? '/dev/projects/' : '/admin/projects/' %><%= project.id %>">
       <div class="project-report"><span>Last submitted form</span><strong><%= project.lastSubmitted %></strong><small>Submitted by <%= project.submittedBy %></small></div>
       <div class="project-progress-label"><span>Budget used</span><strong><%= progress %>%</strong></div>

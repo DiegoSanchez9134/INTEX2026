@@ -1,0 +1,224 @@
+@media (max-width: 760px) {
+  .workspace,
+  .workspace-main {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .sidebar {
+    padding: 12px 14px;
+  }
+
+  .sidebar .brand {
+    gap: 10px;
+  }
+
+  .sidebar nav {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+    overflow: visible;
+  }
+
+  .sidebar nav a {
+    min-width: 0;
+    padding: 10px 9px;
+    font-size: 12px;
+    line-height: 1.25;
+    white-space: normal;
+  }
+
+  .workspace-label {
+    margin: 12px 2px 7px;
+  }
+
+  .workspace-main {
+    padding: 18px 14px 28px;
+    overflow-x: hidden;
+  }
+
+  .workspace-heading {
+    align-items: flex-start;
+    padding: 17px;
+  }
+
+  .workspace-account {
+    align-items: flex-start;
+  }
+
+  .project-intro {
+    gap: 13px;
+    margin: 18px 0;
+  }
+
+  .project-counts {
+    justify-content: flex-start;
+  }
+
+  .project-count {
+    padding: 7px 10px;
+    font-size: 12px;
+  }
+
+  .project-create-action {
+    margin: 0 0 14px;
+  }
+
+  .create-project-button {
+    min-height: 44px;
+  }
+
+  .project-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .project-filters label:first-child,
+  .project-filters .filter-button,
+  .project-filters .clear-filters {
+    grid-column: 1 / -1;
+  }
+
+  .project-filters label,
+  .project-filters select,
+  .project-filters input[type="search"] {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .project-filters select {
+    padding-inline: 8px 25px;
+    font-size: 12px;
+  }
+
+  .project-filters .filter-button {
+    justify-self: stretch;
+    min-height: 44px;
+  }
+
+  .project-grid {
+    gap: 12px;
+  }
+
+  .project-card {
+    min-width: 0;
+    padding: 17px;
+  }
+
+  .project-card-top {
+    align-items: flex-start;
+  }
+
+  .project-category {
+    max-width: 55%;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+
+  .project-status {
+    flex: none;
+  }
+
+  .project-card-main,
+  .project-people,
+  .project-report,
+  .detail-panel,
+  .detail-stat {
+    min-width: 0;
+  }
+
+  .project-card h3,
+  .project-card p,
+  .project-people small,
+  .project-report small {
+    overflow-wrap: anywhere;
+  }
+
+  .project-people > div {
+    min-width: 0;
+  }
+
+  .detail-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+  }
+
+  .detail-stat {
+    padding: 15px 13px;
+  }
+
+  .detail-stat:last-child {
+    grid-column: 1 / -1;
+  }
+
+  .detail-stat strong {
+    font-size: clamp(20px, 6vw, 27px);
+    overflow-wrap: anywhere;
+  }
+
+  .project-detail-hero {
+    gap: 15px;
+    padding: 19px;
+  }
+
+  .project-detail-hero > div:first-child {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .project-detail-actions {
+    width: 100%;
+    gap: 9px;
+  }
+
+  .project-detail-actions > * {
+    max-width: 100%;
+  }
+
+  .detail-panel {
+    padding: 19px;
+  }
+
+  .report-panel-link {
+    overflow-wrap: anywhere;
+  }
+
+  .create-project-form,
+  .form-error {
+    width: 100%;
+  }
+}
+
+@media (max-width: 390px) {
+  .sidebar .brand strong {
+    font-size: 10px;
+  }
+
+  .sidebar .brand small {
+    font-size: 8px;
+  }
+
+  .workspace-heading {
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .project-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .project-filters label,
+  .project-filters .filter-button,
+  .project-filters .clear-filters {
+    grid-column: 1;
+  }
+
+  .detail-stats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .detail-stat:last-child {
+    grid-column: auto;
+  }
+}

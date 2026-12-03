@@ -69,6 +69,61 @@ test('the local demo admin can sign in, open both workspaces, and log out', asyn
     assert.equal(signedOut.headers.get('location'), route === '/field' ? '/login?returnTo=%2Ffield' : '/login');
   }
 });
+test('Planning projects can be saved with a unique name, edited, launched, and deleted before launch', async () => {
+  const signIn = await fetch(base + '/login', { method: 'POST', body: new URLSearchParams({ email: 'test@test.com', password: 'test123456789' }), redirect: 'manual' });
+  const headers = { cookie: signIn.headers.get('set-cookie').split(';')[0] };
+  const createForm = await (await fetch(base + '/dev/projects/new', { headers })).text();
+  assert.doesNotMatch(createForm, /name="category"|>Project type</);
+  assert.match(createForm, /Optional in Planning · required to launch/);
+
+  const duplicate = await fetch(base + '/dev/projects', { method: 'POST', headers, body: new URLSearchParams({ name: '  COMMUNITY   WATER ACCESS ' }), redirect: 'manual' });
+  assert.equal(duplicate.status, 400);
+  assert.match(await duplicate.text(), /Choose a unique project name/);
+  const draft = await fetch(base + '/dev/projects', { method: 'POST', headers, body: new URLSearchParams({ name: 'Mobile Test Planning Project' }), redirect: 'manual' });
+  assert.equal(draft.status, 302);
+  const projectUrl = draft.headers.get('location');
+  let detail = await (await fetch(base + projectUrl, { headers })).text();
+  assert.match(detail, /Planning/);
+  assert.match(detail, /Coordinates not set/);
+  assert.match(detail, /Complete all project details before launch/);
+  const blockedLaunch = await fetch(base + `${projectUrl}/launch`, { method: 'POST', headers });
+  assert.equal(blockedLaunch.status, 400);
+
+  const edit = await fetch(base + projectUrl, { method: 'POST', headers, body: new URLSearchParams({
+    name: 'Mobile Test Planning Project', pillar: 'Education', province: 'Malaita Province', location: 'Auki', budget: '1000',
+    latitude: '-8.767', longitude: '160.697', mission: 'Support learning.', description: 'Create a learning space.', employees: 'peter-sisi'
+  }), redirect: 'manual' });
+  assert.equal(edit.status, 302);
+  const launched = await fetch(base + `${projectUrl}/launch`, { method: 'POST', headers, redirect: 'manual' });
+  assert.equal(launched.status, 302);
+  detail = await (await fetch(base + projectUrl, { headers })).text();
+  assert.match(detail, /In progress/);
+  assert.equal((await fetch(base + `${projectUrl}/delete`, { method: 'POST', headers })).status, 400);
+
+  const temporary = await fetch(base + '/dev/projects', { method: 'POST', headers, body: new URLSearchParams({ name: 'Delete This Planning Project' }), redirect: 'manual' });
+  const deleted = await fetch(base + `${temporary.headers.get('location')}/delete`, { method: 'POST', headers, redirect: 'manual' });
+  assert.equal(deleted.status, 302);
+  const projectList = await (await fetch(base + '/dev/projects', { headers })).text();
+  assert.doesNotMatch(projectList, /Delete This Planning Project/);
+  for (const statusClass of ['project-status-planning', 'project-status-in-progress', 'project-status-completed']) assert.match(projectList, new RegExp(statusClass));
+});
+test('Board Members can review sample reports and send a note back for revision', async () => {
+  const signIn = await fetch(base + '/login', { method: 'POST', body: new URLSearchParams({ email: 'test@test.com', password: 'test123456789' }), redirect: 'manual' });
+  const headers = { cookie: signIn.headers.get('set-cookie').split(';')[0] };
+  const page = await (await fetch(base + '/admin/report-reviews', { headers })).text();
+  assert.match(page, /Sample preview/);
+  assert.match(page, /What work was completed\?/);
+  const latest = await (await fetch(base + '/dev/projects/water-access/reports/latest', { headers })).text();
+  assert.match(latest, /The second rainwater tank platform was finished/);
+  const csrf = page.match(/name="csrf" value="([a-f0-9]+)"/)[1];
+  const returned = await fetch(base + '/admin/report-reviews/demo-901', { method: 'POST', headers, body: new URLSearchParams({ csrf, decision: 'return', review_notes: 'Please add the date the water point reopened.' }), redirect: 'manual' });
+  assert.equal(returned.status, 303);
+  const updated = await (await fetch(base + '/admin/report-reviews?reviewed=returned', { headers })).text();
+  assert.match(updated, /Report returned with your note/);
+  assert.doesNotMatch(updated, /FIELD REPORT demo-901/);
+  const workerApp = await (await fetch(base + '/field/reporting', { headers })).text();
+  assert.match(workerApp, /Please add the date the water point reopened/);
+});
 test('workspace access fails closed in production and reference files are not public', async () => {
   const previous = app.get('env');
   app.set('env', 'production');
@@ -94,7 +149,7 @@ test('brand uses the configured CDN and falls back to local assets', async () =>
 });
 test('workspace templates render with their locked navigation', async () => {
   const cases = [
-    ['admin/overview', '/admin', ['Overview', 'Projects', 'Statistics', 'User Management', 'Partner Inquiries', 'Edit Page', 'Communications', 'My Profile']],
+    ['partials/admin-start', '/admin/projects', ['Projects', 'Statistics', 'Report Reviews', 'User Management', 'Partner Inquiries', 'Edit Page', 'Communications', 'My Profile']],
     ['admin/users', '/admin/users'],
     ['admin/partner-inquiries', '/admin/partner-inquiries'], ['admin/edit-page', '/admin/content'], ['admin/communications', '/admin/communications'],
     ['field/home', '/field', ['Home', 'Projects', 'Reporting']], ['field/projects', '/field/projects'], ['field/project-detail', '/field/projects/1'], ['field/reporting', '/field/reporting'], ['auth/profile', '/profile']

@@ -1,4 +1,5 @@
 const sharp = require('sharp');
+const { hasPermission } = require('./access-control');
 class ReportError extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
 function parseReport(body) {
   const date = typeof body.visit_date === 'string' ? body.visit_date : '';
@@ -84,8 +85,11 @@ async function getReport(db, actor, id, all = false) {
   if (!all) q = q.where('r.user_id', actor.id);
   const report = await q.first();
   if (!report) throw new ReportError('This report could not be found.', 404);
-  report.edits = await db('field_report_edit as e').leftJoin('user_account as u','u.user_id','e.edited_by').where('e.report_id',id).select('e.edited_at','e.actor_source','u.first_name','u.last_name').orderBy('e.edit_id','desc');
-  report.attachments = await db('field_report_attachment').select('attachment_id','kind','file_name').where('report_id', id).orderBy('attachment_id');
+  [report.edits, report.attachments, report.reviews] = await Promise.all([
+    db('field_report_edit as e').leftJoin('user_account as u','u.user_id','e.edited_by').where('e.report_id',id).select('e.edited_at','e.actor_source','u.first_name','u.last_name').orderBy('e.edit_id','desc'),
+    db('field_report_attachment').select('attachment_id','kind','file_name').where('report_id', id).orderBy('attachment_id'),
+    db('review').select('review_status','review_notes','review_date').where('report_id', id).orderBy('review_date','desc').orderBy('review_id','desc')
+  ]);
   return report;
 }
 async function saveReport(db, actor, id, body, files) {
@@ -135,4 +139,53 @@ async function deleteReport(db, actor, id, version) {
     await trx('field_report').where('report_id',id).delete();
   });
 }
-module.exports = { ReportError, parseReport, prepareFiles, projects, listReports, listConsentForms, getReport, saveReport, deleteReport };
+async function requireReportReviewer(db, actor) {
+  if (!actor || !await hasPermission(db, actor.id, 'Review reports')) {
+    throw new ReportError('An active account with permission to review reports is required.', 403);
+  }
+}
+async function reviewQueue(db, actor) {
+  await requireReportReviewer(db, actor);
+  const rows = await db('field_report as r')
+    .join('field_report_detail as d', 'd.report_id', 'r.report_id')
+    .join('project as p', 'p.project_id', 'r.project_id')
+    .join('user_account as u', 'u.user_id', 'r.user_id')
+    .select(
+      'r.report_id as id', 'r.project_id as projectId', 'p.project_name as project',
+      'u.first_name', 'u.last_name', 'r.beneficiary_count as beneficiaries',
+      'r.submitted_at as submittedAt', 'r.previous_report_id as revisionOf',
+      'd.visit_date', 'd.note', 'd.employee_count', 'd.hours_worked',
+      'd.monthly_revenue', 'd.revenue_currency', 'd.students_assigned', 'd.students_attended'
+    )
+    .where('r.report_status', 'Submitted')
+    .orderBy('r.submitted_at', 'asc').orderBy('r.report_id', 'asc');
+  return rows.map(report => ({
+    ...report,
+    worker: `${report.first_name} ${report.last_name}`.trim(),
+    answers: [
+      { question: 'Visit date', answer: report.visit_date },
+      { question: 'Report', answer: report.note },
+      ...(report.beneficiaries == null ? [] : [{ question: 'People reached', answer: report.beneficiaries }]),
+      ...(report.employee_count == null ? [] : [{ question: 'Employees involved', answer: report.employee_count }]),
+      ...(report.hours_worked == null ? [] : [{ question: 'Hours worked', answer: report.hours_worked }]),
+      ...(report.monthly_revenue == null ? [] : [{ question: `Monthly revenue (${report.revenue_currency})`, answer: report.monthly_revenue }]),
+      ...(report.students_assigned == null ? [] : [{ question: 'Students assigned', answer: report.students_assigned }]),
+      ...(report.students_attended == null ? [] : [{ question: 'Students attended', answer: report.students_attended }]),
+    ]
+  }));
+}
+async function reviewReport(db, actor, reportId, decision, note) {
+  await requireReportReviewer(db, actor);
+  if (!/^[1-9]\d{0,9}$/.test(String(reportId)) || Number(reportId) > 2147483647) throw new ReportError('This report could not be found.', 404);
+  const status = decision === 'approve' ? 'Approved' : decision === 'return' ? 'Returned' : '';
+  if (!status) throw new ReportError('Choose approve or return for revision.');
+  const reviewNotes = typeof note === 'string' ? note.trim().slice(0, 1000) : '';
+  if (status === 'Returned' && !reviewNotes) throw new ReportError('Add a short note explaining what needs revision.');
+  await db.transaction(async trx => {
+    const report = await trx('field_report').where({ report_id: Number(reportId), report_status: 'Submitted' }).forUpdate().first('report_id');
+    if (!report) throw new ReportError('This report is no longer waiting for review. Refresh the page.', 409);
+    await trx('review').insert({ report_id: Number(reportId), reviewer_id: actor.id, review_status: status, review_notes: reviewNotes || null });
+    await trx('field_report').where('report_id', Number(reportId)).update({ report_status: status });
+  });
+}
+module.exports = { ReportError, parseReport, prepareFiles, projects, listReports, listConsentForms, getReport, saveReport, deleteReport, reviewQueue, reviewReport };

@@ -103,20 +103,36 @@ function employeeReturnTo(value, fallback) {
   return typeof value === 'string' && value.startsWith('/') && !value.startsWith('//') && !value.includes('\\') ? value : fallback;
 }
 function isProjectReady(project) {
-  return Boolean(project.name && project.category && project.pillar && project.location && project.province && project.mission && project.description && Number(project.budget) > 0 && project.employees && project.employees.length > 0);
+  return Boolean(project.name && project.category && project.pillar && project.location && project.province && project.mission && project.description && Number(project.budget) > 0 && project.employees && project.employees.length > 0 && project.latitude != null && project.longitude != null && Number.isFinite(Number(project.latitude)) && Math.abs(Number(project.latitude)) <= 90 && Number.isFinite(Number(project.longitude)) && Math.abs(Number(project.longitude)) <= 180);
 }
-function readProjectForm(body) {
+function normalizeProjectName(name) {
+  return String(name || '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
+}
+function readProjectForm(body, excludeProjectId = '') {
   const name = typeof body.name === 'string' ? body.name.trim().slice(0, 100) : '';
-  const category = projectTypes.includes(body.category) ? body.category : '';
   const pillar = pillars.includes(body.pillar) ? body.pillar : '';
+  const category = pillar ? pillar.toUpperCase() : '';
   const province = provinces.includes(body.province) ? body.province : '';
   const locationName = typeof body.location === 'string' ? body.location.trim().slice(0, 100) : '';
   const mission = typeof body.mission === 'string' ? body.mission.trim().slice(0, 700) : '';
   const description = typeof body.description === 'string' ? body.description.trim().slice(0, 700) : '';
-  const budget = Number(body.budget);
+  const budgetText = typeof body.budget === 'string' ? body.budget.trim() : '';
+  const budget = budgetText ? Number(budgetText) : 0;
+  const latitudeText = typeof body.latitude === 'string' ? body.latitude.trim() : '';
+  const longitudeText = typeof body.longitude === 'string' ? body.longitude.trim() : '';
+  const latitude = latitudeText ? Number(latitudeText) : null;
+  const longitude = longitudeText ? Number(longitudeText) : null;
+  let formError = !name ? 'Project name is required.' : '';
+  if (name && [...projects, ...completedProjects].some(project => project.id !== excludeProjectId && normalizeProjectName(project.name) === normalizeProjectName(name))) {
+    formError = 'A project with this name already exists. Choose a unique project name.';
+  }
+  if (budgetText && (!Number.isFinite(budget) || budget <= 0)) formError = 'Enter a project budget greater than zero, or leave it blank until launch.';
+  if (latitudeText && (!Number.isFinite(latitude) || Math.abs(latitude) > 90)) formError = 'Latitude must be between -90 and 90.';
+  if (longitudeText && (!Number.isFinite(longitude) || Math.abs(longitude) > 180)) formError = 'Longitude must be between -180 and 180.';
+  if (Boolean(latitudeText) !== Boolean(longitudeText)) formError = 'Enter both latitude and longitude, or leave both blank until launch.';
   const employeeIds = (Array.isArray(body.employees) ? body.employees : [body.employees]).filter(id => employeeProfiles.some(employee => employee.id === id));
-  const project = { name, category, pillar, province, location: locationName && province ? `${locationName}, ${province}` : '', mission, description, budget, employees: employeeIds.map(id => employeeProfiles.find(employee => employee.id === id).name) };
-  return { project, values: { ...body, employees: employeeIds } };
+  const project = { name, category, pillar, province, location: locationName && province ? `${locationName}, ${province}` : locationName || province, mission, description, budget: Number.isFinite(budget) ? budget : 0, latitude, longitude, employees: employeeIds.map(id => employeeProfiles.find(employee => employee.id === id).name) };
+  return { project, values: { ...body, name, employees: employeeIds }, formError };
 }
 function buildStatistics(region, pillar, projectRows = [...projects, ...completedProjects], liveData = false, pillarNames = pillars) {
   const allProjects = projectRows;
@@ -198,7 +214,8 @@ router.use(['/dev/projects', '/dev/messages'], (req, res, next) => {
 router.get('/dev/projects', (req, res, next) => {
   if (process.env.NODE_ENV === 'production') return next();
   const allProjects = [...projects, ...completedProjects];
-  const type = projectTypes.includes(req.query.type) ? req.query.type : '';
+  const availableTypes = [...new Set([...projectTypes, ...allProjects.map(project => project.category).filter(Boolean)])];
+  const type = availableTypes.includes(req.query.type) ? req.query.type : '';
   const location = provinces.includes(req.query.location) ? req.query.location : '';
   const status = ['Planning', 'In progress', 'Completed', 'On hold', 'Cancelled'].includes(req.query.status) ? req.query.status : '';
   const query = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
@@ -214,7 +231,7 @@ router.get('/dev/projects', (req, res, next) => {
     return (Number.isNaN(bDate) ? 0 : bDate) - (Number.isNaN(aDate) ? 0 : aDate);
   });
   res.set('Cache-Control', 'no-store');
-  res.render('admin/projects', { title: 'Projects Preview', projects: filteredProjects, allProjects, activeProjectCount: projects.length, completedProjects, provinces, projectTypes, employeeProfiles, selectedType: type, selectedLocation: location, selectedStatus: status, searchQuery: query, selectedSort: sort, preview: true });
+  res.render('admin/projects', { title: 'Projects Preview', projects: filteredProjects, allProjects, activeProjectCount: projects.filter(project => !['Completed', 'Cancelled'].includes(project.status)).length, completedProjects, provinces, projectTypes: availableTypes, employeeProfiles, selectedType: type, selectedLocation: location, selectedStatus: status, searchQuery: query, selectedSort: sort, preview: true });
 });
 router.get('/dev/finances', (req, res, next) => {
   if (process.env.NODE_ENV === 'production') return next();
@@ -232,11 +249,8 @@ router.get('/dev/projects/new', (req, res, next) => {
 });
 router.post('/dev/projects', (req, res, next) => {
   if (process.env.NODE_ENV === 'production') return next();
-  const { project, values } = readProjectForm(req.body);
-  if (!isProjectReady(project)) {
-    res.status(400).set('Cache-Control', 'no-store').render('admin/project-create', { title: 'Create a project', preview: true, editMode: false, provinces, pillars, projectTypes, employeeProfiles, formError: 'Complete every field, choose at least one employee, and enter a budget greater than zero.', values });
-    return;
-  }
+  const { project, values, formError } = readProjectForm(req.body);
+  if (formError) return res.status(400).set('Cache-Control', 'no-store').render('admin/project-create', { title: 'Create a project', preview: true, editMode: false, provinces, pillars, projectTypes, employeeProfiles, formError, values });
   const idBase = project.name.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 55) || 'new-project';
   let id = idBase;
   let suffix = 2;
@@ -250,16 +264,16 @@ router.get('/dev/projects/:id/edit', (req, res, next) => {
   if (!project) return res.status(404).render('errors/message', { title: 'Project not found', message: 'We could not find that planned project.' });
   if (project.status !== 'Planning') return res.status(400).render('errors/message', { title: 'Project already launched', message: 'Only projects in Planning can be edited.' });
   res.set('Cache-Control', 'no-store');
-  const values = { projectId: project.id, name: project.name, category: project.category, pillar: project.pillar, province: project.province, location: project.location.split(',')[0].trim(), budget: project.budget, mission: project.mission, description: project.description, employees: employeeProfiles.filter(employee => project.employees.includes(employee.name)).map(employee => employee.id) };
-  res.render('admin/project-create', { title: 'Edit planned project', preview: true, editMode: true, provinces, pillars, projectTypes, employeeProfiles, formError: '', values });
+  const values = { projectId: project.id, name: project.name, pillar: project.pillar, province: project.province, location: project.location.split(',')[0].trim(), budget: project.budget || '', latitude: project.latitude ?? '', longitude: project.longitude ?? '', mission: project.mission, description: project.description, employees: employeeProfiles.filter(employee => project.employees.includes(employee.name)).map(employee => employee.id) };
+  res.render('admin/project-create', { title: 'Edit planned project', preview: true, editMode: true, provinces, pillars, employeeProfiles, formError: '', values });
 });
 router.post('/dev/projects/:id', (req, res, next) => {
   if (process.env.NODE_ENV === 'production') return next();
   const existing = projects.find(item => item.id === req.params.id);
   if (!existing) return res.status(404).render('errors/message', { title: 'Project not found', message: 'We could not find that planned project.' });
   if (existing.status !== 'Planning') return res.status(400).render('errors/message', { title: 'Project already launched', message: 'Only projects in Planning can be edited.' });
-  const { project, values } = readProjectForm(req.body);
-  if (!isProjectReady(project)) return res.status(400).set('Cache-Control', 'no-store').render('admin/project-create', { title: 'Edit planned project', preview: true, editMode: true, provinces, pillars, projectTypes, employeeProfiles, formError: 'Complete every field, choose at least one employee, and enter a budget greater than zero.', values: { ...values, projectId: existing.id } });
+  const { project, values, formError } = readProjectForm(req.body, existing.id);
+  if (formError) return res.status(400).set('Cache-Control', 'no-store').render('admin/project-create', { title: 'Edit planned project', preview: true, editMode: true, provinces, pillars, projectTypes, employeeProfiles, formError, values: { ...values, projectId: existing.id } });
   Object.assign(existing, project);
   res.redirect(`/dev/projects/${existing.id}`);
 });
@@ -268,17 +282,26 @@ router.post('/dev/projects/:id/launch', (req, res, next) => {
   const project = projects.find(item => item.id === req.params.id);
   if (!project) return res.status(404).render('errors/message', { title: 'Project not found', message: 'We could not find that project.' });
   if (project.status !== 'Planning') return res.status(400).render('errors/message', { title: 'Project already launched', message: 'Only projects in Planning can be launched.' });
+  if (!isProjectReady(project)) return res.status(400).render('errors/message', { title: 'Project details incomplete', message: 'Complete the project pillar, province, village or town, coordinates, mission, details, budget, and employee assignments before launch.' });
   project.status = 'In progress';
   project.launched = true;
   project.launchedAt = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
   res.redirect(`/dev/projects/${project.id}`);
+});
+router.post('/dev/projects/:id/delete', (req, res, next) => {
+  if (process.env.NODE_ENV === 'production') return next();
+  const projectIndex = projects.findIndex(item => item.id === req.params.id);
+  if (projectIndex < 0) return res.status(404).render('errors/message', { title: 'Project not found', message: 'We could not find that planned project.' });
+  if (projects[projectIndex].status !== 'Planning') return res.status(400).render('errors/message', { title: 'Project cannot be deleted', message: 'Only projects in Planning can be deleted.' });
+  projects.splice(projectIndex, 1);
+  res.redirect('/dev/projects');
 });
 router.get('/dev/projects/:id', (req, res, next) => {
   if (process.env.NODE_ENV === 'production') return next();
   const project = [...projects, ...completedProjects].find(item => item.id === req.params.id);
   if (!project) return res.status(404).render('errors/message', { title: 'Project not found', message: 'We could not find that project.' });
   res.set('Cache-Control', 'no-store');
-  res.render('admin/project-detail', { title: project.name, project, team: getEmployeeProfiles(project.employees), preview: true });
+  res.render('admin/project-detail', { title: project.name, project, team: getEmployeeProfiles(project.employees), preview: true, projectReady: isProjectReady(project) });
 });
 router.get('/dev/messages/:id', (req, res, next) => {
   if (process.env.NODE_ENV === 'production') return next();
@@ -329,7 +352,6 @@ router.get('/field/projects/:id', async (req, res) => {
 // Workspace routes use the shared workspace guard.
 const pages = [
   ['/profile', 'auth/profile', 'My Profile'],
-  ['/admin', 'admin/overview', 'Overview'],
   ['/admin/users', 'admin/users', 'User Management'],
   ['/admin/communications', 'admin/communications', 'Communications'],
   ['/field/projects', 'field/projects', 'Projects'],
@@ -338,12 +360,13 @@ const pages = [
 pages.forEach(([url, view, title]) => {
   router.get(url, requireWorkspaceAccess, (req, res) => res.render(view, { title, projects, allProjects: [...projects, ...completedProjects], activeProjectCount: projects.length, completedProjects, provinces, projectTypes, employeeProfiles, selectedType: '', selectedLocation: '', selectedStatus: '', searchQuery: '', selectedSort: 'recent' }));
 });
+router.get('/admin', requireWorkspaceAccess, (_req, res) => res.redirect('/admin/projects'));
 router.get('/admin/projects', requireWorkspaceAccess, async (req, res) => {
   const liveData = Boolean(req.app.locals.db);
   const allProjects = await getAdminProjectRows(req);
   const liveProjectTypes = [...new Set(allProjects.map(project => project.category).filter(Boolean))];
   const liveProvinces = [...new Set(allProjects.map(project => project.province).filter(Boolean))].sort();
-  const availableTypes = liveData ? liveProjectTypes : projectTypes;
+  const availableTypes = liveData ? liveProjectTypes : [...new Set([...projectTypes, ...allProjects.map(project => project.category).filter(Boolean)])];
   const availableProvinces = liveData ? liveProvinces : provinces;
   const type = availableTypes.includes(req.query.type) ? req.query.type : '';
   const location = availableProvinces.includes(req.query.location) ? req.query.location : '';

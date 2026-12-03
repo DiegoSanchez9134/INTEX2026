@@ -4,17 +4,79 @@ const { randomBytes, timingSafeEqual } = require('node:crypto');
 const requireWorkspaceAccess = require('../middleware/workspace-access');
 const reports = require('../services/field-reports');
 const sync = require('../services/field-sync');
+const reportPreview = require('../data/report-preview');
+const { getWorkspaceProjects } = require('../services/workspace-data');
 const router = express.Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024, files: 10, fields: 30, fieldSize: 4096, parts: 40 } }).fields([{ name: 'photos', maxCount: 10 }, { name: 'consent_files', maxCount: 10 }]);
-const context = req => ({ db: req.app.locals.localUserDirectoryDb, actor: req.app.locals.localUserActorId ? { id: req.app.locals.localUserActorId, source: 'demo' } : null });
+const context = req => {
+  const db = req.app.locals.localUserDirectoryDb;
+  const userId = req.session?.fieldUserId || req.session?.adminUserId;
+  if (db && Number.isSafeInteger(userId) && userId > 0) return { db, actor: { id: userId, source: 'verified' } };
+  return { db, actor: db && req.app.locals.localUserActorId ? { id: req.app.locals.localUserActorId, source: 'demo' } : null };
+};
 function token(req) { return req.session.reportCsrf ||= randomBytes(32).toString('hex'); }
 function checkToken(req) { const value = req.body?.csrf; return typeof value === 'string' && /^[a-f0-9]{64}$/.test(value) && typeof req.session.reportCsrf === 'string' && timingSafeEqual(Buffer.from(value, 'hex'), Buffer.from(req.session.reportCsrf, 'hex')); }
 function parseId(value) { if (!/^[1-9]\d{0,9}$/.test(value || '') || Number(value) > 2147483647) throw new reports.ReportError('This report could not be found.',404); return Number(value); }
 function available(req, res, next) { const {db,actor} = context(req); if (!db || !actor) return res.status(503).render('errors/message',{ title:'Reporting unavailable',message:'Configure the local user directory and its demo actor to use reporting.' }); next(); }
 function fail(error,res,next) { if (error instanceof reports.ReportError) return res.status(error.status).render('errors/message',{title:'Report unavailable',message:error.message}); console.error('Field reporting failed:',error.code || error.name); return res.status(503).render('errors/message',{title:'Reporting unavailable',message:'The database or reporting schema is unavailable. Check the local database and migrations.'}); }
+async function showProjectReport(req, res, next) {
+  try {
+    if (!req.app.locals.db) {
+      const report = reportPreview.latestForProject(req.params.id);
+      if (!report) return res.status(404).render('errors/message', { title: 'Report not found', message: 'There is no sample report for this project.' });
+      return res.render('admin/field-report', { title: `Field Report · ${report.project}`, project: { id: report.projectId, name: report.project }, report: { ...report, status: report.status, submittedAt: report.date, reviews: report.reviewNotes ? [{ review_status: report.status, review_notes: report.reviewNotes, review_date: report.date }] : [] }, preview: true });
+    }
+    const projects = await getWorkspaceProjects(req.app.locals.db);
+    const project = projects.find(row => String(row.id) === String(req.params.id));
+    if (!project || !project.reportId) return res.status(404).render('errors/message', { title: 'Report not found', message: 'There is no approved submitted report for this project yet.' });
+    const report = await reports.getReport(req.app.locals.db, { id: 0, source: 'demo' }, Number(project.reportId), true);
+    const reviews = await req.app.locals.db('review').select('review_status', 'review_notes', 'review_date').where('report_id', project.reportId).orderBy('review_date', 'desc').orderBy('review_id', 'desc');
+    const answers = [
+      { question: 'Visit date', answer: report.visit_date },
+      { question: 'Report', answer: report.note },
+      ...(report.beneficiary_count == null ? [] : [{ question: 'People reached', answer: report.beneficiary_count }]),
+      ...(report.employee_count == null ? [] : [{ question: 'Employees involved', answer: report.employee_count }]),
+      ...(report.hours_worked == null ? [] : [{ question: 'Hours worked', answer: report.hours_worked }]),
+      ...(report.monthly_revenue == null ? [] : [{ question: `Monthly revenue (${report.revenue_currency})`, answer: report.monthly_revenue }]),
+      ...(report.students_assigned == null ? [] : [{ question: 'Students assigned', answer: report.students_assigned }]),
+      ...(report.students_attended == null ? [] : [{ question: 'Students attended', answer: report.students_attended }]),
+    ];
+    return res.render('admin/field-report', { title: `Field Report · ${project.name}`, project, report: { ...report, worker: `${report.creator_first_name} ${report.creator_last_name}`.trim(), status: report.report_status, submittedAt: report.submitted_at, beneficiaries: report.beneficiary_count, answers, reviews }, preview: false });
+  } catch (error) { return fail(error, res, next); }
+}
+router.get('/admin/projects/:id/reports/latest', requireWorkspaceAccess, (req, res, next) => showProjectReport(req, res, next));
+router.get('/dev/projects/:id/reports/latest', requireWorkspaceAccess, (req, res, next) => showProjectReport(req, res, next));
+router.get('/admin/report-reviews', requireWorkspaceAccess, async (req, res, next) => {
+  const { db, actor } = context(req);
+  if (!db || !actor) {
+    const preview = !req.app.locals.db;
+    return res.render('admin/report-reviews', { title: 'Report Reviews', reports: preview ? reportPreview.queue() : [], csrf: token(req), reviewed: req.query.reviewed || '', preview, setupMessage: preview ? '' : 'Report review is disabled until a verified Board Member identity is connected.' });
+  }
+  try {
+    const queue = await reports.reviewQueue(db, actor);
+    res.set('Cache-Control', 'no-store');
+    return res.render('admin/report-reviews', { title: 'Report Reviews', reports: queue, csrf: token(req), reviewed: req.query.reviewed || '', preview: false, setupMessage: '' });
+  } catch (error) { return fail(error, res, next); }
+});
+router.post('/admin/report-reviews/:id', requireWorkspaceAccess, async (req, res, next) => {
+  if (!checkToken(req)) return res.status(403).render('errors/message', { title: 'Review not saved', message: 'This form expired. Reload the page and try again.' });
+  const { db, actor } = context(req);
+  if (!db || !actor) {
+    if (req.app.locals.db) return res.status(503).render('errors/message', { title: 'Review unavailable', message: 'A verified Board Member identity is required to review database reports.' });
+    const decision = req.body.decision === 'approve' ? 'Approved' : req.body.decision === 'return' ? 'Returned' : '';
+    const note = typeof req.body.review_notes === 'string' ? req.body.review_notes.trim().slice(0, 1000) : '';
+    if (!decision || (decision === 'Returned' && !note)) return res.status(400).render('errors/message', { title: 'Review not saved', message: 'Choose an action and add a note if you are returning the sample report.' });
+    if (!reportPreview.review(req.params.id, decision, note)) return res.status(409).render('errors/message', { title: 'Review not saved', message: 'That sample report is no longer waiting for review.' });
+    return res.redirect(303, `/admin/report-reviews?reviewed=${decision === 'Approved' ? 'approved' : 'returned'}`);
+  }
+  try {
+    await reports.reviewReport(db, actor, req.params.id, req.body.decision, req.body.review_notes);
+    return res.redirect(303, `/admin/report-reviews?reviewed=${req.body.decision === 'approve' ? 'approved' : 'returned'}`);
+  } catch (error) { return fail(error, res, next); }
+});
 router.get('/field/reporting', requireWorkspaceAccess, async (req,res,next) => {
   const {db,actor} = context(req);
-  if (!db || !actor) return res.render('field/reporting',{title:'Reporting', unavailable:true, items:[], csrf:null});
+  if (!db || !actor) return res.render('field/reporting',{title:'Reporting', unavailable:true, items:[], previewItems: !req.app.locals.db ? reportPreview.history() : [], csrf:null});
   try { return res.render('field/reporting',{title:'Reporting', unavailable:false, items:await reports.listReports(db,actor), csrf:token(req), saved:req.query.saved === '1', deleted:req.query.deleted === '1'}); } catch (error) { return fail(error,res,next); }
 });
 async function form(req,res,next, input, errorMessage, status = 200) {

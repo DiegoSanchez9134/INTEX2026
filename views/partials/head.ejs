@@ -9,12 +9,14 @@
   <link rel="stylesheet" href="/css/base.css">
   <% if (!path.startsWith('/field/reporting')) { %>
   <link rel="stylesheet" href="/css/projects.css">
+  <link rel="stylesheet" href="/css/project-coordinates.css">
   <link rel="stylesheet" href="/css/finances.css">
   <link rel="stylesheet" href="/css/project-people.css">
   <link rel="stylesheet" href="/css/project-filters.css">
   <link rel="stylesheet" href="/css/project-browse.css">
   <link rel="stylesheet" href="/css/project-create.css">
   <link rel="stylesheet" href="/css/project-edit.css">
+  <link rel="stylesheet" href="/css/project-mobile.css">
   <link rel="stylesheet" href="/css/statistics.css">
   <link rel="stylesheet" href="/css/statistics-finance.css">
   <link rel="stylesheet" href="/css/statistics-polish.css">
@@ -26,6 +28,7 @@
   <link rel="stylesheet" href="/css/statistics-regions.css">
   <link rel="stylesheet" href="/css/statistics-map-colors.css">
   <% } %>
+  <% if (path === '/admin/report-reviews' || path.includes('/reports/latest')) { %><link rel="stylesheet" href="/css/field-reports.css"><% } %>
   <% if (path === '/admin/partner-inquiries') { %><link rel="stylesheet" href="/css/partner-inquiries.css"><script src="/js/inquiries.js?v=4" defer></script><% } %>
   <% if (path.startsWith('/admin/users')) { %><link rel="stylesheet" href="/css/users.css"><% if (path === '/admin/users') { %><script src="/js/users.js?v=3" defer></script><% } %><% } %>
   <% if (path.startsWith('/field/reporting') || path.startsWith('/admin/field-reports') || path === '/admin/child-consent-forms') { %><link rel="stylesheet" href="/css/field-report.css"><% } %>

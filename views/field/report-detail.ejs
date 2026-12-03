@@ -6,6 +6,7 @@
     <h2><%= report.project_name %></h2>
     <span class="report-status"><%= report.report_status %></span>
   </header>
+  <% if (report.reviews && report.reviews.length) { %><section class="report-section"><h3>Board review</h3><% report.reviews.forEach(review => { %><article class="report-review-note"><strong><%= review.review_status === 'Returned' ? 'Sent back for revision' : review.review_status %></strong><% if (review.review_notes) { %><p><%= review.review_notes %></p><% } %><small><%= review.review_date instanceof Date ? review.review_date.toLocaleString() : review.review_date %></small></article><% }) %></section><% } %>
   <section class="report-section"><h3>Visit overview</h3>
     <dl class="report-facts"><div><dt>Visit date</dt><dd><%= report.visit_date instanceof Date ? report.visit_date.toISOString().slice(0,10) : String(report.visit_date).slice(0,10) %></dd></div><div><dt>People served</dt><dd><%= report.beneficiary_count ?? 'Not provided' %></dd></div></dl>
     <h4>Visit note</h4><p class="report-note"><%= report.note %></p>

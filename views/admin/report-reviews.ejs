@@ -1,0 +1,31 @@
+<%- include('../partials/admin-start') %>
+<p>Review submitted field reports. A returned report stays in the record, and the worker receives your note in Field Reporting.</p>
+<% if (preview) { %><div class="report-notice" role="status"><strong>Sample preview:</strong> these reports are fictional. Approve/return actions are temporary and stay in memory while this server is running.</div><% } %>
+<% if (reviewed === 'approved') { %><div class="report-notice" role="status">Report approved.</div><% } %>
+<% if (reviewed === 'returned') { %><div class="report-notice" role="status">Report returned with your note.</div><% } %>
+<% if (setupMessage) { %><div class="report-notice" role="status"><%= setupMessage %></div><% } %>
+
+<% if (!reports.length) { %>
+  <section class="simple-card"><h2>Nothing to review</h2><p>New worker submissions will appear here.</p></section>
+<% } else { %>
+  <div class="report-review-list">
+    <% reports.forEach(report => { %>
+      <article class="simple-card report-review-card">
+        <header><div><p class="eyebrow">FIELD REPORT <%= report.id %></p><h2><%= report.project %></h2></div><span class="report-status report-status-submitted">Submitted</span></header>
+        <p><strong>Worker:</strong> <%= report.worker %> · <strong>Submitted:</strong> <%= new Date(report.submittedAt).toLocaleString() %></p>
+        <% if (report.revisionOf) { %><p class="report-revision-label">Revision of report <%= report.revisionOf %></p><% } %>
+        <% if (report.beneficiaries != null) { %><p><strong>People reached:</strong> <%= report.beneficiaries %></p><% } %>
+        <dl class="report-answers"><% report.answers.forEach(answer => { %><dt><%= answer.question %></dt><dd><%= answer.answer %></dd><% }) %></dl>
+        <form method="post" action="/admin/report-reviews/<%= report.id %>" class="report-review-form">
+          <input type="hidden" name="csrf" value="<%= csrf %>">
+          <label>Note for the worker <span>(required if returning for revision)</span><textarea name="review_notes" maxlength="1000" rows="3" placeholder="Tell the worker what to update."></textarea></label>
+          <div class="report-review-actions">
+            <button type="submit" name="decision" value="approve">Approve report</button>
+            <button type="submit" name="decision" value="return" class="secondary-button">Send back for revision</button>
+          </div>
+        </form>
+      </article>
+    <% }) %>
+  </div>
+<% } %>
+<%- include('../partials/admin-end') %>

@@ -6,9 +6,9 @@
     <p class="workspace-label"><%= mockWorkspace ? 'LOCAL MOCK PREVIEW' : 'ADMIN WORKSPACE' %></p>
     <nav aria-label="Admin navigation">
       <% [
-        ['/admin', 'Overview'],
         ['/admin/projects', 'Projects'],
         ['/admin/statistics', 'Statistics'],
+        ['/admin/report-reviews', 'Report Reviews'],
         ['/admin/users', 'User Management'],
         ['/admin/partner-inquiries', 'Partner Inquiries'],
         ['/admin/content', 'Edit Page'],
@@ -16,7 +16,7 @@
         ['/profile', 'My Profile']
       ].forEach(([href, label]) => {
         const target = mockWorkspace && previewTargets[href] ? previewTargets[href] : href;
-        const active = path === target || path === href || href === '/admin/users' && path.startsWith('/admin/users/') || href === '/admin/projects' && (path.startsWith('/admin/projects/') || path.startsWith('/dev/projects/'));
+        const active = path === target || path === href || href === '/admin/users' && path.startsWith('/admin/users/') || href === '/admin/report-reviews' && path.startsWith('/admin/report-reviews') || href === '/admin/projects' && (path.startsWith('/admin/projects/') || path.startsWith('/dev/projects/'));
       %>
       <a href="<%= target %>" <%= active ? 'aria-current=page' : '' %>><%= label %></a>
       <% }) %>

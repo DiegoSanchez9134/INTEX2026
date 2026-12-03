@@ -3,6 +3,7 @@ module.exports = function workspaceAccess(req, res, next) {
 
   if (res.locals.localDemo) {
     if (res.locals.demoUser?.role === 'Admin') return next();
+    if (req.path.startsWith('/field') && res.locals.fieldUser) return next();
     return res.redirect('/login');
   }
 

@@ -2,7 +2,7 @@
 
 ## Navigation contract
 
-Public: Home, About, Get Involved. Privacy and account access are utility pages. Admin: Overview, Projects, Statistics (including pillar budgets and spending), User Management, Partner Inquiries, Donor Page, Edit Page, Communications. Field: Home, Projects, Reporting, with project details as a child. Admin and field routes use a local demo sign-in in development and remain closed in production until secure access is implemented.
+Public: Home, About, Get Involved. Privacy and account access are utility pages. Admin: Projects, Statistics (including pillar budgets and spending), User Management, Partner Inquiries, Donor Page, Edit Page, Communications. `/admin` redirects to Projects. Field: Home, Projects, Reporting, with project details as a child. Admin and field routes use a local demo sign-in in development and remain closed in production until secure access is implemented.
 
 ## Decisions against the original client wishlist
 
@@ -26,7 +26,8 @@ Public: Home, About, Get Involved. Privacy and account access are utility pages.
 | Partner inquiry review | Active and past inquiry tables; optional local database completion with CSRF and audit; production access pending |
 | Donor directory and per-donor giving | Read-only fictional organizational spotlight preview with search, profiles and linked giving; database, curation, access control and real ledger links pending |
 | Project CRUD, financial ledger, content publishing, inquiry processing | Project and Statistics read routes use the schema when configured; project writes, full ledger and public inquiry persistence remain unimplemented |
-| Offline field reporting, photos/consent, sync and review | Not implemented; airplane-mode acceptance test pending |
+| Field report submission and Board review | Local development flow uses published project forms, review history and revision notes; offline sync and production authentication remain unimplemented |
+| Photo upload and consent, offline queue and sync | Not implemented; airplane-mode acceptance test pending |
 | Approved data-derived public results | Not implemented; no invented statistics displayed |
 | External API required by IS 403 | Not implemented; service choice and real call pending |
 | WCAG 2.2 AA and slow-3G / under-1-MB verification | Responsive semantic foundation; full testing and evidence pending |

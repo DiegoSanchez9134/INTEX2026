@@ -1,0 +1,15 @@
+<%- include('../partials/admin-start') %>
+<p class="back-link"><a href="/admin/projects/<%= project.id %>">← Back to <%= project.name %></a></p>
+<% if (preview) { %><div class="report-notice" role="status"><strong>Sample report:</strong> this is fictional preview content.</div><% } %>
+<article class="simple-card full-report-card">
+  <p class="eyebrow">FIELD REPORT</p>
+  <header><div><h2><%= project.name %></h2><p>Submitted by <strong><%= report.worker %></strong></p></div><span class="report-status report-status-<%= report.status.toLowerCase() %>"><%= report.status %></span></header>
+  <p><strong>Submitted:</strong> <%= preview ? report.submittedAt : new Date(report.submittedAt).toLocaleString() %></p>
+  <% if (report.beneficiaries != null) { %><p><strong>People reached:</strong> <%= report.beneficiaries %></p><% } %>
+  <h3>Report answers</h3>
+  <% if (!report.answers || !report.answers.length) { %><p>This report did not include question answers.</p><% } else { %>
+    <dl class="report-answers"><% report.answers.forEach(answer => { %><dt><%= answer.question %></dt><dd><%= answer.answer %></dd><% }) %></dl>
+  <% } %>
+  <% if (report.reviews && report.reviews.length) { %><section class="full-report-reviews"><h3>Review history</h3><% report.reviews.forEach(review => { %><div class="report-feedback"><strong><%= review.review_status %></strong><% if (review.review_notes) { %><p><%= review.review_notes %></p><% } %><small><%= preview ? review.review_date : new Date(review.review_date).toLocaleString() %></small></div><% }) %></section><% } %>
+</article>
+<%- include('../partials/admin-end') %>
