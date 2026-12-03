@@ -39,6 +39,11 @@ a { color: inherit; }
   gap: 8px;
   font-weight: 700;
 }
+.field-screen-account { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
+.field-screen-identity { text-align: right; font-size: 12px; line-height: 1.2; overflow-wrap: anywhere; }
+.field-screen-identity strong, .field-screen-identity span { display: block; }
+.field-screen-account form { margin: 0; flex: none; }
+@media (max-width: 360px) { .field-screen-bar { flex-wrap: wrap; } .field-screen-account { margin-left: auto; } }
 .field-screen-signout {
   min-height: 44px;
   padding: 0 4px;

@@ -1,15 +1,18 @@
 const express = require('express');
 const multer = require('multer');
-const { randomBytes, timingSafeEqual } = require('node:crypto');
+const { createHash, randomBytes, randomUUID, timingSafeEqual } = require('node:crypto');
 const requireWorkspaceAccess = require('../middleware/workspace-access');
 const reports = require('../services/field-reports');
 const sync = require('../services/field-sync');
 const reportPreview = require('../data/report-preview');
 const { getWorkspaceProjects } = require('../services/workspace-data');
 const { getAdminProjectRows } = require('./workspaces');
+const { createPhotoStorage } = require('../services/photo-storage');
 const router = express.Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024, files: 10, fields: 30, fieldSize: 4096, parts: 40 } }).fields([{ name: 'photos', maxCount: 10 }, { name: 'consent_files', maxCount: 10 }]);
 const context = req => {
+  const productionUserId = Number(req.user?.user_id);
+  if (req.app.locals.db && Number.isSafeInteger(productionUserId) && productionUserId > 0) return { db:req.app.locals.db, actor:{ id:productionUserId, source:'verified' } };
   const db = req.app.locals.localUserDirectoryDb;
   const userId = req.session?.fieldUserId || req.session?.adminUserId;
   if (db && Number.isSafeInteger(userId) && userId > 0) return { db, actor: { id: userId, source: 'verified' } };
@@ -19,7 +22,14 @@ function token(req) { return req.session.reportCsrf ||= randomBytes(32).toString
 function checkToken(req) { const value = req.body?.csrf; return typeof value === 'string' && /^[a-f0-9]{64}$/.test(value) && typeof req.session.reportCsrf === 'string' && timingSafeEqual(Buffer.from(value, 'hex'), Buffer.from(req.session.reportCsrf, 'hex')); }
 function parseId(value) { if (!/^[1-9]\d{0,9}$/.test(value || '') || Number(value) > 2147483647) throw new reports.ReportError('This report could not be found.',404); return Number(value); }
 function available(req, res, next) { const {db,actor} = context(req); if (!db || !actor) return res.status(503).render('errors/message',{ title:'Reporting unavailable',message:'Configure the local user directory and its demo actor to use reporting.' }); next(); }
-function fail(error,res,next) { if (error instanceof reports.ReportError) return res.status(error.status).render('errors/message',{title:'Report unavailable',message:error.message}); console.error('Field reporting failed:',error.code || error.name); return res.status(503).render('errors/message',{title:'Reporting unavailable',message:'The database or reporting schema is unavailable. Check the local database and migrations.'}); }
+// Production authentication must establish req.user before this router runs.
+// This bypass applies only to S3 photos; consent access keeps the existing
+// workspace gate while the team reviews its authorization policy.
+function attachmentWorkspaceAccess(req,res,next) {
+  if (/^-[1-9]\d{0,9}$/.test(req.params.attachment) && req.user?.user_id && req.app.locals.db) return next();
+  return requireWorkspaceAccess(req,res,next);
+}
+function fail(error,res,next) { if (error instanceof reports.ReportError || error.photoStatus) return res.status(error.status || error.photoStatus).render('errors/message',{title:'Report unavailable',message:error.message}); console.error('Field reporting failed:',error.code || error.name); return res.status(503).render('errors/message',{title:'Reporting unavailable',message:'The database or reporting schema is unavailable. Check the local database and migrations.'}); }
 async function showProjectReport(req, res, next) {
   try {
     if (!req.app.locals.db) {
@@ -128,7 +138,7 @@ async function form(req,res,next, input, errorMessage, status = 200) {
     const report = req.params.id ? await reports.getReport(db,actor,parseId(req.params.id)) : null;
     if (report && !['Submitted','Returned'].includes(report.report_status)) throw new reports.ReportError('This report can no longer be edited.',409);
     const options = await reports.projects(db,actor);
-    return res.status(status).render('field/report-form',{title:report ? 'Edit report' : 'New report', report, values:input || report || {}, options, csrf:token(req), errorMessage, reportingVersion:'5'});
+    return res.status(status).render('field/report-form',{title:report ? 'Edit report' : 'New report', report, values:input || report || {}, options, csrf:token(req), errorMessage, reportingVersion:'5', operationId:randomUUID()});
   } catch(error) { return fail(error,res,next); }
 }
 function validSyncToken(req,res,next) {
@@ -137,7 +147,7 @@ function validSyncToken(req,res,next) {
   next();
 }
 function syncError(error,res) {
-  if(error instanceof reports.ReportError) return res.status(error.status).json({error:error.message});
+  if(error instanceof reports.ReportError || error.photoStatus) return res.status(error.status || error.photoStatus).json({error:error.message});
   console.error('Field sync failed:',error.code || error.name);
   return res.status(503).json({error:'Sync could not finish. Your report remains on this device.'});
 }
@@ -164,18 +174,54 @@ router.delete('/field/reporting/sync/:operationId',requireWorkspaceAccess,availa
   try {const {db,actor}=context(req);return res.json(await sync.cancel(db,actor,req.params.operationId));} catch(error){return syncError(error,res);}
 });
 router.post('/field/reporting/sync/:operationId/finish',requireWorkspaceAccess,available,express.json({limit:'4kb'}),validSyncToken,async(req,res)=>{
-  try {const {db,actor}=context(req);const result=await sync.finish(db,actor,req.params.operationId,req.body);return res.status(result.conflict?409:200).json(result);} catch(error){return syncError(error,res);}
+  try {const {db,actor}=context(req);const result=await sync.finish(db,actor,req.params.operationId,req.body,{storage:req.app.locals.photoStorage});return res.status(result.conflict?409:200).json(result);} catch(error){return syncError(error,res);}
 });
 router.get('/field/reporting/offline-config',requireWorkspaceAccess,available,async (req,res,next)=>{ try { const {db,actor}=context(req); const [projects, summaries] = await Promise.all([reports.projects(db,actor), reports.listReports(db,actor)]); const records = await Promise.all(summaries.map(row => reports.getReport(db,actor,row.report_id))); return res.json({scope:'local-demo',version:5,projects,reports:records}); } catch(error) { return fail(error,res,next); } });
 router.get('/field/reporting/new',requireWorkspaceAccess,available,(req,res,next)=>form(req,res,next));
 router.get('/field/reporting/:id/edit',requireWorkspaceAccess,available,(req,res,next)=>form(req,res,next));
+async function saveOnlineWithPhotos(db,actor,id,body,files,storage) {
+  // Use the same durable receipt and chunk protocol as offline sync. A browser
+  // retry of the same form carries the same operation ID.
+  const operationId=body.operation_id || randomUUID();
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(operationId)) throw new reports.ReportError('Invalid upload operation.');
+  const previous=await db('field_sync_operation').where({operation_id:operationId,actor_id:actor.id,actor_source:actor.source}).first('manifest');
+  const current=id && !previous ? await reports.getReport(db,actor,id) : null;
+  const existing=previous ? previous.manifest.baseAttachmentIds : current ? current.attachments.map(file=>file.attachment_id) : [];
+  const remove=body.remove_attachment === undefined ? [] : [].concat(body.remove_attachment).map(Number);
+  if (remove.some(value=>!existing.includes(value))) throw new reports.ReportError('An attachment could not be found.',409);
+  const manifest={operationId,action:id?'update':'create',serverId:id || null,baseVersion:id ? body.version : null,baseRevision:id ? (body.base_revision ?? null) : null,fields:body,baseAttachmentIds:existing,keptAttachmentIds:existing.filter(value=>!remove.includes(value)),files:files.map(file=>({kind:file.fieldname,name:file.originalname,type:file.mimetype || 'application/octet-stream',size:file.buffer.length,sha256:createHash('sha256').update(file.buffer).digest('hex')}))};
+  const started=await sync.start(db,actor,manifest);
+  if (started.completed) return started;
+  try {
+    const have=new Set(started.chunks.map(part=>`${part.file_index}:${part.chunk_index}`));
+    for (let index=0;index<files.length;index++) {
+      const buffer=files[index].buffer;
+      for (let chunk=0;chunk<Math.ceil(buffer.length/sync.CHUNK_SIZE);chunk++) {
+        if (!have.has(`${index}:${chunk}`)) await sync.upload(db,actor,operationId,index,chunk,buffer.subarray(chunk*sync.CHUNK_SIZE,Math.min(buffer.length,(chunk+1)*sync.CHUNK_SIZE)));
+      }
+    }
+    const result=await sync.finish(db,actor,operationId,{}, {storage});
+    if (result.conflict) throw new reports.ReportError('This report changed since you opened it. Reload it before editing.',409);
+    return result;
+  } catch (error) {
+    if (error instanceof reports.ReportError && [400,409].includes(error.status)) {
+      const cancelled=await sync.cancel(db,actor,operationId);
+      if (cancelled.completed) return cancelled;
+    }
+    throw error;
+  }
+}
 router.post(['/field/reporting','/field/reporting/:id/update'],requireWorkspaceAccess,available,(req,res,next) => {
   upload(req,res,async error => {
     if (error) return res.status(400).render('errors/message',{title:'Upload not saved',message:'Choose at most 10 files, each no larger than 10 MB. Please select the files again.'});
     if (!checkToken(req)) return res.status(403).send('Invalid request token. Reload the page and try again.');
     try {
       const {db,actor} = context(req); const id = req.params.id ? parseId(req.params.id) : null;
-      await reports.saveReport(db,actor,id,req.body,Object.values(req.files || {}).flat());
+      const files=Object.values(req.files || {}).flat();
+      const operationId=req.body.operation_id;
+      const previous=typeof operationId==='string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(operationId) && await db('field_sync_operation').where({operation_id:operationId,actor_id:actor.id,actor_source:actor.source}).first('operation_id');
+      if (previous || files.some(file=>file.fieldname==='photos')) await saveOnlineWithPhotos(db,actor,id,req.body,files,req.app.locals.photoStorage);
+      else await reports.saveReport(db,actor,id,req.body,files,{storage:req.app.locals.photoStorage});
       return res.redirect(303,'/field/reporting?saved=1');
     } catch(error) {
       if (error instanceof reports.ReportError && [400,409].includes(error.status)) return form(req,res,next,req.body,error.message + ' Please select any new files again.',error.status);
@@ -190,8 +236,18 @@ router.post('/field/reporting/:id/delete',requireWorkspaceAccess,available,async
 router.get(['/field/reporting/:id','/admin/field-reports/:id'],requireWorkspaceAccess,available,async (req,res,next)=>{
   try { const {db,actor}=context(req); const admin=req.path.startsWith('/admin/'); const report=await reports.getReport(db,actor,parseId(req.params.id),admin); res.render('field/report-detail',{title:'Report details',report,admin,csrf:token(req)}); } catch(error) { return fail(error,res,next); }
 });
-router.get(['/field/reporting/:id/attachments/:attachment','/admin/field-reports/:id/attachments/:attachment'],requireWorkspaceAccess,available,async (req,res,next)=>{
-  try { const {db,actor}=context(req); const id=parseId(req.params.id); const attachmentId=parseId(req.params.attachment); const file=await db('field_report_attachment').where({report_id:id,attachment_id:attachmentId}).first('kind','content_type'); if(!file || !await reports.privateAttachmentAccess(db,actor,id,file.kind)) throw new reports.ReportError('This attachment could not be found.',404); const content=await db('field_report_attachment').where({report_id:id,attachment_id:attachmentId}).first('content'); if(!content) throw new reports.ReportError('This attachment could not be found.',404); res.set({'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Content-Disposition':'attachment'}).type(file.content_type).send(content.content); } catch(error) { return fail(error,res,next); }
+router.get(['/field/reporting/:id/attachments/:attachment','/admin/field-reports/:id/attachments/:attachment'],attachmentWorkspaceAccess,available,async (req,res,next)=>{
+  try {
+    const {db,actor}=context(req); const id=parseId(req.params.id);
+    if (/^-[1-9]\d{0,9}$/.test(req.params.attachment)) {
+      const photoId=parseId(req.params.attachment.slice(1));
+      const photo=await db('photo as p').join('media_asset as m','m.media_id','p.media_id').where({'p.report_id':id,'p.photo_id':photoId}).first('m.storage_key');
+      if(!photo || !await reports.privateAttachmentAccess(db,actor,id,'photo')) throw new reports.ReportError('This attachment could not be found.',404);
+      const {url}=await (req.app.locals.photoStorage || createPhotoStorage()).signedLink(photo.storage_key,id);
+      return res.set('Cache-Control','private, no-store').redirect(303,url);
+    }
+    const attachmentId=parseId(req.params.attachment); const file=await db('field_report_attachment').where({report_id:id,attachment_id:attachmentId}).first('kind','content_type'); if(!file || !await reports.privateAttachmentAccess(db,actor,id,file.kind)) throw new reports.ReportError('This attachment could not be found.',404); const content=await db('field_report_attachment').where({report_id:id,attachment_id:attachmentId}).first('content'); if(!content) throw new reports.ReportError('This attachment could not be found.',404); return res.set({'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Content-Disposition':'attachment'}).type(file.content_type).send(content.content);
+  } catch(error) { return fail(error,res,next); }
 });
 router.get('/admin/field-reports',requireWorkspaceAccess,available,async(req,res,next)=>{ try { const {db,actor}=context(req); res.render('admin/field-reports',{title:'Field reports',items:await reports.listReports(db,actor,true)}); } catch(error) {return fail(error,res,next);} });
 router.get('/admin/child-consent-forms',requireWorkspaceAccess,available,async(req,res,next)=>{

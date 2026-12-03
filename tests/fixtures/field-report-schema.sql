@@ -1,6 +1,11 @@
 CREATE TABLE project_form_version (form_version_id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY, project_id integer NOT NULL REFERENCES project(project_id), version_number integer NOT NULL, version_status text NOT NULL, UNIQUE(form_version_id,project_id));
+CREATE TABLE local_admin_credential (user_id integer PRIMARY KEY REFERENCES user_account(user_id), password_hash text NOT NULL);
 CREATE TABLE field_report (report_id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY, project_id integer NOT NULL REFERENCES project(project_id), user_id integer NOT NULL REFERENCES user_account(user_id), form_version_id integer NOT NULL, previous_report_id integer REFERENCES field_report(report_id), report_status text NOT NULL DEFAULT 'Draft', beneficiary_count integer, created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP, submitted_at timestamptz, updated_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY(form_version_id,project_id) REFERENCES project_form_version(form_version_id,project_id));
-CREATE TABLE review (review_id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY, report_id integer NOT NULL REFERENCES field_report(report_id), review_status text NOT NULL, review_notes text, review_date timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE media_asset (media_id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY, file_name text NOT NULL, storage_key text NOT NULL, file_type text, uploaded_by integer NOT NULL REFERENCES user_account(user_id));
+CREATE TABLE photo (photo_id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY, report_id integer NOT NULL REFERENCES field_report(report_id), media_id integer NOT NULL REFERENCES media_asset(media_id));
+CREATE TABLE expense_receipt (media_id integer REFERENCES media_asset(media_id));
+CREATE TABLE cms_content_block (media_id integer REFERENCES media_asset(media_id));
+CREATE TABLE review (review_id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY, report_id integer NOT NULL REFERENCES field_report(report_id), reviewer_id integer REFERENCES user_account(user_id), review_status text NOT NULL, review_notes text, review_date timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP);
 
 -- The production schema installs this trigger before the reporting migrations.
 CREATE FUNCTION srca_guard_report() RETURNS trigger LANGUAGE plpgsql AS $$

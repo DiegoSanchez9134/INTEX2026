@@ -226,7 +226,7 @@
         if (base.baseVersion !== form.querySelector('[name=version]').value) throw new Error('This report changed since it was opened. Reopen the local copy before saving.');
       }
       const data = new FormData(form); const fields = {};
-      for (const [key,value] of data.entries()) if (typeof value === 'string' && !['csrf','version','remove_file','remove_attachment'].includes(key)) fields[key] = value;
+      for (const [key,value] of data.entries()) if (typeof value === 'string' && !['csrf','version','base_revision','operation_id','remove_file','remove_attachment'].includes(key)) fields[key] = value;
       const project = form.querySelector('[name=project_id]');
       if (project?.disabled) fields.project_id=project.value;
       fields.note=(fields.note || '').trim(); if (!fields.note) throw new Error('Enter a short note.');

@@ -5,7 +5,8 @@
 <% if (errorMessage) { %><p class="report-error" role="alert"><%= errorMessage %></p><% } %>
 <form class="report-form" method="post" enctype="multipart/form-data" action="<%= report ? '/field/reporting/' + report.report_id + '/update' : '/field/reporting' %>">
 <input type="hidden" name="csrf" value="<%= csrf %>">
-<% if (report) { %><input type="hidden" name="version" value="<%= typeof values.version === 'string' ? values.version : report.updated_at.getTime() %>"><% } %>
+<input type="hidden" name="operation_id" value="<%= operationId %>">
+<% if (report) { %><input type="hidden" name="version" value="<%= typeof values.version === 'string' ? values.version : report.updated_at.getTime() %>"><input type="hidden" name="base_revision" value="<%= typeof values.base_revision === 'string' ? values.base_revision : report.report_revision %>"><% } %>
 <fieldset><legend>Visit details</legend>
 <label>Project <span>(required)</span><% if (report) { %><input type="hidden" name="project_id" value="<%= report.project_id %>"><input value="<%= report.project_name %>" disabled><% } else { %><select name="project_id" required><option value="">Choose a project</option><% options.forEach(p => { %><option value="<%= p.project_id %>" data-pillar="<%= p.pillar_name %>" <%= String(values.project_id || '') === String(p.project_id) ? 'selected' : '' %>><%= p.project_name %></option><% }) %></select><% if (!options.length) { %><small>No projects with a published form are available.</small><% } } %></label>
 <label>Visit date <span>(required)</span><input type="date" name="visit_date" required value="<%= values.visit_date ? (values.visit_date instanceof Date ? values.visit_date.toISOString().slice(0,10) : String(values.visit_date).slice(0,10)) : '' %>"></label>

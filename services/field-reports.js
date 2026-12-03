@@ -1,5 +1,8 @@
 const sharp = require('sharp');
+const { randomUUID } = require('node:crypto');
 const { hasPermission } = require('./access-control');
+const fieldPhotos = require('./field-photos');
+const { createPhotoStorage } = require('./photo-storage');
 class ReportError extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
 function parseReport(body) {
   const date = typeof body.visit_date === 'string' ? body.visit_date : '';
@@ -105,16 +108,23 @@ async function getReport(db, actor, id, all = false) {
   if (!all) q = q.where('r.user_id', actor.id);
   const report = await q.first();
   if (!report) throw new ReportError('This report could not be found.', 404);
-  [report.edits, report.attachments, report.reviews] = await Promise.all([
+  let photos;
+  [report.edits, report.attachments, report.reviews, photos] = await Promise.all([
     db('field_report_edit as e').leftJoin('user_account as u','u.user_id','e.edited_by').where('e.report_id',id).select('e.edited_at','e.actor_source','u.first_name','u.last_name').orderBy('e.edit_id','desc'),
     db('field_report_attachment').select('attachment_id','kind','file_name').where('report_id', id).orderBy('attachment_id'),
-    db('review').select('review_status','review_notes','review_date').where('report_id', id).orderBy('review_date','desc').orderBy('review_id','desc')
+    db('review').select('review_status','review_notes','review_date').where('report_id', id).orderBy('review_date','desc').orderBy('review_id','desc'),
+    fieldPhotos.listPhotos(db,id)
   ]);
+  report.attachments.push(...photos);
   return report;
 }
-async function saveReport(db, actor, id, body, files) {
+async function saveReport(db, actor, id, body, files, options = {}) {
   const data = parseReport(body);
   const prepared = await prepareFiles(files);
+  const hasPhotos = prepared.some(file => file.kind === 'photo');
+  if (hasPhotos && actor?.source !== 'verified') throw new ReportError('A verified account is required to upload photos.',403);
+  const storage = hasPhotos ? (options.storage || createPhotoStorage()) : null;
+  const operationId = options.operationId || randomUUID();
   return db.transaction(async trx => {
     let existing;
     if (id) {
@@ -131,8 +141,10 @@ async function saveReport(db, actor, id, body, files) {
     const version = id ? { form_version_id: existing.form_version_id } : await trx('project_form_version').where({ project_id: data.project_id, version_status: 'Published' }).orderBy('version_number','desc').orderBy('form_version_id','desc').first('form_version_id');
     if (!version) throw new ReportError('This project does not have a published form.');
     const remove = body.remove_attachment === undefined ? [] : [].concat(body.remove_attachment);
-    if (remove.some(x => typeof x !== 'string' || !/^[1-9]\d{0,9}$/.test(x))) throw new ReportError('Invalid attachment selection.');
-    const kept = id ? await trx('field_report_attachment').where('report_id',id).whereNotIn('attachment_id',remove.map(Number)).select('kind') : [];
+    if (remove.some(x => typeof x !== 'string' || !/^-?[1-9]\d{0,9}$/.test(x) || Math.abs(Number(x)) > 2147483647)) throw new ReportError('Invalid attachment selection.');
+    const attachmentIds = remove.map(Number).filter(n => n > 0), photoIds = remove.map(Number).filter(n => n < 0).map(n => -n);
+    const kept = id ? await trx('field_report_attachment').where('report_id',id).whereNotIn('attachment_id',attachmentIds).select('kind') : [];
+    if (id) kept.push(...(await fieldPhotos.listPhotos(trx,id)).filter(file => !photoIds.includes(file.photo_id)));
     if (kept.length + prepared.length > 10) throw new ReportError('A report can have at most 10 attachments.');
     if (data.child_consent_obtained && ![...kept,...prepared].some(f => f.kind === 'child_consent')) throw new ReportError('Please upload the child consent form in addition to any photos.');
     if (!data.child_consent_obtained && [...kept,...prepared].some(f => f.kind === 'child_consent')) throw new ReportError('Select Obtained Child Consent Form or remove the consent document.');
@@ -141,12 +153,22 @@ async function saveReport(db, actor, id, body, files) {
       await trx('field_report').where('report_id',id).update({ beneficiary_count, report_status:'Submitted', submitted_at: trx.fn.now(), updated_at: trx.fn.now() });
       await trx('field_report_detail').where('report_id',id).update(detail);
       await trx('field_report_edit').insert({report_id:id, edited_by:actor.source === 'verified' ? actor.id : null, actor_source:actor.source});
-      if (remove.length) await trx('field_report_attachment').where('report_id',id).whereIn('attachment_id',remove.map(Number)).delete();
+      if (attachmentIds.length) await trx('field_report_attachment').where('report_id',id).whereIn('attachment_id',attachmentIds).delete();
+      await fieldPhotos.removePhotos(trx,id,photoIds);
     } else {
-      id = (await trx('field_report').insert({project_id,user_id:actor.id,form_version_id:version.form_version_id,beneficiary_count,report_status:'Submitted',submitted_at:trx.fn.now()}).returning('report_id'))[0].report_id;
+      if (options.reservedReportId) {
+        const result = await trx.raw("INSERT INTO field_report (report_id, project_id, user_id, form_version_id, beneficiary_count, report_status, submitted_at) OVERRIDING SYSTEM VALUE VALUES (?, ?, ?, ?, ?, 'Submitted', CURRENT_TIMESTAMP) RETURNING report_id", [options.reservedReportId,project_id,actor.id,version.form_version_id,beneficiary_count]);
+        id = result.rows[0].report_id;
+      } else {
+        id = (await trx('field_report').insert({project_id,user_id:actor.id,form_version_id:version.form_version_id,beneficiary_count,report_status:'Submitted',submitted_at:trx.fn.now()}).returning('report_id'))[0].report_id;
+      }
       await trx('field_report_detail').insert({report_id:id,...detail,created_by_verified:actor.source === 'verified'});
     }
-    if (prepared.length) await trx('field_report_attachment').insert(prepared.map(f => ({ ...f, report_id:id })));
+    for (let index=0; index<prepared.length; index++) {
+      const file=prepared[index];
+      if (file.kind === 'photo') await fieldPhotos.insertPhoto(trx,storage,id,actor,operationId,index,file);
+      else await trx('field_report_attachment').insert({ ...file, report_id:id });
+    }
     return id;
   });
 }
@@ -155,6 +177,8 @@ async function deleteReport(db, actor, id, version) {
     const row = await trx('field_report as r').join('field_report_detail as d','d.report_id','r.report_id').select('r.*').where({'r.report_id':id,'r.user_id':actor.id}).forUpdate().first();
     if (!row) throw new ReportError('This report could not be found.',404);
     if (!['Submitted','Returned'].includes(row.report_status) || String(row.updated_at.getTime()) !== version) throw new ReportError('This report changed or can no longer be deleted. Reload the page.',409);
+    const photos=await fieldPhotos.listPhotos(trx,id);
+    await fieldPhotos.removePhotos(trx,id,photos.map(photo => photo.photo_id));
     await trx('field_report_detail').where('report_id',id).delete();
     await trx('field_report').where('report_id',id).delete();
   });

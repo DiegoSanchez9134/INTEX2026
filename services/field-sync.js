@@ -1,21 +1,24 @@
 const { createHash } = require('node:crypto');
 const { ReportError, parseReport, saveReport, deleteReport, getReport, projects } = require('./field-reports');
+const { syncPhotoKey } = require('./photo-storage');
 const CHUNK_SIZE = 512 * 1024;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const idNumber = n => Number.isSafeInteger(n) && n > 0 && n <= 2147483647;
+const attachmentId = n => Number.isSafeInteger(n) && n !== 0 && Math.abs(n) <= 2147483647;
 const hash = input => createHash('sha256').update(input).digest('hex');
 function parseManifest(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input) || !UUID.test(input.operationId || '') || !['create','update','delete'].includes(input.action)) throw new ReportError('Invalid sync operation.');
   if ((input.action === 'create' && input.serverId != null) || (input.action !== 'create' && !idNumber(input.serverId))) throw new ReportError('Invalid report identifier.');
   if (input.baseRevision != null && (typeof input.baseRevision !== 'string' || !/^\d{1,19}$/.test(input.baseRevision))) throw new ReportError('Invalid report revision.');
   if (input.action !== 'create' && (typeof input.baseVersion !== 'string' || !/^\d{1,16}$/.test(input.baseVersion))) throw new ReportError('Invalid report version.');
-  if (!Array.isArray(input.files) || input.files.length > 10 || !Array.isArray(input.baseAttachmentIds) || !Array.isArray(input.keptAttachmentIds) || input.baseAttachmentIds.length > 10 || input.keptAttachmentIds.length > 10 || [...input.baseAttachmentIds,...input.keptAttachmentIds].some(n => !idNumber(n))) throw new ReportError('Invalid report attachments.');
+  if (!Array.isArray(input.files) || input.files.length > 10 || !Array.isArray(input.baseAttachmentIds) || !Array.isArray(input.keptAttachmentIds) || input.baseAttachmentIds.length > 10 || input.keptAttachmentIds.length > 10 || [...input.baseAttachmentIds,...input.keptAttachmentIds].some(n => !attachmentId(n))) throw new ReportError('Invalid report attachments.');
   if (new Set(input.baseAttachmentIds).size !== input.baseAttachmentIds.length || new Set(input.keptAttachmentIds).size !== input.keptAttachmentIds.length || input.keptAttachmentIds.some(n => !input.baseAttachmentIds.includes(n))) throw new ReportError('Invalid existing attachments.');
   if (input.action === 'create' && (input.baseAttachmentIds.length || input.keptAttachmentIds.length)) throw new ReportError('New reports cannot reference existing attachments.');
   if (input.action === 'delete' && input.files.length) throw new ReportError('Deleted reports cannot have new uploads.');
   const files = input.files.map(file => {
     if (!file || !['photos','consent_files'].includes(file.kind) || typeof file.name !== 'string' || !file.name || file.name.length > 180 || typeof file.type !== 'string' || file.type.length > 100 || !Number.isSafeInteger(file.size) || file.size < 1 || file.size > 10*1024*1024) throw new ReportError('Invalid upload details.');
-    return {kind:file.kind,name:file.name,type:file.type,size:file.size};
+    if (file.sha256 !== undefined && (typeof file.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(file.sha256))) throw new ReportError('Invalid upload digest.');
+    return {kind:file.kind,name:file.name,type:file.type,size:file.size,...(file.sha256 === undefined ? {} : {sha256:file.sha256})};
   });
   const fields = {};
   if (input.action !== 'delete') {
@@ -36,9 +39,17 @@ async function ownedOperation(db, actor, operationId, lock = false) {
 }
 async function start(db,actor,input) {
   const manifest=parseManifest(input); const digest=hash(JSON.stringify(manifest));
-  await db('field_sync_operation').insert({operation_id:manifest.operationId,actor_id:actor.id,actor_source:actor.source,manifest:JSON.stringify(manifest),manifest_hash:digest}).onConflict('operation_id').ignore();
-  const row=await ownedOperation(db,actor,manifest.operationId);
-  if (row.manifest_hash !== digest) throw new ReportError('The sync operation does not match the original request.',409);
+  await db.transaction(async trx => {
+    await trx('field_sync_operation').insert({operation_id:manifest.operationId,actor_id:actor.id,actor_source:actor.source,manifest:JSON.stringify(manifest),manifest_hash:digest}).onConflict('operation_id').ignore();
+    const row=await ownedOperation(trx,actor,manifest.operationId,true);
+    if (row.manifest_hash !== digest) throw new ReportError('The sync operation does not match the original request.',409);
+    if (!row.completed && manifest.action === 'create' && manifest.files.some(file => file.kind === 'photos') && !row.reserved_report_id) {
+      const sequence = await trx.raw("SELECT nextval(pg_get_serial_sequence('public.field_report', 'report_id')) AS report_id");
+      const reserved = Number(sequence.rows[0].report_id);
+      if (!idNumber(reserved)) throw new ReportError('Could not reserve a report number.',503);
+      await trx('field_sync_operation').where('operation_id',manifest.operationId).update({reserved_report_id:reserved});
+    }
+  });
   return status(db,actor,manifest.operationId);
 }
 async function status(db,actor,id) {
@@ -59,7 +70,7 @@ async function upload(db,actor,id,fileIndex,chunkIndex,content) {
     if(!existing) await trx('field_sync_chunk').insert({operation_id:id,file_index:fileIndex,chunk_index:chunkIndex,chunk_hash:digest,content});
   });
 }
-async function finish(db,actor,id,resolution) {
+async function finish(db,actor,id,resolution,options = {}) {
   return db.transaction(async trx => {
     const op=await ownedOperation(trx,actor,id,true); if(op.completed) return op.result;
     const m=op.manifest;
@@ -82,6 +93,7 @@ async function finish(db,actor,id,resolution) {
       const count=Math.ceil(file.size/CHUNK_SIZE);
       if(parts.length!==count || parts.some((part,index)=>part.chunk_index!==index)) throw new ReportError('Some upload parts are missing. Resume syncing.',409);
       const buffer=Buffer.concat(parts.map(part=>part.content)); if(buffer.length!==file.size) throw new ReportError('The upload is incomplete.',409);
+      if(file.sha256 && hash(buffer)!==file.sha256) throw new ReportError('The uploaded file does not match the original.',409);
       files.push({fieldname:file.kind,originalname:file.name,mimetype:file.type,buffer});
     }
     let reportId=m.serverId;
@@ -89,7 +101,7 @@ async function finish(db,actor,id,resolution) {
     else {
       const fields={...m.fields};
       if(current) { fields.version=String(current.updated_at.getTime()); fields.remove_attachment=m.baseAttachmentIds.filter(n=>!m.keptAttachmentIds.includes(n)).map(String); }
-      reportId=await saveReport(trx,actor,m.serverId,fields,files);
+      reportId=await saveReport(trx,actor,m.serverId,fields,files,{storage:options.storage,operationId:id,reservedReportId:op.reserved_report_id});
     }
     const result={reportId,action:m.action,report:m.action==='delete' ? null : await getReport(trx,actor,reportId)};
     await trx('field_sync_operation').where('operation_id',id).update({completed:true,result:JSON.stringify(result),completed_at:trx.fn.now()});
@@ -101,6 +113,11 @@ async function cancel(db,actor,id) {
   return db.transaction(async trx => {
     const op=await ownedOperation(trx,actor,id,true);
     if(op.completed) return {completed:true,...op.result};
+    const reportId=op.manifest.action === 'create' ? op.reserved_report_id : op.manifest.serverId;
+    if (reportId) {
+      const keys=op.manifest.files.map((file,index)=>file.kind==='photos' ? {storage_key:syncPhotoKey(reportId,id,index)} : null).filter(Boolean);
+      if (keys.length) await trx('field_photo_cleanup').insert(keys).onConflict('storage_key').ignore();
+    }
     await trx('field_sync_operation').where('operation_id',id).delete();
     return {completed:false,cancelled:true};
   });
