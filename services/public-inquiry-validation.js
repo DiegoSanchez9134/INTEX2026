@@ -44,15 +44,6 @@ function validateInquiry(body, availablePillars) {
     return [...new Set(values)];
   }
 
-  function amount(field) {
-    const value = text(field, 100);
-    if (value === null || errors[field]) return value;
-    if (!/^\d{1,15}(?:\.\d{1,2})?$/.test(value)) {
-      errors[field] = 'Enter a non-negative amount with up to two decimal places, like 25.50.';
-    }
-    return value;
-  }
-
   const type = body.inquiry_type;
   if (!inquiryTypes.has(type)) errors.inquiry_type = 'Choose an inquiry type from the list.';
   const emailMessage = 'Enter a valid email address, like name@example.com';
@@ -65,7 +56,11 @@ function validateInquiry(body, availablePillars) {
     errors.newsletter_opt_in = 'Use the checkbox to choose whether to receive updates.';
   }
 
-  const giving = type === 'donor' || type === 'funder';
+  const givingEstimate = inquiryTypes.has(type) && type !== 'volunteer-mentor'
+    ? text('giving_estimate_usd', 100) : null;
+  if (givingEstimate && !errors.giving_estimate_usd && !/^\d{1,15}(?:\.\d{1,2})?$/.test(givingEstimate)) {
+    errors.giving_estimate_usd = 'Enter a non-negative US dollar amount with up to two decimal places, like 25.50.';
+  }
   const row = {
     first_name: text('first_name', 100, 'Enter your first name.'),
     last_name: text('last_name', 100, 'Enter your last name.'),
@@ -75,23 +70,14 @@ function validateInquiry(body, availablePillars) {
     role_or_position: text('role_or_position', 240),
     country,
     state_province: text('state_province', 120),
-    giving_range_min: giving ? amount('giving_range_min') : null,
-    giving_range_max: giving ? amount('giving_range_max') : null,
+    giving_range_min: givingEstimate,
+    giving_range_max: givingEstimate,
     university: type === 'university' ? text('university', 240) : null,
     program: type === 'university' ? text('program', 240) : null,
-    inquiry_message: text('inquiry_message', 5000, 'Enter a message.'),
+    inquiry_message: text('inquiry_message', 5000),
   };
   const pillars = selections('pillars', availablePillars, 'Remove any unavailable pillar selections.');
   const support = selections('support_types', supportTypes, 'Remove any unavailable support selections.');
-  if (row.giving_range_min && row.giving_range_max && !errors.giving_range_min && !errors.giving_range_max) {
-    const cents = amount => {
-      const [whole, fraction = ''] = amount.split('.');
-      return BigInt(whole + fraction.padEnd(2, '0'));
-    };
-    if (cents(row.giving_range_min) > cents(row.giving_range_max)) {
-      errors.giving_range_min = 'The minimum giving amount must be at most the maximum.';
-    }
-  }
   if (Object.keys(errors).length) throw new InquiryValidationError(errors);
   const filled = Object.fromEntries(Object.entries(row).filter(([, value]) => value !== null));
   return { ...filled, inquiry_type: type, pillars, support_types: support,

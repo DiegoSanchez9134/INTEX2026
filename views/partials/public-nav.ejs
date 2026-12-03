@@ -2,13 +2,9 @@
   <div class="header-inner">
     <%- include('brand') %>
     <nav class="public-nav" aria-label="Public navigation">
-      <% [['/', 'Home'], ['/about', 'About'], ['/get-involved', 'Get Involved']].forEach(([href, label]) => { %>
+      <% [['/', 'Home'], ['/get-involved', 'Get Involved'], ['/about', 'About']].forEach(([href, label]) => { %>
         <a href="<%= href %>" <%= path === href ? 'aria-current=page' : '' %>><%= label %></a>
       <% }) %>
     </nav>
-    <% const dashboard = typeof demoUser !== 'undefined' && demoUser ? '/admin'
-      : ((typeof fieldUser !== 'undefined' && fieldUser) || (typeof fieldPreview !== 'undefined' && fieldPreview)) ? '/field'
-      : typeof viewerUser !== 'undefined' && viewerUser ? '/my-projects' : null; %>
-    <div class="public-account-controls"><% if (dashboard) { %><a class="login-link" href="<%= dashboard %>">Dashboard</a><% } else { %><a class="login-link" href="/login">Log in</a><% } %></div>
   </div>
 </header>

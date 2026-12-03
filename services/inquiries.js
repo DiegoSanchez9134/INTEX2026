@@ -54,7 +54,7 @@ function parseInquiry(body, { publicSubmission = false } = {}) {
   if (publicSubmission && country && /^[A-Z]{2}$/.test(country)) country = new Intl.DisplayNames(['en'], { type: 'region' }).of(country);
   const inquiry_message = text('inquiry_message', 5000);
   const contact_consent = body.contact_consent === 'on' || body.contact_consent === 'yes';
-  if (publicSubmission && (!country || !inquiry_message || !contact_consent)) throw new InquiryError('Enter your country and message and consent to being contacted.');
+  if (publicSubmission && (!country || !contact_consent)) throw new InquiryError('Enter your country and consent to being contacted.');
   const amount = key => {
     const value = text(key, 30);
     if (value === null) return null;

@@ -25,51 +25,63 @@
     <article class="pillar-card">
       <div class="pillar-image">
         <img class="pillar-photo" src="<%= content['approach-0-photo']?.src ?? '/images/education-classroom-visit.jpg' %>" alt="<%= content['approach-0-photo']?.alt ?? 'Students in green uniforms during a classroom visit' %>" loading="lazy">
-        <h3><% if (typeof content['approach-0-title'] === 'string') { %><%= content['approach-0-title'] %><% } else { %>Education<% } %></h3>
+        <h3 id="pillar-title-0"><% if (typeof content['approach-0-title'] === 'string') { %><%= content['approach-0-title'] %><% } else { %>Education<% } %></h3>
+        <details class="pillar-details">
+          <summary aria-describedby="pillar-title-0">
+            <span class="pillar-learn-label"><% if (typeof content['approach-0-learn'] === 'string') { %><%= content['approach-0-learn'] %><% } else { %>Learn More<% } %></span>
+          </summary>
+          <div class="pillar-overlay">
+            <ul>
+              <li><% if (typeof content['approach-0-bullet-0'] === 'string') { %><%= content['approach-0-bullet-0'] %><% } else { %>Provide uniforms, books, and school essentials for families in need, especially those without a source of income.<% } %></li>
+              <li><% if (typeof content['approach-0-bullet-1'] === 'string') { %><%= content['approach-0-bullet-1'] %><% } else { %>Mentor students to support academic success and spiritual growth.<% } %></li>
+              <li><% if (typeof content['approach-0-bullet-2'] === 'string') { %><%= content['approach-0-bullet-2'] %><% } else { %>Help students access higher education and vocational training where possible.<% } %></li>
+            </ul>
+          </div>
+        </details>
       </div>
       <div class="pillar-body">
         <p><% if (typeof content['approach-0-copy'] === 'string') { %><%= content['approach-0-copy'] %><% } else { %>Tuition assistance helps students attend school from nursery through Form 7.<% } %></p>
-        <details class="pillar-details">
-          <summary><% if (typeof content['approach-0-learn'] === 'string') { %><%= content['approach-0-learn'] %><% } else { %>Learn More<% } %></summary>
-          <ul>
-            <li><% if (typeof content['approach-0-bullet-0'] === 'string') { %><%= content['approach-0-bullet-0'] %><% } else { %>Provide uniforms, books, and school essentials for families in need, especially those without a source of income.<% } %></li>
-            <li><% if (typeof content['approach-0-bullet-1'] === 'string') { %><%= content['approach-0-bullet-1'] %><% } else { %>Mentor students to support academic success and spiritual growth.<% } %></li>
-            <li><% if (typeof content['approach-0-bullet-2'] === 'string') { %><%= content['approach-0-bullet-2'] %><% } else { %>Help students access higher education and vocational training where possible.<% } %></li>
-          </ul>
-        </details>
       </div>
     </article>
     <article class="pillar-card">
       <div class="pillar-image">
-        <img class="pillar-photo pillar-photo-water" src="<%= content['approach-1-photo']?.src ?? '/images/wash-station-water-tank-and-sink.jpg' %>" alt="<%= content['approach-1-photo']?.alt ?? 'A blue water tank and concrete washing sink beside a building' %>" loading="lazy">
-        <h3><% if (typeof content['approach-1-title'] === 'string') { %><%= content['approach-1-title'] %><% } else { %>Basic Human Needs<% } %></h3>
+        <img class="pillar-photo pillar-photo-construction" src="<%= content['approach-1-photo']?.src ?? '/images/home-construction.jpg' %>" alt="<%= content['approach-1-photo']?.alt ?? 'A timber home under construction' %>" loading="lazy">
+        <h3 id="pillar-title-1"><% if (typeof content['approach-1-title'] === 'string') { %><%= content['approach-1-title'] %><% } else { %>Basic Human Needs<% } %></h3>
+        <details class="pillar-details">
+          <summary aria-describedby="pillar-title-1">
+            <span class="pillar-learn-label"><% if (typeof content['approach-1-learn'] === 'string') { %><%= content['approach-1-learn'] %><% } else { %>Learn More<% } %></span>
+          </summary>
+          <div class="pillar-overlay">
+            <ul>
+              <li><% if (typeof content['approach-1-bullet-0'] === 'string') { %><%= content['approach-1-bullet-0'] %><% } else { %>Repair and reinforce homes for widows, older adults, and single parents.<% } %></li>
+              <li><% if (typeof content['approach-1-bullet-1'] === 'string') { %><%= content['approach-1-bullet-1'] %><% } else { %>Provide water tanks and washing sinks and promote hygiene and sanitation.<% } %></li>
+              <li><% if (typeof content['approach-1-bullet-2'] === 'string') { %><%= content['approach-1-bullet-2'] %><% } else { %>Work with local Church leaders to provide emergency and disaster relief.<% } %></li>
+            </ul>
+          </div>
+        </details>
       </div>
       <div class="pillar-body">
         <p><% if (typeof content['approach-1-copy'] === 'string') { %><%= content['approach-1-copy'] %><% } else { %>We repair homes, install water tanks and sinks, and provide emergency assistance.<% } %></p>
-        <details class="pillar-details">
-          <summary><% if (typeof content['approach-1-learn'] === 'string') { %><%= content['approach-1-learn'] %><% } else { %>Learn More<% } %></summary>
-          <ul>
-            <li><% if (typeof content['approach-1-bullet-0'] === 'string') { %><%= content['approach-1-bullet-0'] %><% } else { %>Repair and reinforce homes for widows, older adults, and single parents.<% } %></li>
-            <li><% if (typeof content['approach-1-bullet-1'] === 'string') { %><%= content['approach-1-bullet-1'] %><% } else { %>Provide water tanks and washing sinks and promote hygiene and sanitation.<% } %></li>
-            <li><% if (typeof content['approach-1-bullet-2'] === 'string') { %><%= content['approach-1-bullet-2'] %><% } else { %>Work with local Church leaders to provide emergency and disaster relief.<% } %></li>
-          </ul>
-        </details>
       </div>
     </article>
     <article class="pillar-card">
       <div class="pillar-image">
         <img class="pillar-photo pillar-photo-business" src="<%= content['approach-2-photo']?.src ?? '/images/small-business-classes.jpg' %>" alt="<%= content['approach-2-photo']?.alt ?? 'Participants gathered around a table during a small business class' %>" loading="lazy">
-        <h3><% if (typeof content['approach-2-title'] === 'string') { %><%= content['approach-2-title'] %><% } else { %>Job Creation<% } %></h3>
+        <h3 id="pillar-title-2"><% if (typeof content['approach-2-title'] === 'string') { %><%= content['approach-2-title'] %><% } else { %>Job Creation<% } %></h3>
+        <details class="pillar-details">
+          <summary aria-describedby="pillar-title-2">
+            <span class="pillar-learn-label"><% if (typeof content['approach-2-learn'] === 'string') { %><%= content['approach-2-learn'] %><% } else { %>Learn More<% } %></span>
+          </summary>
+          <div class="pillar-overlay">
+            <ul>
+              <li><% if (typeof content['approach-2-bullet-0'] === 'string') { %><%= content['approach-2-bullet-0'] %><% } else { %>Hire local residents for projects that serve their communities.<% } %></li>
+              <li><% if (typeof content['approach-2-bullet-1'] === 'string') { %><%= content['approach-2-bullet-1'] %><% } else { %>Help residents gain practical work experience before starting businesses of their own.<% } %></li>
+            </ul>
+          </div>
+        </details>
       </div>
       <div class="pillar-body">
         <p><% if (typeof content['approach-2-copy'] === 'string') { %><%= content['approach-2-copy'] %><% } else { %>We hire local residents for projects that serve their communities.<% } %></p>
-        <details class="pillar-details">
-          <summary><% if (typeof content['approach-2-learn'] === 'string') { %><%= content['approach-2-learn'] %><% } else { %>Learn More<% } %></summary>
-          <ul>
-            <li><% if (typeof content['approach-2-bullet-0'] === 'string') { %><%= content['approach-2-bullet-0'] %><% } else { %>Hire local residents for projects that serve their communities.<% } %></li>
-            <li><% if (typeof content['approach-2-bullet-1'] === 'string') { %><%= content['approach-2-bullet-1'] %><% } else { %>Help residents gain practical work experience before starting businesses of their own.<% } %></li>
-          </ul>
-        </details>
       </div>
     </article>
   </div>

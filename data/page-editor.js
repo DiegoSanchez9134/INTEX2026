@@ -16,7 +16,7 @@ const pages = {
           photo('approach-' + index + '-photo', label + ' photo', card + ' img'),
           text('approach-' + index + '-title', label + ' title', card + ' h3', true),
           text('approach-' + index + '-copy', label + ' description', card + ' .pillar-body > p'),
-          text('approach-' + index + '-learn', label + ' dropdown label', card + ' summary', true),
+          text('approach-' + index + '-learn', label + ' disclosure label', card + ' .pillar-learn-label', true),
           ...Array.from({ length: index === 2 ? 2 : 3 }, (_, item) =>
             text('approach-' + index + '-bullet-' + item, label + ' bullet ' + (item + 1), card + ' li:nth-child(' + (item + 1) + ')'))
         ];
@@ -84,6 +84,7 @@ const pages = {
 const photos = [
     ['corey-and-janis-with-community-at-beach.jpg', 'Founders with community members', 'Corey and Janis Lindley with community members by the shore'],
     ['waterfront-village-and-pier.jpg', 'Waterfront village and pier', 'A wooden pier leading to a waterfront village in the Solomon Islands'],
+    ['home-construction.jpg', 'Home construction', 'A timber home under construction'],
     ['wash-station-water-tank-and-sink.jpg', 'Water tank and washing station', 'A water tank and concrete washing sink'],
     ['two-women-at-water-tank-and-sink.jpg', 'Water tank visit', 'Two women beside a water tank and sink'],
     ['education-school-group.jpg', 'School group', 'Students in green uniforms gathered outside their school'],

@@ -27,7 +27,7 @@ test('inquiry submission and management use PostgreSQL', { skip: !testDb }, asyn
       await new Promise(resolve => deployed.once('listening', resolve));
       const base = `http://127.0.0.1:${deployed.address().port}`;
       const entry = new URLSearchParams({ first_name: 'Anonymous', last_name: 'Visitor', email: 'deployed@example.test',
-        inquiry_type: 'business', country: 'BZ', inquiry_message: 'Public integration test', contact_consent: 'on',
+        inquiry_type: 'business', country: 'BZ', giving_estimate_usd: '42.50', contact_consent: 'on',
         pillars: String(pillar_id), support_types: 'Partnership', inquiry_status: 'Converted', source_page: '/admin' });
       const post = (path, headers = {}, body = entry) => fetch(base + path, { method: 'POST',
         headers: { 'X-Requested-With': 'XMLHttpRequest', ...headers }, body, redirect: 'manual' });
@@ -53,6 +53,7 @@ test('inquiry submission and management use PostgreSQL', { skip: !testDb }, asyn
         const page = await fetch(base + '/get-involved');
         const html = await page.text();
         assert.match(html, /Public test pillar/);
+        assert.match(html, /data-inquiry-types="donor funder university business other"/);
         assert.doesNotMatch(html, /name="csrf"|type="submit" disabled/);
         assert.equal(page.headers.get('set-cookie'), null);
         // Express also accepts case variations, a trailing slash, and query strings.
@@ -82,9 +83,14 @@ test('inquiry submission and management use PostgreSQL', { skip: !testDb }, asyn
           headers: { Referer: origin.replace('https:', 'HTTPS:') + '/get-involved?test=1' }, body: entry, redirect: 'manual' });
         assert.equal(response.status, 303);
         assert.equal(response.headers.get('location'), '/get-involved?sent=1#inquiry');
-        assert.match(await (await fetch(base + response.headers.get('location'))).text(), /Thanks\. Your inquiry was sent\./);
+        const confirmation = await (await fetch(base + response.headers.get('location'))).text();
+        assert.match(confirmation, /Thank you for reaching out to SRCA! We received your inquiry and will follow up at the email address you provided\./);
+        assert.match(confirmation, /name="email"[^>]*value=""/);
         assert.deepEqual(await snapshot(), before.map(count => count + 3));
         for (const row of await db('inquiry').where('email', 'deployed@example.test')) {
+          assert.equal(row.inquiry_message, null);
+          assert.equal(row.giving_range_min, '42.50');
+          assert.equal(row.giving_range_max, '42.50');
           assert.equal(row.inquiry_status, 'Unresolved'); assert.equal(row.source_page, '/get-involved');
           assert.equal((await db('inquiry_pillar').where('inquiry_id', row.inquiry_id).first()).pillar_id, pillar_id);
           assert.equal((await db('inquiry_support').where('inquiry_id', row.inquiry_id).first()).support_type, 'Partnership');
@@ -154,8 +160,7 @@ test('inquiry submission and management use PostgreSQL', { skip: !testDb }, asyn
     invalid.set('inquiry_type', 'donor');
     invalid.set('first_name', '');
     invalid.set('email', 'invalid-email');
-    invalid.set('giving_range_min', 'oops');
-    invalid.set('giving_range_max', '50.00');
+    invalid.set('giving_estimate_usd', 'oops');
     invalid.set('newsletter_opt_in', 'on');
     invalid.delete('contact_consent');
     const submitPublic = body => fetch(base + '/get-involved/inquiries', {
@@ -167,15 +172,15 @@ test('inquiry submission and management use PostgreSQL', { skip: !testDb }, asyn
     const invalidHtml = await invalidResponse.text();
     assert.deepEqual(
       [...invalidHtml.matchAll(/aria-invalid="true" aria-describedby="inquiry-error-([^"]+)"/g)].map(match => match[1]),
-      ['first_name', 'email', 'giving_range_min', 'contact_consent'],
+      ['first_name', 'email', 'giving_estimate_usd', 'contact_consent'],
     );
     assert.match(invalidHtml, /name="email"[^>]*value="invalid-email"/);
     assert.match(invalidHtml, /Enter a valid email address/);
     assert.match(invalidHtml, /name="last_name"[^>]*value="Partner"/);
     assert.match(invalidHtml, /<option value="BZ" selected>/);
     assert.match(invalidHtml, /<option value="donor" selected>/);
-    assert.match(invalidHtml, /name="giving_range_min" value="oops"/);
-    assert.match(invalidHtml, /name="giving_range_max" value="50.00"/);
+    assert.match(invalidHtml, /name="giving_estimate_usd" value="oops"/);
+    assert.doesNotMatch(invalidHtml, /name="giving_range_(?:min|max)"/);
     assert.ok(invalidHtml.includes(`name="pillars" value="${pillar_id}" checked`));
     assert.match(invalidHtml, /name="support_types" value="Partnership" checked/);
     assert.match(invalidHtml, /name="newsletter_opt_in" checked/);
@@ -184,7 +189,7 @@ test('inquiry submission and management use PostgreSQL', { skip: !testDb }, asyn
     assert.equal(await db('inquiry').whereIn('email', ['invalid-email', 'person@example.test']).first(), undefined);
     invalid.set('first_name', 'Public');
     invalid.set('email', 'person@example.test');
-    invalid.set('giving_range_min', '25.00');
+    invalid.set('giving_estimate_usd', '25.00');
     invalid.set('contact_consent', 'on');
     const submit = await submitPublic(invalid);
     assert.equal(submit.status, 303);
@@ -200,7 +205,7 @@ test('inquiry submission and management use PostgreSQL', { skip: !testDb }, asyn
       assert.equal(unavailable.state, 'unavailable'); assert.equal(unavailable.risk, 'Unscreened');
       assert.ok(unavailable.report.checks.email);
     } finally { if (savedKey === undefined) delete process.env.OPENAI_API_KEY; else process.env.OPENAI_API_KEY = savedKey; if (savedModel === undefined) delete process.env.INQUIRY_SCREENING_MODEL; else process.env.INQUIRY_SCREENING_MODEL = savedModel; }
-    assert.equal(item.inquiry_type, 'donor'); assert.equal(item.giving_range_min, '25.00'); assert.equal(item.newsletter_opt_in, true); assert.equal(item.inquiry_status, 'Unresolved'); assert.equal(item.country, 'Belize');
+    assert.equal(item.inquiry_type, 'donor'); assert.equal(item.giving_range_min, '25.00'); assert.equal(item.giving_range_max, '25.00'); assert.equal(item.newsletter_opt_in, true); assert.equal(item.inquiry_status, 'Unresolved'); assert.equal(item.country, 'Belize');
     assert.equal((await db('inquiry_pillar').where('inquiry_id', item.inquiry_id)).length, 1);
     assert.equal((await db('inquiry_support').where('inquiry_id', item.inquiry_id)).length, 1);
     await db('inquiry_support').where('inquiry_id', item.inquiry_id).update({ support_description: 'Existing detail' });

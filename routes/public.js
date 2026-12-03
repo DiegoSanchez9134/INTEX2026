@@ -79,7 +79,7 @@ async function renderInquiry(req, res, status, inquiryStatus, answers = {}, fiel
 }
 
 router.get('/get-involved', (req, res) => {
-  const message = req.query.sent === '1' ? 'Thanks. Your inquiry was sent.' : undefined;
+  const message = req.query.sent === '1' ? 'Thank you for reaching out to SRCA! We received your inquiry and will follow up at the email address you provided.' : undefined;
   return renderInquiry(req, res, 200, message);
 });
 

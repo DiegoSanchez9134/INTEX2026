@@ -1,3 +1,29 @@
+document.querySelectorAll('.pillar-image').forEach(photo => {
+  const details = photo.querySelector('.pillar-details');
+  if (!details) return;
+
+  photo.addEventListener('pointerenter', event => {
+    if (event.pointerType === 'mouse' && !photo.querySelector('.inline-editable')) {
+      details.open = true;
+    }
+  });
+
+  photo.addEventListener('pointerleave', event => {
+    if (event.pointerType === 'mouse' && !details.querySelector(':focus-visible') && !photo.querySelector('.inline-editable')) {
+      details.open = false;
+    }
+  });
+
+  details.addEventListener('click', event => {
+    if (event.pointerType === 'mouse' && photo.matches(':hover') && !photo.querySelector('.inline-editable')) {
+      event.preventDefault();
+    }
+    if (event.pointerType === 'touch' && event.target.closest('.pillar-overlay') && !event.target.closest('.inline-editable')) {
+      details.open = false;
+    }
+  });
+});
+
 const impactCarousel = document.querySelector('[data-impact-carousel]');
 
 if (impactCarousel) {

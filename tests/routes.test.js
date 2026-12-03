@@ -19,8 +19,11 @@ test('public routes render the same three navigation links', async () => {
     assert.equal(response.status, 200, route);
     const html = await response.text();
     const nav = html.match(/<nav class="public-nav"[\s\S]*?<\/nav>/)[0];
-    assert.deepEqual([...nav.matchAll(/href="([^"]+)"/g)].map(x => x[1]), ['/', '/about', '/get-involved']);
-    assert.match(html, /href="\/login">Log in/);
+    assert.deepEqual([...nav.matchAll(/href="([^"]+)"/g)].map(x => x[1]), ['/', '/get-involved', '/about']);
+    const header = html.match(/<header class="site-header"[\s\S]*?<\/header>/)[0];
+    const footer = html.match(/<footer class="site-footer"[\s\S]*?<\/footer>/)[0];
+    assert.doesNotMatch(header, /href="\/(?:login|admin|field)"/);
+    assert.doesNotMatch(footer, /href="\/login"/);
   }
 });
 const workspacePaths = ['/profile', '/admin', '/admin/projects', '/admin/projects/water-access', '/admin/statistics', '/admin/users', '/admin/partner-inquiries', '/admin/finances', '/admin/content', '/admin/communications', '/field', '/field/projects', '/field/projects/1', '/field/reporting'];

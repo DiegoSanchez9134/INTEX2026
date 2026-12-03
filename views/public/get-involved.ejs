@@ -69,10 +69,8 @@ const errorFor = field => include('../partials/inquiry-error', { field, error: e
         <%- errorFor('country') %>
       </label>
       <label>State or province <span>(if applicable)</span><input name="state_province" autocomplete="address-level1" value="<%= value('state_province') %>"<%- invalid('state_province') %>><%- errorFor('state_province') %></label>
-      <fieldset class="form-wide form-grid inquiry-conditional" data-inquiry-types="donor funder">
-        <legend>Potential giving range <span>(optional)</span></legend>
-        <label>Minimum amount<input inputmode="decimal" name="giving_range_min" value="<%= value('giving_range_min') %>"<%- invalid('giving_range_min') %>><%- errorFor('giving_range_min') %></label>
-        <label>Maximum amount<input inputmode="decimal" name="giving_range_max" value="<%= value('giving_range_max') %>"<%- invalid('giving_range_max') %>><%- errorFor('giving_range_max') %></label>
+      <fieldset class="form-wide form-grid inquiry-conditional" data-inquiry-types="<%= [...inquiryTypes.keys()].filter(type => type !== 'volunteer-mentor').join(' ') %>">
+        <label class="form-wide">Donation Estimate (USD) <span>(optional)</span><input inputmode="decimal" name="giving_estimate_usd" value="<%= value('giving_estimate_usd') %>"<%- invalid('giving_estimate_usd') %>><%- errorFor('giving_estimate_usd') %></label>
       </fieldset>
       <fieldset class="form-wide form-grid inquiry-conditional" data-inquiry-types="university">
         <legend>University details</legend>
@@ -87,7 +85,7 @@ const errorFor = field => include('../partials/inquiry-error', { field, error: e
         field: 'support_types', legend: 'Types of support', options: Array.from(supportTypes, option => [option, option]),
         selected: choices('support_types'), invalid, errorFor,
       }) %>
-      <label class="form-wide">Message<textarea name="inquiry_message" rows="5" required<%- invalid('inquiry_message') %>>
+      <label class="form-wide">Message <span>(optional)</span><textarea name="inquiry_message" rows="5"<%- invalid('inquiry_message') %>>
 <%= value('inquiry_message') %></textarea><%- errorFor('inquiry_message') %></label>
       <label class="form-wide check"><input type="checkbox" name="newsletter_opt_in"<%= choices('newsletter_opt_in').includes('on') ? ' checked' : '' %><%- invalid('newsletter_opt_in') %>> I would like to receive updates. <span>(optional)</span><%- errorFor('newsletter_opt_in') %></label>
       <label class="form-wide check"><input type="checkbox" name="contact_consent" required<%= choices('contact_consent').includes('on') ? ' checked' : '' %><%- invalid('contact_consent') %>> I consent to being contacted about this inquiry.<%- errorFor('contact_consent') %></label>
