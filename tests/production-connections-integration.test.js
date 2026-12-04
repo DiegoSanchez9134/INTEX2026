@@ -110,7 +110,7 @@ test('production admin, public, and worker connections persist with runtime gran
       let response=await post(a,'/admin/users',admin,{csrf,first_name:'Invited',last_name:'User',email:'invite@connections.test',roles:String(role.role_id)});assert.equal(response.status,303);
       const path=response.headers.get('location').split('?')[0], userId=Number(path.split('/').at(-1));
       response=await post(a,`${path}/worker-invite`,admin,{csrf});assert.equal(response.status,200);let html=await response.text();const url=html.match(/value="(https:\/\/[^" ]+accept-invitation#token=[a-f0-9]+)"/)[1];assert.ok(url.startsWith(origin));assert.equal(new URL(url).search,'');
-      const setupPath=new URL(url).pathname, setup=await request(b,setupPath);const setupWho={cookie:cookie(setup)},setupCsrf=token(await setup.text(),'auth_csrf');
+      const setupPath=new URL(url).pathname, setup=await request(b,setupPath);assert.equal(setup.headers.get('referrer-policy'),'same-origin');const setupWho={cookie:cookie(setup)},setupCsrf=token(await setup.text(),'auth_csrf');
       const setupToken=new URLSearchParams(new URL(url).hash.slice(1)).get('token');
       assert.equal((await post(b,'/accept-invitation',setupWho,{token:setupToken,password,confirmPassword:password})).status,403);
       const values={auth_csrf:setupCsrf,token:setupToken,password,confirmPassword:password};

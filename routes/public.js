@@ -278,7 +278,9 @@ function renderSignup(req, res, status = 200, message, values = {}) {
 router.get('/signup', (req, res) => res.locals.productionMode ? res.sendStatus(404) : renderSignup(req, res));
 
 function renderWorkerSetup(res, status, { worker = null, token = null, error = null } = {}) {
-  res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+  // Production tokens are URL fragments, which browsers never include in a
+  // Referer. Allow same-origin form submissions to send their Origin header.
+  res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': res.locals.productionAuth ? 'same-origin' : 'no-referrer' });
   return res.status(status).render('auth/worker-setup', { title: 'Set up your account', worker, token, error });
 }
 
