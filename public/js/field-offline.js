@@ -87,8 +87,12 @@
     const li = document.createElement('li');
     const link = document.createElement('a');
     link.href = unsynced ? localLink(report.id) : `/field/reporting/${report.serverId}${projectId ? `?project=${projectId}` : ''}`;
-    link.append(textNode('strong', report.projectName));
-    link.append(textNode('span', `${report.fields.report_type === 'financial' ? 'Financial · ' : ''}${report.fields.visit_date} · ${unsynced ? (report.pendingDelete ? 'Unsynced · Deletion' : 'Unsynced') : report.status}`));
+    if (projectId && !unsynced) {
+      link.append(textNode('strong', report.fields.visit_date), textNode('span', report.status));
+    } else {
+      link.append(textNode('strong', report.projectName));
+      link.append(textNode('span', `${report.fields.report_type === 'financial' ? 'Financial · ' : ''}${report.fields.visit_date} · ${unsynced ? (report.pendingDelete ? 'Unsynced · Deletion' : 'Unsynced') : report.status}`));
+    }
     li.append(link); return li;
   }
   // Show saved reports alongside anything still waiting to sync.
@@ -106,7 +110,7 @@
         const config = await setting('projects'); const rows = (config?.reports || []).filter(row => (!projectId || String(row.project_id) === projectId) && !editedIds.has(String(row.report_id)));
         cached.replaceChildren();
         if (!rows.length) cached.append(textNode('p','No reports yet.'));
-        else { const list = document.createElement('ul'); list.className = 'report-list'; rows.forEach(row => list.append(reportRow(serverToLocal(row),false))); cached.append(list); }
+        else { const list = document.createElement('ul'); list.className = 'report-list'; rows.forEach(row => list.append(reportRow(serverToLocal(row), false))); cached.append(list); }
       }
     } catch { container.append(textNode('p', 'Local reports could not be loaded.', 'local-error')); }
   }
@@ -312,6 +316,9 @@
     event.preventDefault(); event.stopImmediatePropagation();
     const button = form.querySelector('[type=submit]'); button.disabled = true;
     try {
+      if (!window.fieldSession?.isCurrent(scope)) {
+        throw new Error('Sign in to the original account before saving this report.');
+      }
       let base = editing;
       if (!standalone && form.querySelector('[name=version]')) {
         const match=location.pathname.match(/\/field\/reporting\/(\d+)\/edit$/); const found=match && await findReport(`server:${match[1]}`);
@@ -342,7 +349,7 @@
       const projectName=base?.projectName || project.selectedOptions?.[0]?.textContent || form.querySelector('[name=project_id] + input')?.value || '';
       const projectPillar=base?.projectPillar || project.selectedOptions?.[0]?.dataset.pillar || '';
       const now=new Date().toISOString();
-      const report={...(base || {}),id:base?.id || crypto.randomUUID(),scope:'local-demo',revision:crypto.randomUUID(),fields,projectName,projectPillar,files,createdAt:base?.createdAt || base?.savedAt || now,savedAt:now,localEdits:base ? [...(base.localEdits || []),{editedAt:now,actorSource:'demo'}] : []};
+      const report={...(base || {}),id:base?.id || crypto.randomUUID(),scope:'local-demo',submitterScope:base?.submitterScope || scope,revision:crypto.randomUUID(),fields,projectName,projectPillar,files,createdAt:base?.createdAt || base?.savedAt || now,savedAt:now,localEdits:base ? [...(base.localEdits || []),{editedAt:now,actorSource:'demo'}] : []};
       delete report.localExpected;
       await saveLocal(report,base?.localExpected || null);
       location.assign(projectId && fields.project_id === projectId ? backToReports() : '/field/reporting');

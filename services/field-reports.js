@@ -72,7 +72,7 @@ async function canUseAllProjects(db, actor) {
 }
 async function projects(db, actor) {
   const all = await canUseAllProjects(db, actor);
-  const query = db('project as p').join('pillar as l','l.pillar_id','p.pillar_id').select('p.project_id', 'p.project_name','l.pillar_name').whereExists(db('project_form_version as v').select(db.raw('1')).whereRaw('v.project_id = p.project_id').where('v.version_status', 'Published')).orderBy('p.project_name');
+  const query = db('project as p').join('pillar as l','l.pillar_id','p.pillar_id').select('p.project_id', 'p.project_name','l.pillar_name').orderBy('p.project_name');
   if (!all) {
     if (actor?.source !== 'verified' || !await require('./access-control').hasPermission(db, actor.id, 'Submit field reports')) return [];
     query.whereExists(db('worker_project_assignment as w').select(db.raw('1')).whereRaw('w.project_id = p.project_id').where({ 'w.user_id': actor.id, 'w.assignment_status': 'Active' })
@@ -138,6 +138,34 @@ async function getReport(db, actor, id, all = false) {
   report.attachments.push(...photos);
   return report;
 }
+async function reportingVersion(trx, projectId) {
+  const publishedVersion = () => trx('project_form_version')
+    .where({ project_id: projectId, version_status: 'Published' })
+    .orderBy('version_number', 'desc').orderBy('form_version_id', 'desc').first('form_version_id');
+  const published = await publishedVersion();
+  if (published) return published;
+
+  // Serialize the initial setup so simultaneous submissions share one version.
+  const project = await trx('project').where({ project_id: projectId }).forUpdate().first('created_by');
+  if (!project) throw new ReportError('This project could not be found.', 404);
+  const publishedAfterLock = await publishedVersion();
+  if (publishedAfterLock) return publishedAfterLock;
+
+  const [template] = await trx('form_template').insert({
+    form_name: 'Standard field report',
+    description: 'The standard SRCA field reporting form.',
+    created_by: project.created_by,
+  }).returning('form_template_id');
+  const [version] = await trx('project_form_version').insert({
+    project_id: projectId,
+    form_template_id: template.form_template_id,
+    version_number: 1,
+    version_status: 'Published',
+    published_at: trx.fn.now(),
+  }).returning('form_version_id');
+  return version;
+}
+
 // Save the report, its details and attachment records as one database transaction.
 async function saveReport(db, actor, id, body, files, options = {}) {
   const data = parseReport(body);
@@ -160,8 +188,6 @@ async function saveReport(db, actor, id, body, files, options = {}) {
     const selectedProject = availableProjects.find(project => project.project_id === data.project_id);
     if (!selectedProject) throw new ReportError('You do not have access to report on this project.', 403);
     if (selectedProject.pillar_name.trim().toLowerCase() !== 'education' && (data.students_assigned !== null || data.students_attended !== null)) throw new ReportError('Student counts are only available for education projects.');
-    const version = id ? { form_version_id: existing.form_version_id } : await trx('project_form_version').where({ project_id: data.project_id, version_status: 'Published' }).orderBy('version_number','desc').orderBy('form_version_id','desc').first('form_version_id');
-    if (!version) throw new ReportError('This project does not have a published form.');
     const remove = body.remove_attachment === undefined ? [] : [].concat(body.remove_attachment);
     if (remove.some(x => typeof x !== 'string' || !/^-?[1-9]\d{0,9}$/.test(x) || Math.abs(Number(x)) > 2147483647)) throw new ReportError('Invalid attachment selection.');
     const attachmentIds = remove.map(Number).filter(n => n > 0), photoIds = remove.map(Number).filter(n => n < 0).map(n => -n);
@@ -179,6 +205,7 @@ async function saveReport(db, actor, id, body, files, options = {}) {
       if (attachmentIds.length) await trx('field_report_attachment').where('report_id',id).whereIn('attachment_id',attachmentIds).delete();
       await fieldPhotos.removePhotos(trx,id,photoIds);
     } else {
+      const version = await reportingVersion(trx, project_id);
       if (options.reservedReportId) {
         const result = await trx.raw("INSERT INTO field_report (report_id, project_id, user_id, form_version_id, beneficiary_count, report_status, submitted_at) OVERRIDING SYSTEM VALUE VALUES (?, ?, ?, ?, ?, 'Submitted', CURRENT_TIMESTAMP) RETURNING report_id", [options.reservedReportId,project_id,actor.id,version.form_version_id,beneficiary_count]);
         id = result.rows[0].report_id;

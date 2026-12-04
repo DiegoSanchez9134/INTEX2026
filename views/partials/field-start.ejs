@@ -11,4 +11,6 @@
     <% if (typeof showProjectsLink !== 'undefined' && showProjectsLink) { %>
       <a class="field-projects-back" href="/field">← Back to projects</a>
     <% } %>
-    <%- include('workspace-account', { sessionInHeader: true }) %>
+    <% if (typeof hideWorkspaceSwitcher === 'undefined' || !hideWorkspaceSwitcher) { %>
+      <%- include('workspace-account', { sessionInHeader: true }) %>
+    <% } %>

@@ -130,7 +130,7 @@ test('production sign-in, shared sessions and worker/reviewer reports', { skip: 
       const image = await sharp({ create: { width: 12, height: 12, channels: 3, background: 'red' } }).png().toBuffer();
       const body = (project = projectId, csrfValue = csrf) => {
         const values = new FormData();
-        for (const [key, value] of Object.entries({ csrf: csrfValue, operation_id: randomUUID(), project_id: String(project), visit_date: '2026-12-03', note: 'Production mock photo report' })) values.set(key, value);
+        for (const [key, value] of Object.entries({ csrf: csrfValue, operation_id: randomUUID(), project_id: String(project), user_id: String(otherId), visit_date: '2026-12-03', note: 'Production mock photo report' })) values.set(key, value);
         values.set('photos', new Blob([image], { type: 'image/png' }), 'mock.png');
         return values;
       };
@@ -145,6 +145,9 @@ test('production sign-in, shared sessions and worker/reviewer reports', { skip: 
       assert.equal(submitted.status, 303);
       const report = await db('field_report').first(); reportId = report.report_id;
       assert.equal(report.user_id, workerId); assert.equal(report.report_status, 'Submitted');
+      const details = await get(a, `/field/projects/${projectId}`, worker);
+      assert.equal(details.status, 200);
+      assert.match(await details.text(), /<strong>2026-12-03<\/strong>\s*<span>Submitted<\/span>/);
       photoId = (await db('photo').where('report_id', reportId).first()).photo_id;
       assert.equal(objects.size, 1); assert.ok(awsCalls.includes('PutObjectCommand'));
       const other = await login(a, 'other@example.test');

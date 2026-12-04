@@ -5,6 +5,7 @@ const fieldReports = require('../services/field-reports');
 const requireWorkspaceAccess = require('../middleware/workspace-access');
 const editorConfig = require('../data/page-editor');
 const reportPreview = require('../data/report-preview');
+const fieldProjectPreview = require('../data/field-project-preview');
 const { publishDatabaseContent, readPublishedContent } = require('../services/cms-content');
 const { readContent, publishContent, validateChanges, storePhoto, uploadLimit } = require('../services/page-content');
 const defaultInquiryEmail = require('../data/inquiry-email-template');
@@ -410,6 +411,10 @@ router.get('/field/projects/:id', async (req, res, next) => {
     const actor = actorId ? { id: actorId, source: 'verified' } : db && req.app.locals.localUserActorId ? { id: req.app.locals.localUserActorId, source: 'demo' } : null;
     const staff = await req.app.locals.db('worker_project_assignment as a').join('user_account as u', 'u.user_id', 'a.user_id').where({ 'a.project_id': id, 'a.assignment_status': 'Active', 'u.account_status': 'Active' }).whereExists(req.app.locals.db('user_role as ur').join('role as r', 'r.role_id', 'ur.role_id').select(req.app.locals.db.raw('1')).whereRaw('ur.user_id = u.user_id').whereIn('r.role_name', ['Worker', 'Field Staff'])).whereNull('u.removed_at').where('a.assigned_date', '<=', req.app.locals.db.raw('CURRENT_DATE')).where(q => q.whereNull('a.end_date').orWhere('a.end_date', '>=', req.app.locals.db.raw('CURRENT_DATE'))).distinct('u.user_id', 'u.first_name', 'u.last_name', 'u.email').orderBy('u.last_name').orderBy('u.first_name');
     const [options, items] = db && actor ? await Promise.all([fieldReports.projects(db, actor), fieldReports.listReports(db, actor, false, id)]) : [[], []];
+    if (res.locals.localDemo && id === fieldProjectPreview.id) {
+      const previewPhones = new Map(fieldProjectPreview.workers.map(worker => [worker.email, worker.phone]));
+      for (const person of staff) person.phone = previewPhones.get(person.email);
+    }
     return res.render('field/project-detail', { title: project.name, project, items, staff, canReport: options.some(item => Number(item.project_id) === id), reportingAvailable: Boolean(db && actor) });
   } catch (error) { return next(error); }
 });

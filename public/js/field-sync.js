@@ -73,6 +73,9 @@
   }
   // Send the saved chunks and resume from the progress the server already has.
   async function uploadJob(job,resolution) {
+    if (job.record?.submitterScope && job.record.submitterScope !== local.scope) {
+      throw new Error('Sign in with the account that submitted this report before syncing.');
+    }
     if(job.cancelChoice) return cancelJob(job,job.cancelChoice);
     const started=await request('/field/reporting/sync/start',{method:'POST',headers:headers(true),body:JSON.stringify(job.manifest)});
     if(started.completed){await finishLocal(job,false);return 'synced';}
@@ -151,7 +154,23 @@
       target.replaceChildren();
       const visible=all.filter(report=>!local.projectId || String(report.project_id)===local.projectId);
       if(!visible.length) target.append(el('p','No reports yet.'));
-      else {const list=el('ul','','report-list');for(const report of [...visible].reverse()) {const item=el('li','');item.dataset.serverReportId=report.report_id;const link=el('a','');link.href=`/field/reporting/${report.report_id}${local.projectId ? `?project=${local.projectId}` : ''}`;link.append(el('strong',report.project_name),el('span',`${report.report_type === 'financial' ? 'Financial · ' : ''}${report.visit_date} · ${report.report_status}`));item.append(link);list.append(item);}target.append(list);}
+      else {
+        const list = el('ul', '', 'report-list');
+        for (const report of [...visible].reverse()) {
+          const item = el('li', '');
+          item.dataset.serverReportId = report.report_id;
+          const link = el('a', '');
+          link.href = `/field/reporting/${report.report_id}${local.projectId ? `?project=${local.projectId}` : ''}`;
+          const metadata = `${report.report_type === 'financial' ? 'Financial · ' : ''}${report.visit_date} · ${report.report_status}`;
+          link.append(
+            el('strong', local.projectId ? report.visit_date : report.project_name),
+            el('span', local.projectId ? report.report_status : metadata),
+          );
+          item.append(link);
+          list.append(item);
+        }
+        target.append(list);
+      }
     }
     await local.renderReports();
   }

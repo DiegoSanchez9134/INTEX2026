@@ -44,7 +44,7 @@ async function assignProject(db, { workerEmail, projectId, actorEmail }) {
     const find = email => trx('user_account').whereRaw('lower(btrim(email)) = ?', [normalizeEmail(email)]).where({ account_status: 'Active' }).whereNull('removed_at').first('user_id');
     const actor = await find(actorEmail), worker = await find(workerEmail);
     if (!actor || !await hasPermission(trx, actor.user_id, 'Manage assignments') || !worker || !await hasPermission(trx, worker.user_id, 'Submit field reports')) throw new Error('Active accounts with assignment and reporting permissions are required.');
-    if (!await trx('project_form_version').where({ project_id: projectId, version_status: 'Published' }).first('form_version_id')) throw new Error('The project needs a published form before this smoke-test assignment.');
+    if (!await trx('project').where({ project_id: projectId }).first('project_id')) throw new Error('Project not found.');
     await trx.raw('SELECT pg_advisory_xact_lock(?)', [projectId]);
     const current = await trx('worker_project_assignment').where({ user_id: worker.user_id, project_id: projectId, assignment_status: 'Active' }).first('assignment_id');
     if (current) await trx('worker_project_assignment').where('assignment_id', current.assignment_id).update({ end_date: null, assigned_date: trx.raw('CURRENT_DATE') });
