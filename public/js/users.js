@@ -282,7 +282,7 @@
         return;
       }
       closeDialog(editForm ? editDialog : viewActionForm ? viewDialog : deleteDialog);
-      try { await refreshDirectory(location.href, { stats: true }); say(editForm ? 'User updated.' : viewActionForm && form.action.endsWith('/approve') ? 'Request approved. The user can sign in; email notifications are not configured yet.' : viewActionForm && form.action.endsWith('/reject') ? 'Request rejected.' : viewActionForm && form.action.endsWith('/deactivate') ? 'User deactivated.' : 'User deleted.'); }
+      try { await refreshDirectory(location.href, { stats: true }); say(editForm ? 'User updated.' : viewActionForm && form.action.endsWith('/approve') ? (data.message || 'Request approved. The user can sign in; email notifications are not configured yet.') : viewActionForm && form.action.endsWith('/reject') ? 'Request rejected.' : viewActionForm && form.action.endsWith('/deactivate') ? 'User deactivated.' : 'User deleted.'); }
       catch { say('The change was saved, but the directory could not be refreshed. Reload the page.'); }
     } catch (cause) {
       const message = cause.message || 'Could not complete the request. Please try again.';

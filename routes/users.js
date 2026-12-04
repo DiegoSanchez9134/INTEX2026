@@ -64,9 +64,22 @@ function createUserRouter({ authorize, context }) {
     if (res.locals.productionAuth) {
       try {
         const { db, actor } = context(req);
-        if (!await productionAccounts.reviewAccessRequest(db, idFrom(req), actor.id, Number(req.body.role_id), true)) return res.sendStatus(404);
-        return req.xhr ? res.json({ ok: true }) : res.redirect(303, `/admin/users/${idFrom(req)}`);
-      } catch (error) { return reportError(error, res, next); }
+        const userId = idFrom(req);
+        if (!await productionAccounts.reviewAccessRequest(db, userId, actor.id, Number(req.body.role_id), true)) return res.sendStatus(404);
+        return req.xhr
+          ? res.json({ ok: true, message: 'Request approved. Open the account details to check whether a setup link is needed.' })
+          : res.redirect(303, `/admin/users/${userId}`);
+      } catch (error) {
+        if (error.code === '42501') {
+          const object = /(?:^| - )(permission denied for (?:table|sequence) [a-z_][a-z_0-9]*)$/i.exec(error.message)?.[1];
+          console.error('Access request approval database permissions:', error.code, object);
+          return res.status(503).render('errors/message', {
+            title: 'Approval unavailable',
+            message: 'The application database account is missing permission to approve this request. The request is still pending. Ask the database administrator to check the approval grants.',
+          });
+        }
+        return reportError(error, res, next);
+      }
     }
     const db = res.locals.localDemo && localAdminDatabase(req.app);
     if (!db || !res.locals.demoUser) return res.sendStatus(503);

@@ -8,7 +8,9 @@
     <form method="post" action="/admin/users/<%= request.user_id %>/approve" class="request-approval-form">
       <input type="hidden" name="csrf" value="<%= csrf %>">
       <label class="user-field">Assign role<select name="role_id" required><option value="">Select a role</option><% roles.forEach(role => { %><option value="<%= role.role_id %>"><%= role.role_name === 'Worker' ? 'Field Staff' : role.role_name === 'Tech/Admin Staff' ? 'Tech' : role.role_name %></option><% }) %></select></label>
-      <p class="user-editor-help">Approving activates the account. Email notifications are not configured yet.</p>
+      <p class="user-editor-help"><%= typeof productionAuth !== 'undefined' && productionAuth
+        ? 'After approval, open account details to create a setup link if needed. Send the link manually.'
+        : 'Approving activates the account. Email notifications are not configured yet.' %></p>
       <button class="user-button user-button-primary" type="submit">Approve request</button>
     </form>
     <form method="post" action="/admin/users/<%= request.user_id %>/reject" class="request-reject-form"><input type="hidden" name="csrf" value="<%= csrf %>"><button class="user-button user-danger" type="submit">Reject request</button></form>

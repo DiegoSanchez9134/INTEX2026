@@ -145,7 +145,23 @@ test('production admin, public, and worker connections persist with runtime gran
       assert.equal((await db('access_request').where({ user_id: applicant.user_id })).length, 1);
       assert.equal(await db('user_role').where({ user_id: applicant.user_id }).first(), undefined);
       assert.match(await page(a, '/admin/users?tab=requests', admin), /request@connections.test/);
-      assert.equal((await post(a,`/admin/users/${applicant.user_id}/approve`,admin,{csrf,role_id:String(role.role_id)})).status,303);
+      const approvePath = `/admin/users/${applicant.user_id}/approve`;
+      const decision = { csrf, role_id: String(role.role_id) };
+      await db.raw(`REVOKE UPDATE (requested_role) ON public.access_request FROM "${runtimeRole}"`);
+      try {
+        const blocked = await post(a, approvePath, admin, decision);
+        assert.equal(blocked.status, 503);
+        assert.match(await blocked.text(), /missing permission to approve this request/);
+        assert.ok(await db('access_request').where({ user_id: applicant.user_id }).first());
+        assert.equal(await db('user_role').where({ user_id: applicant.user_id }).first(), undefined);
+      } finally {
+        await db.raw(`GRANT UPDATE (requested_role) ON public.access_request TO "${runtimeRole}"`);
+      }
+      const approved = await request(a, approvePath, admin, {
+        method: 'POST', headers: { 'X-Requested-With': 'XMLHttpRequest' }, body: new URLSearchParams(decision),
+      });
+      assert.equal(approved.status, 200);
+      assert.match((await approved.json()).message, /setup link/);
       assert.equal((await db('user_account').where({user_id:applicant.user_id}).first()).account_status,'Invited');
       assert.equal(await db('account_password').where({user_id:applicant.user_id}).first(),undefined);
       const invite = await post(a, `/admin/users/${applicant.user_id}/worker-invite`, admin, { csrf });
