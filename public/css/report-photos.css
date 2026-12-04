@@ -1,0 +1,7 @@
+.report-photo-gallery { margin: 24px 0; }
+.report-photo-gallery h3 { margin-bottom: 12px; }
+.report-photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 14px; }
+.report-photo-grid a { display: block; min-width: 0; overflow: hidden; border: 1px solid #dce6de; border-radius: 9px; background: #f6f8f5; color: #245c49; text-decoration: none; }
+.report-photo-grid img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: #edf2ee; }
+.report-photo-grid span { display: block; padding: 9px 11px; font-size: .84rem; font-weight: 600; overflow-wrap: anywhere; }
+.report-photo-grid a:focus-visible { outline: 2px solid #205d4a; outline-offset: 3px; }
