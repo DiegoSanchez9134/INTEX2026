@@ -1,46 +1,68 @@
 # Solomon Rise & Care Association website
 
-An initial Express/EJS foundation for the V13 public website, administration workspace, and mobile field workspace. It uses one Node application; the prototype and specification in the project root are reference material and are not served publicly.
+An Express and EJS website for SRCA's public pages, administration workspace, and field workspace. The app serves both the site and staff workspaces from one Node.js process. Files in the repository root that are prototypes or project references are not served as public pages.
 
-## Run locally or in a Codespace
+## Start the site locally
 
-Use Node.js 20 or later:
+Use Node.js 20 or later. From the project folder:
 
 ```sh
 npm install
 npm start
 ```
 
-Open `http://localhost:3000`, or forward port 3000 in a Codespace. `PORT` can be set by the hosting environment. `/health/live` reports whether the process is alive; `/health/ready` checks the configured PostgreSQL connection.
+Open <http://localhost:3000>. The server uses port `3000` by default; set `PORT` to use another port. Keep the terminal running while using the site. `GET /health/live` checks that the process is running. `GET /health/ready` checks the PostgreSQL connection and returns not ready when no database is configured.
 
-To enable database-backed Admin Projects and Statistics pages, configure `DATABASE_HOST`, `DATABASE_PORT`, `DATABASE_NAME`, `DATABASE_USER`, and `DATABASE_PASSWORD`. The CA certificate is read from `srca-rds-ca.pem`. Current reporting uses SBD; set `WORKSPACE_CURRENCY_CODE=SBD` for matching workspace totals. Without database settings the development pages use fictional sample data.
+### Preview without PostgreSQL
 
-## Development workspace access
+You can run the public pages and fictional workspace previews without database credentials. On the same computer, open `/login` and use the local demo account:
 
-When `NODE_ENV` is unset or `development`, use the loopback-only demo login at `/login`, then open the Admin or Field workspace. `/dev/*` routes display fictional previews. Admin Projects and Statistics read PostgreSQL when configured and use fictional fixtures otherwise. Partner Inquiries and User Management have separate optional local database workflows described below.
+| Email | Password |
+| --- | --- |
+| `test@test.com` | `test123456789` |
 
-The demo login does not verify a real account. Use fictional data and avoid exposing the development server. Production sign-in defaults to disabled; the separate preview is unavailable in production. See [production sign in deployment](docs/production-sign-in.md) for the email/password account setup, shared PostgreSQL sessions, HTTPS proxy settings, exact grants, and worker/reviewer smoke test.
+This account is only a development preview. It does not authenticate a real SRCA user. The demo sign-in is restricted to loopback connections; do not expose this development server to other devices or the internet. Sample content and actions may be fictional or temporary.
 
-## Current phase
+### Connect a local PostgreSQL database
 
-- Home, About, Get Involved, privacy and account utility pages are server-rendered. Navigation works without JavaScript.
-- Admin and field pages retain the local demo login in development. Production connects project management, User Management and account setup, profile updates, CMS publishing, inquiries, and field reporting to the verified account and shared database. See the [production connections guide](docs/production-connections.md) for the required manual migrations, grants, durable CMS media configuration, and optional account-scoped offline client.
-- Production uses separate password credentials, PostgreSQL sessions and shared login throttling, and reloads active account permissions on every request. Do not expose a development server containing database credentials or real records.
-- The Projects and Statistics queries read approved project budgets, expenses, active assignments, and approved field reports. Production enables only the audited project/report surfaces listed in the deployment guide; Statistics remains closed.
-- The supplied `srca_mock_data.sql` seed is explicitly fictional and creates projects in several countries. Data shown from that seed is for route validation, not SRCA reporting.
-- The schema does not link a project directly to an organization, so Admin Projects currently loads all project records. Do not use this read layer for multiple-tenant data until the schema defines project ownership and access control.
-- The island illustration and preliminary mark are placeholders, not approved client photos or final brand deliverables. Client photos embedded in the prototype require consent verification before public use.
+The app connects only when database settings are provided. Copy `.env.example` to `.env.local`, then set your own database values:
 
-## Next steps
+```text
+DATABASE_HOST=127.0.0.1
+DATABASE_PORT=5432
+DATABASE_NAME=your_database_name
+DATABASE_USER=your_postgres_user
+DATABASE_PASSWORD=your_postgres_password
+```
 
-Review and apply the production authentication setup before exposing staff routes. Production project administration is read-only; remaining work includes browser account management, inquiry administration, ledger, content, and account-isolated offline field workflows. See [requirements and decisions](docs/requirements.md), [security and data](docs/security.md), and the current [production deployment guide](docs/production-sign-in.md).
+`.env.local` is private, loaded automatically in development, and must not be committed. A teammate's local database credentials are not shared by Git. Ask the database owner for access through your team's approved secret-sharing method. The database schema and any required migrations must already be installed; the app does not run migrations or seed data on startup.
 
-For a local database connection, copy `.env.example` to `.env.local` and edit its values; `node index.js` loads it automatically in development. User Management supports local database accounts, role grants, access requests, and copyable password setup links; see [User Management integration](docs/user-management-integration.md) for the development adapter. Production setup and its separate credential table are documented in [production connections](docs/production-connections.md).
+Some local database workflows require explicit development flags. For example, `LOCAL_USER_DIRECTORY=true` plus `LOCAL_USER_ACTOR_ID` enables the local User Management and reporting adapter, while `LOCAL_INQUIRIES=true` enables database-backed Partner Inquiries. These adapters require a loopback PostgreSQL host and a matching schema. See [database configuration](docs/database-configuration.md), [User Management integration](docs/user-management-integration.md), [field reporting](docs/field-reporting.md), and [inquiry management](docs/inquiry-management.md).
 
+## What's in the app
 
-Partner Inquiries uses fictional in-memory examples until explicitly connected to a local PostgreSQL database. Configure the values in `.env.local` as described in [User Management integration](docs/user-management-integration.md), including `LOCAL_INQUIRIES=true`, before starting the server. The local demo login can then view and mark database inquiries complete; use fictional data only. The supplied seed puts its inquiries in the Past Inquiries tab because they are already `Converted`. The Get Involved form saves submissions to the local database when enabled. See [inquiry screening](docs/inquiry-screening.md) for the required migration, optional AI and email verification, and production limitations.
+- Public Home, About, Get Involved, and Privacy pages.
+- Admin projects: create and edit projects, save Planning drafts, manage project status and teams, and review project details.
+- Admin Statistics and project reporting summaries.
+- Report Reviews: review submitted field reports, approve or return reports with a note, and approve reports in bulk. Approved reports appear in project history and feed the related reporting summaries.
+- Partner Inquiries: review submissions, update their status and notes, and use email links to follow up.
+- Edit Page: update supported public page content, including Privacy.
+- Field Workspace: view assigned work and submit or manage field reports. Offline capture is available in the development preview; production offline behavior is controlled by deployment configuration.
+- User Management and profile/account setup, subject to the local or production authentication mode.
 
-Local field report submission and Board review use the development adapter described in [field reporting](docs/field-reporting.md). Configure `LOCAL_USER_DIRECTORY=true` and `LOCAL_USER_ACTOR_ID` with an active fictional user. Production uses the verified identity from the separate [production sign-in flow](docs/production-sign-in.md), with current assignments, report permissions, ownership, and CSRF checks. Returned reports are revised in new rows and retain their historical originals. Enable the account-scoped production offline client with `FIELD_OFFLINE_ENABLED=true` only after applying the [production connection setup](docs/production-connections.md).
+The available data and actions depend on whether the app is using fictional development data, a configured local database, or a production deployment. A page rendering successfully does not mean its data is connected to the team's shared database.
 
-See [database configuration](docs/database-configuration.md) for local and RDS connection settings, TLS, and migrations.
+## Production deployment
 
+Production requires a configured PostgreSQL database, verified sign-in, HTTPS/proxy settings, database migrations and grants, and—in applicable workflows—AWS media configuration. The app does not apply migrations, create accounts, or configure AWS resources automatically. Production access is permission-controlled; do not use local demo flags or demo credentials in production.
+
+Read [production sign-in](docs/production-sign-in.md) for authentication setup. For the current production route coverage, follow-up migrations, database grants, media setup, and offline configuration, use the newer [production connections guide](docs/production-connections.md); where its route coverage differs from the earlier sign-in guide, the connections guide is the current reference. [Elastic Beanstalk notes](docs/elastic-beanstalk.md) cover deployment packaging. Never commit `.env.local`, passwords, API keys, or private signing keys.
+
+## Useful endpoints and commands
+
+- `GET /health/live` — process liveness; does not check PostgreSQL.
+- `GET /health/ready` — PostgreSQL connectivity check; does not verify every table, permission, or feature.
+- `npm start` — start the application.
+- `npm test` — run the automated test suite. Database integration scripts are separate and require a disposable local PostgreSQL database; do not point them at a shared or production database.
+
+For data model and project requirements, see [requirements and decisions](docs/requirements.md). For security notes, see [security and data](docs/security.md).
