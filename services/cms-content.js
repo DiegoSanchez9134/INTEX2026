@@ -1,7 +1,7 @@
 const path = require('node:path');
 const { pages } = require('../data/page-editor');
 
-const titles = { home: 'Home', about: 'About', involved: 'Get Involved' };
+const titles = { home: 'Home', about: 'About', involved: 'Get Involved', privacy: 'Privacy' };
 const demoIdentity = 'srca-local-cms-demo-admin';
 
 async function readPublishedContent(db, pageKey) {

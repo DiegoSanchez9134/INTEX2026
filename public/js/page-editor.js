@@ -331,7 +331,19 @@ if (editor) {
       if (item) highlight(item);
     });
     doc.addEventListener('click', event => {
-      if (event.target.closest('a, button, input, select, textarea, label')) event.preventDefault();
+      const link = event.target.closest('a');
+      if (link) {
+        event.preventDefault();
+        let destination;
+        try { destination = new URL(link.href, doc.location.href); } catch { return; }
+        const linkedPage = Object.entries(pages).find(([, config]) => new URL(config.url, doc.location.origin).pathname === destination.pathname);
+        if (linkedPage && !edit && !publishing) {
+          page.value = linkedPage[0];
+          frame.src = linkedPage[1].url;
+        }
+        return;
+      }
+      if (event.target.closest('button, input, select, textarea, label')) event.preventDefault();
       if (event.pointerType === 'touch') {
         const item = nearestEditable(event.target);
         if (item) highlight(item);

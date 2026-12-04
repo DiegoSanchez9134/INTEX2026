@@ -78,6 +78,14 @@ const pages = {
       text('email-subject', 'Thank-you email subject', '#automated-email-subject', true),
       text('email-body', 'Thank-you email message', '#automated-email-body')
     ]
+  },
+  privacy: {
+    url: '/privacy',
+    fields: [
+      text('heading', 'Page title', '#privacy-title', true),
+      text('policy-title', 'Privacy section heading', '#privacy-policy-title', true),
+      text('policy-copy', 'Privacy information', '#privacy-policy-copy')
+    ]
   }
 };
 

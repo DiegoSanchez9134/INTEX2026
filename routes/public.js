@@ -135,7 +135,10 @@ router.get(uploadPrefix + ':filename', async (req, res, next) => {
   });
 });
 
-router.get('/privacy', (req, res) => res.render('public/privacy', { title: 'Privacy' }));
+router.get('/privacy', async (req, res) => {
+  const publishedContent = await pageContent(req, res, 'privacy');
+  return res.render('public/privacy', { title: 'Privacy', publishedContent });
+});
 // Sign-in and invitation setup share the account system used by the workspaces.
 function renderLogin(res, error, fieldSignIn) {
   if (fieldSignIn) {
