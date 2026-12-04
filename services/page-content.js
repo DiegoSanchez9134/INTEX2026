@@ -54,7 +54,7 @@ function readContent() {
   }
 }
 
-function validateChanges(body) {
+function validateChanges(body, publicMedia = new Set(), { allowLocalUploads = true } = {}) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
   const changes = {};
   for (const [pageKey, values] of Object.entries(body)) {
@@ -69,7 +69,7 @@ function validateChanges(body) {
       } else {
         if (!value || typeof value.alt !== 'string' || value.alt.length > 300) return null;
         const uploaded = uploadedPhotoPath(value.src);
-        if (!photoPaths.has(value.src) && (!uploaded || !fs.existsSync(uploaded))) return null;
+        if (!photoPaths.has(value.src) && !publicMedia.has(value.src) && (!allowLocalUploads || !uploaded || !fs.existsSync(uploaded))) return null;
         changes[pageKey][id] = { src: value.src, alt: value.alt };
       }
     }

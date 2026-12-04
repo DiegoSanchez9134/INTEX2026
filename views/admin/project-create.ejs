@@ -2,7 +2,7 @@
 <% const isLiveProjectForm = typeof liveData !== 'undefined' && liveData; const dataBackUrl = editMode ? `${isLiveProjectForm ? '/admin/projects/' : '/dev/projects/'}${values.projectId}` : (isLiveProjectForm ? '/admin/projects' : '/dev/projects'); const dataFormAction = editMode ? `${isLiveProjectForm ? '/admin/projects/' : '/dev/projects/'}${values.projectId}` : (isLiveProjectForm ? '/admin/projects' : '/dev/projects'); const projectPillars = typeof pillarOptions !== 'undefined' ? pillarOptions : pillars.map(name => ({ value: name, label: name })); %>
 <p class="back-link"><a href="<%= dataBackUrl %>"><%= editMode ? '← Back to planned project' : '← All projects' %></a></p>
 <% if (formError) { %><div class="form-error" role="alert"><%= formError %></div><% } %>
-<form class="create-project-form" method="post" action="<%= dataFormAction %>">
+<form class="create-project-form" method="post" action="<%= dataFormAction %>"><% if (typeof productionAuth !== 'undefined' && productionAuth) { %><input type="hidden" name="auth_csrf" value="<%= authCsrf %>"><% } %>
   <div class="create-fields">
     <label>Project name <span>Required to save</span><input name="name" maxlength="100" required value="<%= values && values.name || '' %>" placeholder="e.g. Community Health Workshop"></label>
     <label>Project pillar <span>Required to launch</span><select name="pillar"><option value="">Choose a pillar</option><% projectPillars.forEach(pillar => { const value = String(pillar.value); %><option value="<%= value %>" <%= values && String(values.pillar || '') === value ? 'selected' : '' %>><%= pillar.label %></option><% }) %></select></label>

@@ -44,6 +44,7 @@
   <% if (path.startsWith('/field/reporting') || path.startsWith('/field/projects/') || path.startsWith('/admin/field-reports') || path.startsWith('/admin/report-reviews/projects/') && path.includes('/reports/')) { %><link rel="stylesheet" href="/css/field-detail.css"><% } %>
   <% if (typeof fieldOfflineScope !== 'undefined' && fieldOfflineScope && path.startsWith('/field')) { %><meta name="field-offline-scope" content="<%= fieldOfflineScope %>"><% } %>
   <script src="/js/field-session.js" defer></script>
+  <% if (typeof productionMode !== 'undefined' && productionMode) { %><meta name="field-offline-enabled" content="<%= fieldOfflineEnabled ? 'true' : 'false' %>"><meta name="auth-csrf" content="<%= authCsrf || '' %>"><% } %>
   <link rel="stylesheet" href="/css/navigation-back-links.css">
   <script src="/js/modal-dismiss.js" defer></script>
   <script src="/js/site.js?v=5" defer></script>

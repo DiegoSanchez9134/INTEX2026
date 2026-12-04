@@ -283,7 +283,9 @@ function renderWorkerSetup(res, status, { worker = null, token = null, error = n
 }
 
 router.get('/accept-invitation', async (req, res) => {
-  if (res.locals.productionMode) return res.sendStatus(404);
+  if (res.locals.productionMode) {
+    return renderWorkerSetup(res, 200);
+  }
   const db = res.locals.localDemo && localAdminDatabase(req.app);
   const { token } = req.query;
   if (!token) return renderWorkerSetup(res, 200);
@@ -292,8 +294,28 @@ router.get('/accept-invitation', async (req, res) => {
   return renderWorkerSetup(res, 200, { worker, token });
 });
 
+router.post('/accept-invitation/inspect', async (req, res) => {
+  if (!res.locals.productionAuth) return res.sendStatus(404);
+  res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+  if (!require('../services/production-auth').validCsrf(req)) return res.sendStatus(403);
+  if (!await req.app.locals.productionAuthService.throttle(`setup-inspect:${req.ip}`, req.ip)) return res.set('Retry-After','900').sendStatus(429);
+  const worker = await require('../services/production-accounts').readSetupInvitation(req.app.locals.db, req.body?.token);
+  return worker ? res.json({ email: worker.email }) : res.status(410).json({ error: 'This setup link is invalid or expired. Ask your administrator for a new link.' });
+});
+
 router.post('/accept-invitation', async (req, res, next) => {
-  if (res.locals.productionMode) return res.sendStatus(404);
+  if (res.locals.productionMode) {
+    if (!require('../services/production-auth').validCsrf(req)) return res.sendStatus(403);
+    const { token, password, confirmPassword } = req.body || {};
+    const accounts = require('../services/production-accounts');
+    if (!require('../services/passwords').validPassword(password) || password !== confirmPassword) {
+      const worker = await accounts.readSetupInvitation(req.app.locals.db, token);
+      return renderWorkerSetup(res, worker ? 422 : 410, { worker, token: worker ? token : null, error: 'Enter matching passwords between 15 and 128 characters.' });
+    }
+    if (!await req.app.locals.productionAuthService.throttle(`setup:${req.ip}`, req.ip)) return res.set('Retry-After', '900').sendStatus(429);
+    if (!await accounts.acceptSetupInvitation(req.app.locals.db, token, password)) return renderWorkerSetup(res, 410);
+    return res.redirect(303, '/login?setup=1');
+  }
   res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
   const db = res.locals.localDemo && localAdminDatabase(req.app);
   if (!db) return renderWorkerSetup(res, 410);

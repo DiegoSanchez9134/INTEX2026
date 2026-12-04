@@ -23,7 +23,7 @@ function parseUser(body, creating = false) {
   return { first_name, last_name, email, account_status, roles };
 }
 async function rolesAndUser(db, id) {
-  const roles = await db('role').select('role_id', 'role_name').whereIn('role_name', ['Tech/Admin Staff', 'Leadership / Administrator', 'Board Member', 'Worker', 'Partner', 'Donor']).orderBy('role_name');
+  const roles = await db('role').select('role_id', 'role_name').whereIn('role_name', ['Tech/Admin Staff', 'Leadership / Administrator', 'Board Member', 'Worker', 'Partner', 'Donor', 'Report Reviewer']).orderBy('role_name');
   if (!id) return { roles, user: null };
   const user = await db('user_account').select('user_id', 'first_name', 'last_name', 'email', 'account_status', 'created_at', 'last_login_at').where('user_id', id).whereNull('removed_at').first();
   if (!user) throw new UserError('The account could not be found.', 404);
@@ -44,10 +44,11 @@ async function saveUser(db, actor, id, body, deactivate = false) {
     if (id && await trx('access_request').where({ user_id: id }).first('user_id')) throw new UserError('Review this access request before changing the account.', 409);
     const currentRoles = id ? (await trx('user_role').select('role_id').where('user_id', id)).map(row => row.role_id) : [];
     const next = deactivate ? { first_name: existing.first_name, last_name: existing.last_name, email: existing.email, account_status: 'Deactivated', roles: currentRoles } : values;
+    if (actor.production && id && next.account_status === 'Active' && !await trx('account_password').where({ user_id: id }).first()) throw new UserError('This person must complete password setup before activation.', 409);
     if (deactivate && existing.account_status === 'Deactivated') throw new UserError('This account is already deactivated.', 409);
     const selected = next.roles.length ? await trx('role').whereIn('role_id', next.roles).select('role_id', 'role_name') : [];
     if (selected.length !== next.roles.length) throw new UserError('One or more selected roles no longer exist.');
-    if (selected.some(role => !['Tech/Admin Staff', 'Leadership / Administrator', 'Board Member', 'Worker', 'Partner', 'Donor'].includes(role.role_name))) throw new UserError('Choose a supported account role.');
+    if (selected.some(role => !['Tech/Admin Staff', 'Leadership / Administrator', 'Board Member', 'Worker', 'Partner', 'Donor', 'Report Reviewer'].includes(role.role_name))) throw new UserError('Choose a supported account role.');
     if (id && !deactivate && !canAssignProjects(selected.map(role => role.role_name))) {
       const assigned = await trx('worker_project_assignment').where({ user_id: id, assignment_status: 'Active' }).first('assignment_id');
       if (assigned) throw new UserError('Remove this user’s project assignments before removing their last eligible role.', 409);
@@ -71,6 +72,11 @@ async function saveUser(db, actor, id, body, deactivate = false) {
     let userId = id;
     if (id) await trx('user_account').where('user_id', id).update(fields);
     else userId = (await trx('user_account').insert(fields).returning('user_id'))[0].user_id;
+    if (actor.production && id && (next.email !== existing.email || next.account_status !== existing.account_status)) {
+      await trx('account_setup_token').where({ user_id: id }).delete();
+      await trx('auth_session').whereRaw("sess->>'userId' = ?", [String(id)]).delete();
+      await trx('account_password').where({ user_id: id }).update({ credential_version: trx.raw('credential_version + 1'), updated_at: trx.fn.now() });
+    }
     const removed = currentRoles.filter(role => !next.roles.includes(role));
     const added = next.roles.filter(role => !currentRoles.includes(role));
     if (removed.length) await trx('user_role').where('user_id', userId).whereIn('role_id', removed).delete();
@@ -102,6 +108,11 @@ async function deleteUser(db, actor, id) {
     await trx('organization_user').where({ user_id: id, membership_status: 'Active' }).update({ membership_status: 'Inactive', end_date: trx.raw('GREATEST(CURRENT_DATE, start_date)') });
     await trx('account_invitation').where({ user_id: id, invitation_status: 'Pending' }).update({ invitation_status: 'Revoked' });
     await trx('user_role').where('user_id', id).delete();
+    if (actor.production) {
+      await trx('account_setup_token').where({ user_id: id }).delete();
+      await trx('auth_session').whereRaw("sess->>'userId' = ?", [String(id)]).delete();
+      await trx('account_password').where({ user_id: id }).update({ credential_version: trx.raw('credential_version + 1'), updated_at: trx.fn.now() });
+    }
     await trx('user_account').where('user_id', id).update({ account_status: 'Deactivated', auth_identifier: null, email: `removed+${id}-${randomBytes(12).toString('hex')}@deleted.invalid`, removed_at: trx.fn.now() });
     await trx('audit_log').insert({ user_id: actor.source === 'verified' ? actor.id : null,
       entity_name: 'user_account', record_id: id, action_type: 'Deleted',

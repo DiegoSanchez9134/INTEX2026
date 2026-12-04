@@ -90,7 +90,8 @@ test('production sign-in, shared sessions and worker/reviewer reports', { skip: 
       const form = await get(a, '/login'); const auth_csrf = token(await form.text(), 'auth_csrf');
       assert.equal((await request(a, '/login', { method: 'POST', headers: { cookie: cookie(form), Origin: 'https://evil.example' }, body: new URLSearchParams({ auth_csrf, email: 'worker@example.test', password }) })).status, 403);
       assert.doesNotMatch(await (await get(a, '/login')).text(), /Request Access|data-account-preview/);
-      for (const path of ['/signup', '/accept-invitation', '/dev/projects', '/field-offline-shell.html']) assert.equal((await get(a, path)).status, 404);
+      for (const path of ['/signup', '/dev/projects', '/field-offline-shell.html']) assert.equal((await get(a, path)).status, 404);
+      assert.equal((await get(a, '/accept-invitation')).status, 200);
     });
     await t.test('generic failures, normalization, inactive accounts and separate demo credentials', async () => {
       await login(a, 'missing@example.test', password, 401);
@@ -117,13 +118,13 @@ test('production sign-in, shared sessions and worker/reviewer reports', { skip: 
       const restarted = await start(); assert.equal((await get(restarted, '/field', worker)).status, 200);
       for (const path of ['/admin', '/admin/report-reviews', '/admin/field-reports']) assert.equal((await get(a, path, worker)).status, 403);
       for (const path of ['/admin/users', '/admin/partner-inquiries']) assert.equal((await get(a, path, reviewer)).status, 403, path);
-      for (const path of ['/admin/content', '/admin/projects/new', '/admin/projects/1/edit']) assert.equal((await get(a, path, reviewer)).status, 404, path);
+      for (const path of ['/admin/content', '/admin/projects/new', '/admin/projects/1/edit']) assert.equal((await get(a, path, reviewer)).status, 403, path);
       assert.equal((await get(a, '/field', reviewer)).status, 403);
       assert.equal((await get(a, '/field/profile', worker)).status, 200);
       assert.equal((await get(a, '/field/projects/' + projects[1].project_id, worker)).status, 404);
       for (const path of ['/field/reporting/offline-config', '/field/reporting/sync/token', '/js/field-offline.js', '/js/field-sync.js']) assert.equal((await get(a, path, worker)).status, 404);
       for (const path of ['/js/%66ield-offline.js', '/field-offline%2dshell.html']) assert.equal((await get(a, path, worker)).status, 404);
-      assert.equal((await post(a, '/admin/projects/1/delete', reviewer)).status, 404);
+      assert.equal((await post(a, '/admin/projects/1/delete', reviewer)).status, 403);
     });
     await t.test('worker submits a photo report and only owner/reviewer can open its signed link', async () => {
       const form = await get(a, `/field/reporting/new?project=${projectId}`, worker); assert.equal(form.status, 200);

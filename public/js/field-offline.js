@@ -19,7 +19,10 @@
       if (!database || !window.fieldSession.isCurrent(scope)) { reject(new Error('Sign in to access reports saved on this device.')); return; }
       const request = indexedDB.open(database, 2);
       request.onupgradeneeded = () => { const db = request.result; if (!db.objectStoreNames.contains('reports')) db.createObjectStore('reports', { keyPath: 'id' }); if (!db.objectStoreNames.contains('settings')) db.createObjectStore('settings'); if (!db.objectStoreNames.contains('sync_jobs')) db.createObjectStore('sync_jobs', { keyPath: 'reportId' }); };
-      request.onsuccess = () => resolve(request.result);
+      request.onsuccess = () => {
+        if (!window.fieldSession.isCurrent(scope)) { request.result.close(); reject(new Error('The signed-in account changed.')); return; }
+        resolve(request.result);
+      };
       request.onerror = () => reject(request.error);
       request.onblocked = () => reject(new Error('Local storage is blocked.'));
     });
@@ -28,7 +31,7 @@
     const db = await openDb();
     return new Promise((resolve, reject) => {
       const tx = db.transaction(storeName, mode); const request = operation(tx.objectStore(storeName));
-      tx.oncomplete = () => { db.close(); resolve(request.result); };
+      tx.oncomplete = () => { db.close(); if (!window.fieldSession.isCurrent(scope)) reject(new Error('The signed-in account changed.')); else resolve(request.result); };
       tx.onerror = () => { db.close(); reject(tx.error); };
       tx.onabort = () => { db.close(); reject(tx.error || new Error('Local save was cancelled.')); };
     });
@@ -122,7 +125,7 @@
       const response = await fetch('/field/reporting/offline-config', { credentials:'same-origin', cache:'no-store' });
       if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) return;
       const config = await response.json();
-      if (config.scope !== 'local-demo' || config.version !== 5 || !Array.isArray(config.projects) || !Array.isArray(config.reports)) return;
+      if (![scope, 'local-demo'].includes(config.scope) || config.version !== 5 || !Array.isArray(config.projects) || !Array.isArray(config.reports) || !window.fieldSession.isCurrent(scope)) return;
       const previous=await setting('projects');
       if (previous?.completeSnapshot) return;
       if (generation !== (window.fieldSnapshotGeneration || 0)) return;

@@ -36,6 +36,9 @@ test('field reporting saves, edits, protects and removes reports with multiple p
     const [{user_id:adminId}]=await db('user_account').insert({email:'admin@example.test',account_status:'Active'}).returning('user_id');
     const [{role_id:adminRole}]=await db('role').insert({role_name:'Leadership / Administrator'}).returning('role_id');
     await db('user_role').insert({user_id:adminId,role_id:adminRole,assigned_by:user_id});
+    // Session login now requires the same explicit role permissions as production.
+    const permissions=await db('permission').insert(['Access admin workspace','Review reports'].map(permission_name=>({permission_name}))).returning('permission_id');
+    await db('role_permission').insert(permissions.map(row=>({role_id:adminRole,permission_id:row.permission_id})));
     assert.equal((await service.projects(db,{id:adminId,source:'verified'})).length,2);
     assert.deepEqual(await service.projects(db,workerActor),[]);
     await assert.rejects(service.saveReport(db,workerActor,null,workerBody,[]), /do not have access/);
@@ -54,8 +57,8 @@ test('field reporting saves, edits, protects and removes reports with multiple p
     server=app.listen(0); await new Promise(r=>server.once('listening',r)); const base=`http://127.0.0.1:${server.address().port}`;
     const login=await fetch(base+'/login',{method:'POST',body:new URLSearchParams({email:'admin@example.test',password}),redirect:'manual'}); const headers={cookie:login.headers.get('set-cookie').split(';')[0]};
     const page=await (await fetch(base+'/field/reporting/new',{headers})).text(); const csrf=page.match(/name="csrf" value="([a-f0-9]{64})"/)[1];
-    assert.match(page, /id="consent-upload"\s+hidden/);
-    assert.match(page, /name="consent_files"[^>]*disabled/);
+    assert.match(page, /name="photos"/);
+    assert.match(page, /name="preserve_child_consent" value="1"/);
     const image=await sharp({create:{width:10,height:10,channels:3,background:'red'}}).png().toBuffer();
     const form=(operation_id=randomUUID())=>{const x=new FormData(); for(const [k,v] of Object.entries({csrf,operation_id,project_id:String(project_id),visit_date:'2026-12-02',note:'A visit',beneficiary_count:'4',employee_count:'2',hours_worked:'3.5',monthly_revenue:'40',latitude:'-9',longitude:'160',child_consent_obtained:'on'}))x.set(k,v);return x;};
     let body=form(); body.append('photos',new Blob([image],{type:'image/png'}),'a.png');
@@ -160,8 +163,9 @@ test('private report files require an active verified owner or authorized review
     await assert.rejects(service.reviewDetail(db,boardActor,project_id+1,report_id),/could not be found/);
     await service.reviewReport(db,boardActor,report_id,'return','Please add details.');
     summary=(await service.reviewProjectCounts(db,boardActor)).find(item=>item.project_id===project_id);
-    assert.equal(Number(summary.total),1); assert.equal(Number(summary.pending),0);
-    assert.equal((await service.reviewProjectReports(db,boardActor,project_id))[0].report_status,'Returned');
-    assert.equal((await service.reviewDetail(db,boardActor,project_id,report_id)).reviews[0].review_notes,'Please add details.');
+    assert.equal(summary,undefined,'the pending queue excludes reviewed projects');
+    assert.deepEqual(await service.reviewProjectReports(db,boardActor,project_id),[]);
+    await assert.rejects(service.reviewDetail(db,boardActor,project_id,report_id),/could not be found/);
+    assert.equal((await service.getReport(db,boardActor,report_id,true)).reviews[0].review_notes,'Please add details.');
   } finally { await db.destroy(); }
 });

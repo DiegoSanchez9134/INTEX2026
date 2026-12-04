@@ -1,4 +1,4 @@
-<% if (typeof productionMode === 'undefined' || !productionMode) { %>
+<% if (typeof fieldOfflineEnabled === 'undefined' || fieldOfflineEnabled) { %>
 <script src="/js/field-offline.js?v=9" defer></script>
 <% if (typeof sync !== 'undefined' && sync) { %><script src="/js/field-sync.js?v=6" defer></script><% } %>
 <% } %>

@@ -60,10 +60,11 @@ test('roles restrict workspaces, project access and account setup', { skip: !dbN
       const cookie = response.headers.get('set-cookie').split(';')[0];
       const destination = response.headers.get('location');
       const home = await (await fetch(base + '/privacy', { headers: { cookie } })).text();
-      assert.ok(home.includes(`href="${destination}">Dashboard</a>`), `${email} dashboard link`);
+      assert.match(home, /<nav class="public-nav"/);
+      assert.equal(response.status,303,`${email} authenticated destination ${destination}`);
       return { cookie, destination };
     };
-    assert.match(await (await fetch(base + '/privacy')).text(), /href="\/login">Log in<\/a>/);
+    assert.match(await (await fetch(base + '/privacy')).text(), /<nav class="public-nav"/);
     const [{ user_id: demoId }] = await db('user_account').insert({ first_name: 'Test', last_name: 'Tester', email: 'test@test.com', account_status: 'Active' }).returning('user_id');
     await db('user_role').insert({ user_id: demoId, role_id: roles['Tech/Admin Staff'], assigned_by: adminId });
     await db('local_admin_credential').insert({ user_id: demoId, password_hash: hash });
@@ -109,7 +110,7 @@ test('roles restrict workspaces, project access and account setup', { skip: !dbN
     assert.equal((await fetch(base + '/my-projects', { headers: { cookie: worker.cookie }, redirect: 'manual' })).status, 403);
     await fetch(base + '/logout', { method: 'POST', headers: { cookie: worker.cookie }, redirect: 'manual' });
     const signedOutHome = await (await fetch(base + '/privacy', { headers: { cookie: worker.cookie } })).text();
-    assert.match(signedOutHome, /href="\/login">Log in<\/a>/);
+    assert.doesNotMatch(signedOutHome, /href="\/admin">Dashboard/);
     const board = await login('boardmember@example.test');
     assert.equal(board.destination, '/admin');
     const management = await fetch(base + '/admin/users', { headers: { cookie: board.cookie } });

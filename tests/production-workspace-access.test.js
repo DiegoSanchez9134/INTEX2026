@@ -12,6 +12,8 @@ test('production workspace uses feature permissions and keeps unprotected mutati
   assert.equal(check('/admin/users', ['Access admin workspace']), 403);
   assert.equal(check('/admin/partner-inquiries', ['Manage inquiries']), 200);
   assert.equal(check('/admin/partner-inquiries', ['Access admin workspace']), 403);
-  assert.equal(check('/admin/projects/1/delete', ['Access admin workspace'], 'POST'), 404);
-  assert.equal(check('/admin/content', ['Access admin workspace']), 404);
+  assert.equal(check('/admin/projects/1/delete', ['Access admin workspace'], 'POST'), 403);
+  assert.equal(check('/admin/content', ['Access admin workspace']), 403);
+  assert.equal(check('/ADMIN/PROJECTS/1/delete/', ['Manage projects','Manage assignments'], 'POST'), 200);
+  assert.equal(check('/admin/content', ['Publish website content']), 200);
 });

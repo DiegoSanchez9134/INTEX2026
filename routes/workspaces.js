@@ -433,7 +433,7 @@ router.get(['/profile', '/field/profile'], requireWorkspaceAccess, (req, res) =>
     title: 'My Profile',
     profileMessage: req.query.updated === '1' ? 'Your account settings were updated.' : '',
     profileError: '',
-    settingsAvailable: Boolean(localAdminDatabase(req.app) && req.session.adminUserId),
+    settingsAvailable: Boolean(res.locals.productionAuth || localAdminDatabase(req.app) && req.session.adminUserId),
   });
 });
 
@@ -501,9 +501,22 @@ router.post(['/profile', '/field/profile'], requireWorkspaceAccess, async (req, 
   res.set('Cache-Control', 'no-store');
   const { email, currentPassword, newPassword, confirmPassword } = req.body || {};
   const renderError = (status, message) => res.status(status).render(res.locals.demoUser ? 'auth/profile' : 'auth/profile-simple', {    title: 'My Profile', profileMessage: '', profileError: message,
-    settingsAvailable: Boolean(localAdminDatabase(req.app) && req.session.adminUserId),
+    settingsAvailable: Boolean(res.locals.productionAuth || localAdminDatabase(req.app) && req.session.adminUserId),
   });
   if (newPassword && newPassword !== confirmPassword) return renderError(422, 'The new passwords do not match.');
+  if (res.locals.productionAuth) {
+    try {
+      if (!await req.app.locals.productionAuthService.throttle(`profile:${req.user.user_id}`, req.ip)) return res.set('Retry-After', '900').sendStatus(429);
+      await require('../services/production-accounts').updateProfile(req.app.locals.db, req.user.user_id, { email, currentPassword, newPassword });
+      await new Promise((resolve, reject) => req.session.destroy(error => error ? reject(error) : resolve()));
+      const { cookieName, cookieOptions } = require('../services/production-auth');
+      return res.clearCookie(cookieName, cookieOptions).redirect(303, '/login?updated=1');
+    } catch (error) {
+      if (error.code === '23505') return renderError(409, 'That email address is already in use.');
+      if (error.status) return renderError(error.status, error.message);
+      return next(error);
+    }
+  }
   const db = localAdminDatabase(req.app);
   if (!db || !req.session.adminUserId) return renderError(403, 'Account changes are available after signing in with a database-backed staff account.');
   try {
@@ -563,7 +576,8 @@ async function liveProjectFormLookups(db) {
   };
 }
 async function projectCreationActor(req, db) {
-  const actorId = req.session.adminUserId || (req.res?.locals.localDemo ? req.app.locals.localProjectActorId : null);
+  const actorId = req.user?.user_id || req.session.adminUserId || (req.res?.locals.localDemo ? req.app.locals.localProjectActorId : null);
+  if (req.res?.locals.productionAuth) return await require('../services/access-control').hasPermission(db, actorId, 'Manage projects') && await require('../services/access-control').hasPermission(db, actorId, 'Manage assignments') ? actorId : null;
   if (!actorId) return null;
   const actor = await db('user_account as account')
     .join('user_role as access', 'access.user_id', 'account.user_id')
@@ -588,6 +602,7 @@ router.post(['/admin/projects', '/admin/projects/:id'], requireWorkspaceAccess, 
   const db = req.app.locals.db;
   if (!db) return res.status(404).render('errors/message', { title: 'Project creation unavailable', message: 'Use the local project preview to create sample projects.' });
   const projectId = req.params.id ? Number(req.params.id) : null;
+  if (req.params.id && (!/^[1-9]\d{0,9}$/.test(req.params.id) || projectId > 2147483647)) return res.sendStatus(404);
   const renderFormError = async (status, message, values) => {
     const lookups = await liveProjectFormLookups(db);
     return res.status(status).set('Cache-Control', 'no-store').render('admin/project-create', {
@@ -675,10 +690,14 @@ router.post(['/admin/projects', '/admin/projects/:id'], requireWorkspaceAccess, 
       const savedId = projectId || saved.project_id;
       await trx('project_budget').where({ project_id: savedId, budget_status: 'Draft' }).del();
       if (budget !== null) await trx('project_budget').insert({ project_id: savedId, approved_amount: budget, budget_status: 'Draft' });
-      await trx('worker_project_assignment').where({ project_id: savedId, assignment_status: 'Active' }).del();
-      if (employeeIds.length) await trx('worker_project_assignment').insert([...new Set(employeeIds)].map(userId => ({
+      const currentAssignments = await trx('worker_project_assignment').where({ project_id: savedId, assignment_status: 'Active' });
+      const removedAssignments = currentAssignments.filter(row => !employeeIds.includes(String(row.user_id)));
+      if (removedAssignments.length) await trx('worker_project_assignment').whereIn('assignment_id', removedAssignments.map(row => row.assignment_id)).update({ assignment_status: 'Inactive', end_date: trx.raw('GREATEST(CURRENT_DATE, assigned_date)') });
+      const addedIds = [...new Set(employeeIds)].filter(userId => !currentAssignments.some(row => row.user_id === Number(userId)));
+      if (addedIds.length) await trx('worker_project_assignment').insert(addedIds.map(userId => ({
         user_id: Number(userId), project_id: savedId, assignment_role: 'Project team', assignment_status: 'Active',
       })));
+      await trx('audit_log').insert({ user_id: actorId, entity_name: 'project', record_id: savedId, action_type: projectId ? 'Updated' : 'Created', change_summary: 'Planning project and team saved.' });
       return savedId;
     });
     return res.redirect(303, `/admin/projects/${savedProjectId}`);
@@ -714,19 +733,30 @@ router.get('/admin/projects/:id/edit', requireWorkspaceAccess, async (req, res, 
     });
   } catch (error) { return next(error); }
 });
+async function changeProjectStatus(req, id, status, launching = false) {
+  return req.app.locals.db.transaction(async trx => {
+    const current = await trx('project').where({ project_id: id }).forUpdate().first();
+    if (!current) throw Object.assign(new Error('This project could not be found.'), { status: 404 });
+    const project = (await getWorkspaceProjects(trx)).find(row => row.id === String(id));
+    if (launching && project.status !== 'Planning') throw Object.assign(new Error('Only Planning projects can be launched.'), { status: 409 });
+    if (project.status === 'Planning' && status === 'In progress' && !isProjectReady(project)) throw Object.assign(new Error('Complete all project details and assign a worker before launch.'), { status: 400 });
+    // Historical reporting/financial records prevent returning to an editable draft.
+    if (project.status !== 'Planning' && status === 'Planning') {
+      const historical = await trx('field_report').where({ project_id: id }).first() || await trx('expense').where({ project_id: id }).first() || await trx('donation_allocation').where({ project_id: id }).first();
+      if (historical) throw Object.assign(new Error('A project with reports or financial records cannot return to Planning.'), { status: 409 });
+    }
+    await trx('project').where({ project_id: id }).update({ project_status: { Planning: 'Planned', 'In progress': 'Active', Completed: 'Completed' }[status], updated_at: trx.fn.now() });
+    await trx('audit_log').insert({ user_id: req.user?.user_id || req.session.adminUserId || req.app.locals.localProjectActorId || null, entity_name: 'project', record_id: id, action_type: 'Updated', change_summary: `Project status: ${project.status} to ${status}.` });
+  });
+}
 router.post('/admin/projects/:id/launch', requireWorkspaceAccess, async (req, res, next) => {
   const db = req.app.locals.db;
   const id = Number(req.params.id);
   if (!db || !/^\d+$/.test(req.params.id) || !Number.isSafeInteger(id) || id < 1) return res.sendStatus(404);
   try {
-    const rows = await getAdminProjectRows(req);
-    const project = rows.find(row => row.id === String(id));
-    if (!project) return res.sendStatus(404);
-    if (project.status !== 'Planning') return res.status(400).render('errors/message', { title: 'Project already launched', message: 'Only Planning projects can be launched.' });
-    if (!isProjectReady(project)) return res.status(400).render('errors/message', { title: 'Project details incomplete', message: 'Add a pillar, location, mission, details, budget, coordinates, and at least one assigned worker before launch.' });
-    const [updated] = await db('project').where({ project_id: id, project_status: 'Planned' }).update({ project_status: 'Active', updated_at: db.fn.now() }).returning('project_id');
-    return updated ? res.redirect(303, `/admin/projects/${id}`) : res.sendStatus(409);
-  } catch (error) { return next(error); }
+    await changeProjectStatus(req, id, 'In progress', true);
+    return res.redirect(303, `/admin/projects/${id}`);
+  } catch (error) { if (error.status) return res.status(error.status).render('errors/message', { title: 'Project not changed', message: error.message }); return next(error); }
 });
 router.post('/admin/projects/:id/status', requireWorkspaceAccess, async (req, res, next) => {
   const status = String(req.body.status || '');
@@ -745,13 +775,9 @@ router.post('/admin/projects/:id/status', requireWorkspaceAccess, async (req, re
       return res.redirect(303, `/admin/projects/${project.id}`);
     }
     if (!/^\d+$/.test(req.params.id) || !Number.isSafeInteger(id) || id < 1) return res.sendStatus(404);
-    const project = (await getAdminProjectRows(req)).find(item => item.id === String(id));
-    if (!project) return res.sendStatus(404);
-    if (project.status === 'Planning' && status === 'In progress' && !isProjectReady(project)) return res.status(400).render('errors/message', { title: 'Project details incomplete', message: 'Complete all required project details before moving it to In progress.' });
-    const dbStatus = { Planning: 'Planned', 'In progress': 'Active', Completed: 'Completed' }[status];
-    const [updated] = await db('project').where({ project_id: id }).update({ project_status: dbStatus, updated_at: db.fn.now() }).returning('project_id');
-    return updated ? res.redirect(303, `/admin/projects/${id}`) : res.sendStatus(404);
-  } catch (error) { return next(error); }
+    await changeProjectStatus(req, id, status);
+    return res.redirect(303, `/admin/projects/${id}`);
+  } catch (error) { if (error.status) return res.status(error.status).render('errors/message', { title: 'Project not changed', message: error.message }); return next(error); }
 });
 router.post('/admin/projects/:id/delete', requireWorkspaceAccess, async (req, res, next) => {
   const db = req.app.locals.db;
@@ -782,6 +808,7 @@ router.post('/admin/projects/:id/delete', requireWorkspaceAccess, async (req, re
       await trx('project_budget').where({ project_id: id }).del();
       await trx('project_milestone').where({ project_id: id }).del();
       await trx('project').where({ project_id: id }).del();
+      await trx('audit_log').insert({ user_id: req.user?.user_id || req.session.adminUserId || req.app.locals.localProjectActorId || null, entity_name: 'project', record_id: id, action_type: 'Deleted', change_summary: 'Eligible Planning project deleted.' });
     });
     return res.redirect(303, '/admin/projects');
   } catch (error) {
@@ -801,7 +828,7 @@ router.get('/admin/projects/:id', requireWorkspaceAccess, async (req, res) => {
   res.render('admin/project-detail', { title: project.name, project, team, liveData, currencyLabel: liveData ? (process.env.WORKSPACE_CURRENCY_CODE || 'SBD').toUpperCase() : '$', projectReady: isProjectReady(project) });
 });
 router.get('/admin/content', requireWorkspaceAccess, async (req, res) => {
-  const saved = readContent().involved || {};
+  const saved = res.locals.productionAuth ? {} : readContent().involved || {};
   const emailTemplate = {
     subject: saved['email-subject'] || defaultInquiryEmail.subject,
     body: saved['email-body'] || defaultInquiryEmail.body,
@@ -821,25 +848,40 @@ router.get('/admin/content', requireWorkspaceAccess, async (req, res) => {
 router.post('/admin/content/photos', requireWorkspaceAccess, express.raw({
   type: ['image/jpeg', 'image/png', 'image/webp'],
   limit: uploadLimit
-}), (req, res) => {
+}), async (req, res) => {
+  if (res.locals.productionAuth) {
+    try {
+      const storage = req.app.locals.cmsMedia || require('../services/cms-media').createCmsMedia();
+      const src = await storage.upload(req.app.locals.db, req.body, req.user.user_id);
+      return res.status(201).json({ src });
+    } catch (error) {
+      console.error('CMS image save failed:', error.code || error.name);
+      return res.status(error.status || 503).json({ message: error.status ? error.message : 'The image could not be saved. Please try again.' });
+    }
+  }
   const src = storePhoto(req.body);
   if (!src) return res.status(400).json({ message: 'Choose a JPEG, PNG, or WebP photo up to 5 MB.' });
   return res.status(201).json({ src });
 });
 
 router.post('/admin/content/publish', requireWorkspaceAccess, express.json({ limit: '256kb' }), async (req, res) => {
-  const changes = validateChanges(req.body);
+  let publicMedia = new Set();
+  if (res.locals.productionAuth) {
+    const rows = await req.app.locals.db('media_asset').whereLike('storage_key', 'cms-public/%').select('file_url');
+    publicMedia = new Set(rows.map(row => row.file_url));
+  }
+  const changes = validateChanges(req.body, publicMedia, { allowLocalUploads: !res.locals.productionAuth });
   if (!changes || !Object.values(changes).some(fields => Object.keys(fields).length)) {
     return res.status(400).json({ message: 'There are no valid changes to publish.' });
   }
   const { db, localDatabase } = req.app.locals;
-  if (db && !localDatabase) {
+  if (db && !localDatabase && !res.locals.productionAuth) {
     return res.status(503).json({ message: 'Demo publishing requires a local database.' });
   }
   try {
-    if (db) await publishDatabaseContent(db, changes, res.locals.demoUser.userId);
+    if (db) await publishDatabaseContent(db, changes, req.user?.user_id || res.locals.demoUser.userId, { production: Boolean(res.locals.productionAuth) });
     else publishContent(changes);
-    return res.json({ message: 'Changes published to the local website.' });
+    return res.json({ message: 'Changes published to the website.' });
   } catch (error) {
     console.error('CMS publish failed:', error.code || error.name);
     return res.status(503).json({ message: 'Changes could not be saved. Please try again.' });

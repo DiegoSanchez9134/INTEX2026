@@ -9,7 +9,7 @@
   async function request(path,options={}) {
     if (!window.fieldSession.isCurrent(local.scope)) throw new Error('The signed-in account changed. Reopen reporting before syncing.');
     let response;
-    try { response=await fetch(path,{credentials:'same-origin',cache:'no-store',...options}); }
+    try { response=await fetch(path,{credentials:'same-origin',cache:'no-store',...options,headers:{...options.headers,'X-Offline-Scope':local.scope}}); }
     catch { const error=new Error('Connection interrupted. Sync can resume when connected.'); error.name='SyncConnectionError'; throw error; }
     if(!response.headers.get('content-type')?.includes('application/json')) throw new Error('Sign in again before syncing.');
     const data=await response.json();
@@ -143,7 +143,7 @@
     let after=0,projects=[],all=[],currencyCode='SBD';
     do {
       const page=await request(`/field/reporting/sync/snapshot?after=${after}`);
-      if(page.scope!=='local-demo' || page.version!==5 || !Array.isArray(page.reports)) throw new Error('Could not refresh reports.');
+      if(![local.scope, 'local-demo'].includes(page.scope) || page.version!==5 || !Array.isArray(page.reports)) throw new Error('Could not refresh reports.');
       if(after===0) { projects=page.projects; currencyCode=page.currencyCode || 'SBD'; }
       all.push(...page.reports);after=page.next || 0;
     } while(after);

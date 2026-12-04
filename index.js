@@ -30,8 +30,9 @@ app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
 
 app.disable('x-powered-by');
+app.locals.fieldOfflineEnabled = app.get('env') !== 'production' || (options.authEnv || process.env).FIELD_OFFLINE_ENABLED === 'true';
 
-// Production reporting is online-only until browser storage is account-scoped.
+// Serve only the static shell; private data is fetched after verified sign-in.
 app.use(require('./middleware/production-offline'));
 app.use(express.static(path.join(__dirname, 'public')));
 app.use(express.urlencoded({ extended: false, limit: '20kb' }));
@@ -116,7 +117,7 @@ app.use((req, res) =>
     }));
 
 app.use((err, req, res, next) => {
-  console.error(err);
+  console.error('Request failed:', err.code || err.name);
   res.status(500).render('errors/message', 
     { 
       title: 'Something went wrong', 

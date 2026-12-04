@@ -25,10 +25,11 @@ async function readPublishedContent(db, pageKey) {
   return content;
 }
 
-async function publishDatabaseContent(db, changes, editorId) {
+async function publishDatabaseContent(db, changes, editorId, { production = false } = {}) {
   await db.transaction(async trx => {
     // The local demo session has no database ID. Use a dedicated attribution account.
     if (!editorId) {
+      if (production) throw new Error('A verified publishing identity is required.');
       await trx('public.user_account').insert({
         email: 'local-cms-admin@example.test',
         auth_identifier: demoIdentity,
@@ -57,7 +58,7 @@ async function publishDatabaseContent(db, changes, editorId) {
             file_url: value.src,
             uploaded_by: editorId,
           };
-          const existing = await trx('public.media_asset').where({ storage_key: value.src, file_url: value.src })
+          const existing = await trx('public.media_asset').where({ file_url: value.src })
             .orderBy('media_id').first('media_id');
           const [asset] = existing ? [existing] : await trx('public.media_asset').insert(media).returning('media_id');
           mediaId = asset.media_id;
@@ -70,6 +71,7 @@ async function publishDatabaseContent(db, changes, editorId) {
       }
       await trx('public.cms_content_block').insert(blocks).onConflict(['page_id', 'block_key'])
         .merge(['body_text', 'display_order', 'media_id', 'updated_by']);
+      await trx('public.audit_log').insert({ user_id: editorId, entity_name: 'cms_page', record_id: page_id, action_type: 'Published', change_summary: `Published fields: ${entries.map(([key]) => key).join(', ')}.` });
     }
   });
 }

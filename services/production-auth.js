@@ -38,7 +38,7 @@ function sameOrigin(req, origin) {
   try { const url = new URL(referer); return !url.username && !url.password && url.origin === origin; }
   catch { return false; }
 }
-function protectedPath(path) { return /^\/(?:login|logout|admin|field|field-reports|photos|profile|my-projects|dev)(?:\/|$)/i.test(path); }
+function protectedPath(path) { return /^\/(?:login|logout|accept-invitation|admin|field|field-reports|photos|profile|my-projects|dev)(?:\/|$)/i.test(path); }
 function unavailable(res) {
   return res.status(503).render('errors/message', { title: 'Sign-in unavailable', message: 'Sign-in is temporarily unavailable. Please try again later.' });
 }
@@ -68,6 +68,7 @@ function createProductionAuth({ db, env = process.env, app }) {
     console.error('Production authentication configuration invalid:', issues.join(', '));
   }
   app.locals.productionAuthService = configured ? { throttle: (email, ip) => throttleLogin(db, env.SESSION_SECRET, email, ip),
+    origin: env.AUTH_ORIGIN,
     newDiagnostic: () => {
       if (env.AUTH_DIAGNOSTICS !== 'true') return () => {};
       const id = randomBytes(8).toString('hex');
@@ -104,7 +105,12 @@ function createProductionAuth({ db, env = process.env, app }) {
           if (user.permissions.includes('Submit field reports')) res.locals.fieldUser = identity;
           if (user.permissions.includes('View assigned projects') && !res.locals.demoUser && !res.locals.fieldUser) res.locals.viewerUser = identity;
         }
-        if (req.user || /^\/(?:login|logout)\/?$/i.test(req.path)) res.locals.authCsrf = csrfFor(req);
+        if (req.user || /^\/(?:login|logout|accept-invitation)\/?$/i.test(req.path)) res.locals.authCsrf = csrfFor(req);
+        res.locals.fieldOfflineScope = userOfflineScope(req);
+        // URL-encoded admin/project/profile forms have a token in their body.
+        // JSON and binary CMS requests send the same token in a header.
+        if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) &&
+            (/^\/(?:field\/)?profile\/?$/i.test(req.path) || /^\/admin\/(?:content|projects)(?:\/|$)/i.test(req.path)) && !validCsrf(req)) return res.sendStatus(403);
         return next();
       } catch (error) {
         console.error('Production authentication unavailable:', error.code || error.name);
@@ -112,6 +118,9 @@ function createProductionAuth({ db, env = process.env, app }) {
       }
     });
   };
+}
+function userOfflineScope(req) {
+  return req.user?.permissions.includes('Submit field reports') ? `user-${req.user.user_id}` : null;
 }
 
 // Atomic counters in PostgreSQL provide one budget across every app instance.
