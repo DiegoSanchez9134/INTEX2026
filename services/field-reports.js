@@ -146,7 +146,8 @@ async function reportingVersion(trx, projectId) {
   if (published) return published;
 
   // Serialize the initial setup so simultaneous submissions share one version.
-  const project = await trx('project').where({ project_id: projectId }).forUpdate().first('created_by');
+  await trx.raw('SELECT pg_advisory_xact_lock(?)', [projectId]);
+  const project = await trx('project').where({ project_id: projectId }).first('created_by');
   if (!project) throw new ReportError('This project could not be found.', 404);
   const publishedAfterLock = await publishedVersion();
   if (publishedAfterLock) return publishedAfterLock;

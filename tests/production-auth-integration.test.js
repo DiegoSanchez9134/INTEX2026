@@ -69,7 +69,7 @@ test('production sign-in, shared sessions and worker/reviewer reports', { skip: 
     const [{ pillar_id }] = await db('pillar').insert({ pillar_name: 'Education' }).returning('pillar_id');
     const projects = await db('project').insert(['Assigned project', 'Other project'].map(project_name => ({ project_name, pillar_id, created_by: adminId, project_status: 'Active' }))).returning('project_id');
     const projectId = projects[0].project_id;
-    await db('project_form_version').insert(projects.map(({ project_id }) => ({ project_id, version_number: 1, version_status: 'Published' })));
+    await db('project_form_version').insert({ project_id: projects[1].project_id, version_number: 1, version_status: 'Published' });
     await assignProject(db, { workerEmail: 'worker@example.test', projectId, actorEmail: 'admin@example.test' });
     // Runtime grants match production's new-table grant script. Existing report
     // grants are represented here by the disposable fixture's table grants.
@@ -116,7 +116,8 @@ test('production sign-in, shared sessions and worker/reviewer reports', { skip: 
       const html = await home.text(); assert.match(html, /Assigned project/); assert.doesNotMatch(html, /Other project|field-offline\.js|Unsynced/);
       const restarted = await start(); assert.equal((await get(restarted, '/field', worker)).status, 200);
       for (const path of ['/admin', '/admin/report-reviews', '/admin/field-reports']) assert.equal((await get(a, path, worker)).status, 403);
-      for (const path of ['/admin/users', '/admin/content', '/admin/partner-inquiries', '/admin/projects/new', '/admin/projects/1/edit']) assert.equal((await get(a, path, reviewer)).status, 404);
+      for (const path of ['/admin/users', '/admin/partner-inquiries']) assert.equal((await get(a, path, reviewer)).status, 403, path);
+      for (const path of ['/admin/content', '/admin/projects/new', '/admin/projects/1/edit']) assert.equal((await get(a, path, reviewer)).status, 404, path);
       assert.equal((await get(a, '/field', reviewer)).status, 403);
       assert.equal((await get(a, '/field/profile', worker)).status, 200);
       assert.equal((await get(a, '/field/projects/' + projects[1].project_id, worker)).status, 404);
@@ -145,6 +146,9 @@ test('production sign-in, shared sessions and worker/reviewer reports', { skip: 
       assert.equal(submitted.status, 303);
       const report = await db('field_report').first(); reportId = report.report_id;
       assert.equal(report.user_id, workerId); assert.equal(report.report_status, 'Submitted');
+      const formVersion = await db('project_form_version').where({ project_id: projectId }).first();
+      assert.equal(formVersion.version_status, 'Published');
+      assert.equal(report.form_version_id, formVersion.form_version_id);
       const details = await get(a, `/field/projects/${projectId}`, worker);
       assert.equal(details.status, 200);
       assert.match(await details.text(), /<strong>2026-12-03<\/strong>\s*<span>Submitted<\/span>/);

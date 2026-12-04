@@ -1,4 +1,8 @@
-CREATE TABLE project_form_version (form_version_id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY, project_id integer NOT NULL REFERENCES project(project_id), version_number integer NOT NULL, version_status text NOT NULL, UNIQUE(form_version_id,project_id));
+CREATE TABLE form_template (
+  form_template_id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  form_name text NOT NULL, description text, created_by integer NOT NULL REFERENCES user_account(user_id)
+);
+CREATE TABLE project_form_version (form_version_id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY, project_id integer NOT NULL REFERENCES project(project_id), version_number integer NOT NULL, version_status text NOT NULL, form_template_id integer REFERENCES form_template(form_template_id), published_at timestamptz, UNIQUE(form_version_id,project_id));
 CREATE TABLE local_admin_credential (user_id integer PRIMARY KEY REFERENCES user_account(user_id), password_hash text NOT NULL);
 CREATE TABLE field_report (report_id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY, project_id integer NOT NULL REFERENCES project(project_id), user_id integer NOT NULL REFERENCES user_account(user_id), form_version_id integer NOT NULL, previous_report_id integer REFERENCES field_report(report_id), report_status text NOT NULL DEFAULT 'Draft', beneficiary_count integer, created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP, submitted_at timestamptz, updated_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY(form_version_id,project_id) REFERENCES project_form_version(form_version_id,project_id));
 CREATE TABLE media_asset (media_id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY, file_name text NOT NULL, storage_key text NOT NULL, file_type text, uploaded_by integer NOT NULL REFERENCES user_account(user_id));

@@ -20,6 +20,10 @@ GRANT INSERT ON public.audit_log TO srca_app;
 -- Field reports and review workflow.
 GRANT SELECT ON public.project_form_version, public.project_form_question, public.question_library,
  public.report_answer, public.field_report_attachment, public.field_report_edit, public.review, public.photo TO srca_app;
+-- The first report on a project can create its default form. The report trigger
+-- locks the published version FOR SHARE, which requires an UPDATE privilege.
+GRANT SELECT (form_template_id), INSERT ON public.form_template TO srca_app;
+GRANT INSERT, UPDATE (published_at) ON public.project_form_version TO srca_app;
 GRANT INSERT, UPDATE, DELETE ON public.field_report, public.field_report_detail TO srca_app;
 GRANT INSERT, DELETE ON public.field_report_expense, public.field_report_attachment TO srca_app;
 GRANT INSERT ON public.field_report_edit, public.review, public.media_asset TO srca_app;
@@ -32,6 +36,7 @@ BEGIN
  FOR item IN SELECT * FROM (VALUES
    ('user_account','user_id'), ('worker_project_assignment','assignment_id'),
    ('inquiry','inquiry_id'), ('inquiry_support','inquiry_support_id'), ('audit_log','audit_id'),
+   ('form_template','form_template_id'), ('project_form_version','form_version_id'),
    ('field_report','report_id'), ('field_report_expense','expense_id'),
    ('field_report_attachment','attachment_id'), ('field_report_edit','edit_id'), ('review','review_id'),
    ('media_asset','media_id'), ('photo','photo_id')
