@@ -8,9 +8,7 @@ const { UserError, rolesAndUser, saveUser, deleteUser } = require('../services/u
 const { getUserProjects, updateUserProjects } = require('../services/user-projects');
 const { actorHasPermission } = require('../services/access-control');
 
-// A future production auth adapter must independently authenticate each request,
-// verify Manage access from the database, and establish a CSRF-capable session.
-// The shipped app registers only this guarded local-demo adapter.
+// Production uses the verified session identity and database-backed Manage access permission.
 function createUserRouter({ authorize, context }) {
   const router = express.Router();
   router.use('/admin/users', authorize);
@@ -74,6 +72,7 @@ function createUserRouter({ authorize, context }) {
     } catch (error) { return reportError(error, res, next); }
   });
   router.post('/admin/users/:id/reject', enabled, validCsrf, async (req, res, next) => {
+    if (res.locals.productionAuth) return res.sendStatus(404);
     try {
       const { db, actor } = context(req);
       if (!await actorHasPermission(db, actor, 'Manage access')) return res.sendStatus(403);
@@ -183,9 +182,10 @@ function createUserRouter({ authorize, context }) {
   });
   return router;
 }
+function resDb(req) { return req.res.locals.productionAuth ? req.app.locals.db : req.app.locals.localUserDirectoryDb; }
 const localRouter = createUserRouter({
   authorize: requireWorkspaceAccess,
-  context: req => ({ db: req.app.locals.localUserDirectoryDb, actor: req.session?.adminUserId ? { id: req.session.adminUserId, source: 'verified' } : req.app.locals.localUserActorId ? { id: req.app.locals.localUserActorId, source: 'demo' } : null })
+  context: req => ({ db: resDb(req), actor: req.user ? { id: req.user.user_id, source: 'verified' } : req.session?.adminUserId ? { id: req.session.adminUserId, source: 'verified' } : req.app.locals.localUserActorId ? { id: req.app.locals.localUserActorId, source: 'demo' } : null })
 });
 module.exports = localRouter;
 module.exports.createUserRouter = createUserRouter;

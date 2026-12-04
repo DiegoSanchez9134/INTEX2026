@@ -46,20 +46,33 @@ function unavailable(res) {
 function createProductionAuth({ db, env = process.env, app }) {
   let configured = false;
   let sessions;
+  const issues = [];
   try {
-    const origin = new URL(env.AUTH_ORIGIN);
+    let origin;
+    try { origin = new URL(env.AUTH_ORIGIN); } catch { /* Report only the invalid setting. */ }
     const cidrs = (env.AUTH_TRUSTED_PROXY_CIDRS || '').split(',').map(value => value.trim()).filter(Boolean);
-    if (db && env.AUTH_ENABLED === 'true' && /^[a-f0-9]{64}$/i.test(env.SESSION_SECRET || '')
-        && origin.protocol === 'https:' && origin.origin === env.AUTH_ORIGIN && cidrs.length
-        && cidrs.every(value => /^(?:\d{1,3}\.){3}\d{1,3}\/(?:[1-9]|[12]\d|3[0-2])$/.test(value))) {
+    if (!db) issues.push('database_not_configured');
+    if (env.AUTH_ENABLED !== 'true') issues.push('auth_enabled_invalid');
+    if (!/^[a-f0-9]{64}$/i.test(env.SESSION_SECRET || '')) issues.push('session_secret_invalid');
+    if (!origin || origin.protocol !== 'https:' || origin.origin !== env.AUTH_ORIGIN) issues.push('auth_origin_invalid');
+    if (!cidrs.length || !cidrs.every(value => /^(?:\d{1,3}\.){3}\d{1,3}\/(?:[1-9]|[12]\d|3[0-2])$/.test(value))) issues.push('trusted_proxy_cidrs_invalid');
+    if (!issues.length) {
       // nginx connects over loopback; only the ALB subnet CIDRs may precede it.
       app.set('trust proxy', ['loopback', ...cidrs]);
       sessions = session({ name: cookieName, secret: env.SESSION_SECRET, store: new PostgresSessionStore(db),
         resave: false, saveUninitialized: false, rolling: false, cookie: { ...cookieOptions, maxAge: 30 * 60 * 1000 } });
       configured = true;
     }
-  } catch { /* Public pages remain available; protected routes fail closed. */ }
-  app.locals.productionAuthService = configured ? { throttle: (email, ip) => throttleLogin(db, env.SESSION_SECRET, email, ip) } : null;
+  } catch { issues.push('auth_initialization_failed'); }
+  if (!configured && app.get('env') === 'production') {
+    console.error('Production authentication configuration invalid:', issues.join(', '));
+  }
+  app.locals.productionAuthService = configured ? { throttle: (email, ip) => throttleLogin(db, env.SESSION_SECRET, email, ip),
+    newDiagnostic: () => {
+      if (env.AUTH_DIAGNOSTICS !== 'true') return () => {};
+      const id = randomBytes(8).toString('hex');
+      return stage => console.info('Production sign-in diagnostic:', id, stage);
+    } } : null;
   return function productionAuth(req, res, next) {
     res.locals.productionMode = req.app.get('env') === 'production';
     res.locals.productionAuth = false;
@@ -115,15 +128,25 @@ async function throttleLogin(db, secret, email, ip) {
   }
   return true;
 }
-async function authenticate(db, email, password) {
+async function authenticate(db, email, password, diagnostic = () => {}) {
   email = normalizeEmail(email);
+  if (!validEmail(email)) diagnostic('invalid_email_input');
+  if (typeof password !== 'string') diagnostic('invalid_password_input_type');
+  else if (password.length > 128 || password.includes('\0')) diagnostic('invalid_password_input_constraints');
+  diagnostic('credential_lookup');
   const row = validEmail(email) ? await db('public.user_account as u')
     .join('public.account_password as p', 'p.user_id', 'u.user_id')
     .whereRaw('lower(btrim(u.email)) = ?', [email]).where({ 'u.account_status': 'Active' }).whereNull('u.removed_at')
     .first('u.user_id', 'p.password_hash', 'p.credential_version') : null;
-  if (!await verifyPassword(password, row?.password_hash)) return null;
+  if (!row) diagnostic('credential_not_found');
+  diagnostic('password_verification');
+  if (!await verifyPassword(password, row?.password_hash)) { diagnostic('password_verification_failed'); return null; }
+  diagnostic('identity_lookup');
   const user = row && await accountIdentity(db, row.user_id, { production: true });
-  return user?.credential_version === row?.credential_version ? user : null;
+  if (!user) { diagnostic('identity_not_found'); return null; }
+  if (user.credential_version !== row.credential_version) { diagnostic('credential_version_mismatch'); return null; }
+  diagnostic('identity_verified');
+  return user;
 }
 module.exports = { createProductionAuth, PostgresSessionStore, csrfFor, validCsrf, sameOrigin, throttleLogin, authenticate,
   cookieName, cookieOptions, lifetime, unavailable };

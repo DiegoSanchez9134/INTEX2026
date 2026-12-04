@@ -16,7 +16,9 @@ module.exports = function workspaceAccess(req, res, next) {
       return allowed('Submit field reports');
     }
     if (/^\/admin\/(?:report-reviews|field-reports)(?:\/|$)/.test(path) || /^\/admin\/projects\/\d+\/reports\/latest$/.test(path)) return allowed('Review reports');
-    if (req.method === 'GET' && (path === '/admin' || /^\/admin\/projects(?:\/\d+)?$/.test(path))) return allowed('Access admin workspace');
+    if (/^\/admin\/users(?:\/|$)/.test(path)) return allowed('Manage access');
+    if (/^\/admin\/partner-inquiries(?:\/|$)/.test(path)) return allowed('Manage inquiries');
+    if (req.method === 'GET' && (path === '/admin' || path === '/admin/statistics' || /^\/admin\/projects(?:\/\d+)?$/.test(path))) return allowed('Access admin workspace');
     // Other adapters contain local previews or mutations without production checks.
     return res.sendStatus(404);
   }

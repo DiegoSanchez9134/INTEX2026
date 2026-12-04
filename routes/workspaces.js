@@ -257,7 +257,7 @@ router.get('/dev/projects', async (req, res, next) => {
   filteredProjects.sort((a, b) => {
     if (sort === 'budget') return b.budget - a.budget;
     if (sort === 'spend') return b.spent - a.spent;
-    if (sort === 'name') return a.name.localeCompare(b.name);
+    if (sort === 'name') return String(a.name || '').localeCompare(String(b.name || ''));
     const aDate = Date.parse(a.lastSubmitted);
     const bDate = Date.parse(b.lastSubmitted);
     return (Number.isNaN(bDate) ? 0 : bDate) - (Number.isNaN(aDate) ? 0 : aDate);
@@ -525,7 +525,7 @@ router.get('/admin/projects', requireWorkspaceAccess, async (req, res) => {
   filteredProjects.sort((a, b) => {
     if (sort === 'budget') return b.budget - a.budget;
     if (sort === 'spend') return b.spent - a.spent;
-    if (sort === 'name') return a.name.localeCompare(b.name);
+    if (sort === 'name') return String(a.name || '').localeCompare(String(b.name || ''));
     const aDate = Date.parse(a.lastSubmitted);
     const bDate = Date.parse(b.lastSubmitted);
     return (Number.isNaN(bDate) ? 0 : bDate) - (Number.isNaN(aDate) ? 0 : aDate);

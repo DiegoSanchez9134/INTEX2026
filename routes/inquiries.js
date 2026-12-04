@@ -30,7 +30,7 @@ function preview(query) {
 }
 // Load the current tab along with the options used by the inquiry forms.
 router.get('/admin/partner-inquiries', requireWorkspaceAccess, async (req, res) => {
-  const db = req.app.locals.localInquiriesDb;
+  const db = (res.locals.productionAuth ? req.app.locals.db : req.app.locals.localInquiriesDb);
   const savedEmail = readContent().involved || {};
   let emailTemplate = {
     subject: savedEmail['email-subject'] || defaultInquiryEmail.subject,
@@ -64,7 +64,7 @@ function inquiryId(req) {
 // Staff can retry screening or override a flag after reviewing the inquiry.
 router.post('/admin/partner-inquiries/:id/screening', requireWorkspaceAccess, async (req, res) => {
   if (!validToken(req)) return res.status(403).json({ error: 'Invalid request token. Reload the page and try again.' });
-  const db = req.app.locals.localInquiriesDb;
+  const db = (res.locals.productionAuth ? req.app.locals.db : req.app.locals.localInquiriesDb);
   if (!db) return res.status(503).json({ error: 'The inquiry database is unavailable.' });
   try {
     const id = inquiryId(req);
@@ -84,7 +84,7 @@ router.post('/admin/partner-inquiries/:id/screening', requireWorkspaceAccess, as
         if (!reason || reason.length > 500) throw new InquiryError('Enter a reason of up to 500 characters.');
         const override = req.body.action === 'reset' ? null : req.body.action === 'flag';
         await trx('inquiry_screening').insert({ inquiry_id: id, spam_override: override, override_reason: reason }).onConflict('inquiry_id').merge({ spam_override: override, override_reason: reason, updated_at: trx.fn.now() });
-        await trx('audit_log').insert({ user_id: res.locals.demoUser?.userId || null, action_type: 'Screening override', entity_name: 'inquiry', record_id: id, change_summary: `Local demo screening override: ${req.body.action}. Reason: ${reason}` });
+        await trx('audit_log').insert({ user_id: res.locals.demoUser?.userId || null, action_type: 'Screening override', entity_name: 'inquiry', record_id: id, change_summary: `Staff screening override: ${req.body.action}. Reason: ${reason}` });
       } else throw new InquiryError('Choose a valid screening action.');
     });
     return res.redirect(303, '/admin/partner-inquiries');
@@ -99,8 +99,8 @@ router.post('/admin/partner-inquiries/:id/status', requireWorkspaceAccess, async
   if (!validToken(req)) return res.status(403).json({ error: 'Invalid request token. Reload the page and try again.' });
   try {
     const id = inquiryId(req);
-    const db = req.app.locals.localInquiriesDb;
-    if (db) await changeInquiryWorkflow(db, id, req.body.workflow, req.body.previous_status, req.body.previous_outcome);
+    const db = (res.locals.productionAuth ? req.app.locals.db : req.app.locals.localInquiriesDb);
+    if (db) await changeInquiryWorkflow(db, id, req.body.workflow, req.body.previous_status, req.body.previous_outcome, req.user?.user_id || null);
     else {
       const item = examples.find(entry => entry.inquiry_id === id);
       if (!item) throw new InquiryError('This inquiry could not be found.', 404);
@@ -119,12 +119,12 @@ router.post('/admin/partner-inquiries/:id/status', requireWorkspaceAccess, async
 // The remaining actions handle adding, editing, notes and deleting inquiries.
 router.post(['/admin/partner-inquiries/new', '/admin/partner-inquiries/:id/update', '/admin/partner-inquiries/:id/delete', '/admin/partner-inquiries/:id/notes'], requireWorkspaceAccess, async (req, res) => {
   if (!validToken(req)) return res.status(403).json({ error: 'Invalid request token. Reload the page and try again.' });
-  const db = req.app.locals.localInquiriesDb;
+  const db = (res.locals.productionAuth ? req.app.locals.db : req.app.locals.localInquiriesDb);
   if (!db) return res.status(503).json({ error: 'The inquiry database is unavailable.' });
   try {
     if (req.path.endsWith('/delete')) await deleteInquiry(db, inquiryId(req), { spam: req.body.deletion_reason === 'spam', actorId: res.locals.demoUser?.userId || null });
-    else if (req.path.endsWith('/notes')) await saveInquiryNotes(db, inquiryId(req), req.body.notes);
-    else await saveInquiry(db, req.params.id ? inquiryId(req) : null, req.body);
+    else if (req.path.endsWith('/notes')) await saveInquiryNotes(db, inquiryId(req), req.body.notes, req.user?.user_id || null);
+    else await saveInquiry(db, req.params.id ? inquiryId(req) : null, req.body, { actorId: req.user?.user_id || null });
     if (req.get('X-Requested-With') === 'XMLHttpRequest') return res.json({ ok: true });
     return res.redirect(303, '/admin/partner-inquiries');
   } catch (error) {

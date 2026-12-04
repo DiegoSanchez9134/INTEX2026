@@ -72,6 +72,9 @@ if (process.env.LOCAL_INQUIRIES === 'true' && app.get('env') === 'development' &
   app.locals.localInquiriesDb = db;
   require('./services/inquiry-screening').startScreeningWorker(db);
 }
+if (app.get('env') === 'production' && db && app.locals.productionAuthService) {
+  require('./services/inquiry-screening').startScreeningWorker(db);
+}
 app.get('/health/ready', async (_req, res) => {
   res.set('Cache-Control', 'no-store');
 

@@ -81,15 +81,15 @@ function parseWorkflow(value) {
   throw new InquiryError('Choose a valid status or outcome.');
 }
 // Check the previous status too, so an older page does not overwrite a newer change.
-async function changeInquiryWorkflow(db, id, value, previousStatus, previousOutcome) {
+async function changeInquiryWorkflow(db, id, value, previousStatus, previousOutcome, actorId = null) {
   const next = parseWorkflow(value);
   return db.transaction(async trx => {
     const current = await trx('inquiry').where('inquiry_id', id).forUpdate().first('inquiry_status', 'resolution_type');
     if (!current) throw new InquiryError('This inquiry could not be found.', 404);
     if (current.inquiry_status !== previousStatus || (current.resolution_type || '') !== (previousOutcome || '')) throw new InquiryError('This inquiry changed since the page was loaded. Refresh the page and try again.', 409);
     if (current.inquiry_status === next.inquiry_status && (current.resolution_type || null) === next.resolution_type) return;
-    await trx('inquiry').where('inquiry_id', id).update({ ...next, reviewed_at: PAST.includes(next.inquiry_status) ? trx.fn.now() : null, reviewed_by: null });
-    await trx('audit_log').insert({ user_id: null, action_type: 'Updated status', entity_name: 'inquiry', record_id: id, change_summary: `Local demo; no authenticated staff identity; status ${current.inquiry_status} -> ${next.inquiry_status}; outcome ${current.resolution_type || 'none'} -> ${next.resolution_type || 'none'}.` });
+    await trx('inquiry').where('inquiry_id', id).update({ ...next, reviewed_at: PAST.includes(next.inquiry_status) ? trx.fn.now() : null, reviewed_by: actorId });
+    await trx('audit_log').insert({ user_id: actorId, action_type: 'Updated status', entity_name: 'inquiry', record_id: id, change_summary: `Status ${current.inquiry_status} -> ${next.inquiry_status}; outcome ${current.resolution_type || 'none'} -> ${next.resolution_type || 'none'}.` });
   });
 }
 async function listPillars(db) {
@@ -134,7 +134,7 @@ async function saveInquiry(db, id, input, options = {}) {
     if (removed.length) await trx('inquiry_support').whereIn('inquiry_support_id', removed).delete();
     const added = support.filter(type => !current.some(row => row.support_type === type));
     if (added.length) await trx('inquiry_support').insert(added.map(support_type => ({ inquiry_id: id, support_type })));
-    await trx('audit_log').insert({ user_id: null, action_type: existing ? 'Updated' : 'Created', entity_name: 'inquiry', record_id: id, change_summary: options.publicSubmission ? 'Public inquiry submitted.' : 'Inquiry updated through local demo; no authenticated staff identity.' });
+    await trx('audit_log').insert({ user_id: options.actorId || null, action_type: existing ? 'Updated' : 'Created', entity_name: 'inquiry', record_id: id, change_summary: options.publicSubmission ? 'Public inquiry submitted.' : 'Inquiry saved by staff.' });
     return id;
   });
 }
@@ -146,15 +146,15 @@ async function deleteInquiry(db, id, { spam = false, actorId = null } = {}) {
     await trx('inquiry_pillar').where('inquiry_id', id).delete();
     await trx('inquiry_support').where('inquiry_id', id).delete();
     await trx('inquiry').where('inquiry_id', id).delete();
-    await trx('audit_log').insert({ user_id: actorId, action_type: 'Deleted', entity_name: 'inquiry', record_id: id, change_summary: spam ? 'Staff marked the inquiry as spam and permanently deleted it through local demo.' : 'Inquiry deleted through local demo; no authenticated staff identity.' });
+    await trx('audit_log').insert({ user_id: actorId, action_type: 'Deleted', entity_name: 'inquiry', record_id: id, change_summary: spam ? 'Staff marked the inquiry as spam and permanently deleted it.' : 'Inquiry deleted by staff.' });
   });
 }
-async function saveInquiryNotes(db, id, notes) {
+async function saveInquiryNotes(db, id, notes, actorId = null) {
   if (typeof notes !== 'string' || notes.length > 10000) throw new InquiryError('Notes must be at most 10,000 characters.');
   return db.transaction(async trx => {
     const changed = await trx('inquiry').where('inquiry_id', id).update({ notes: notes.trim() || null });
     if (!changed) throw new InquiryError('This inquiry could not be found.', 404);
-    await trx('audit_log').insert({ user_id: null, action_type: 'Updated notes', entity_name: 'inquiry', record_id: id, change_summary: 'Inquiry notes updated through local demo; no authenticated staff identity.' });
+    await trx('audit_log').insert({ user_id: actorId, action_type: 'Updated notes', entity_name: 'inquiry', record_id: id, change_summary: 'Inquiry notes updated by staff.' });
   });
 }
 Object.assign(module.exports, { SUPPORT_TYPES, INQUIRY_TYPES, InquiryError, parseInquiry, listPillars, saveInquiry, deleteInquiry, saveInquiryNotes, parseWorkflow, changeInquiryWorkflow });

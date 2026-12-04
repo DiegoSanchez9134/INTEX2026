@@ -173,26 +173,34 @@ router.post('/login', async (req, res, next) => {
   res.set('Cache-Control', 'no-store');
   if (res.locals.productionMode) {
     if (!res.locals.productionAuth) return productionAuth.unavailable(res);
-    if (!productionAuth.validCsrf(req)) return res.status(403).send('This form expired. Reload the page and try again.');
+    const diagnostic = req.app.locals.productionAuthService.newDiagnostic();
+    diagnostic('login_handler');
+    if (!productionAuth.validCsrf(req)) { diagnostic('csrf_failed'); return res.status(403).send('This form expired. Reload the page and try again.'); }
     try {
       const email = normalizeEmail(req.body?.email);
+      diagnostic('throttle');
       if (!await req.app.locals.productionAuthService.throttle(email, req.ip)) {
+        diagnostic('throttled');
         res.set('Retry-After', '900');
         return res.status(429).render('auth/login', { title: 'Log In', error: 'Unable to sign in. Please try again later.', demoAutofill: null });
       }
-      const user = await productionAuth.authenticate(req.app.locals.db, email, req.body?.password);
+      const user = await productionAuth.authenticate(req.app.locals.db, email, req.body?.password, diagnostic);
       if (!user || !user.permissions.some(p => ['Access admin workspace', 'Submit field reports', 'View assigned projects'].includes(p))) {
+        diagnostic(user ? 'workspace_permission_missing' : 'authentication_failed');
         return renderLogin(res, 'Email or password is incorrect.', req.body?.returnTo === '/field');
       }
+      diagnostic('session_regenerate');
       await new Promise((resolve, reject) => req.session.regenerate(error => error ? reject(error) : resolve()));
       Object.assign(req.session, { userId: user.user_id, credentialVersion: user.credential_version, authExpiresAt: Date.now() + productionAuth.lifetime });
       req.session.cookie.maxAge = productionAuth.lifetime;
       await new Promise((resolve, reject) => req.session.save(error => error ? reject(error) : resolve()));
+      diagnostic('session_saved');
       const destination = req.body?.returnTo === '/field' && user.permissions.includes('Submit field reports') ? '/field'
         : user.permissions.includes('Access admin workspace') ? '/admin'
         : user.permissions.includes('Submit field reports') ? '/field' : '/my-projects';
       return res.redirect(303, destination);
     } catch (error) {
+      diagnostic('exception');
       console.error('Production sign-in failed:', error.code || error.name);
       if (req.session?.userId) {
         await new Promise(resolve => req.session.destroy(() => resolve()));

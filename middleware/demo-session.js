@@ -10,13 +10,16 @@ const account = Object.freeze({
   role: 'Admin'
 });
 
-const localSession = session({
-  name: cookieName,
-  secret: randomBytes(32).toString('hex'),
-  resave: false,
-  saveUninitialized: false,
-  cookie: { httpOnly: true, sameSite: 'strict', maxAge: 8 * 60 * 60 * 1000 }
-});
+let localSession;
+function getLocalSession() {
+  return localSession ||= session({
+    name: cookieName,
+    secret: randomBytes(32).toString('hex'),
+    resave: false,
+    saveUninitialized: false,
+    cookie: { httpOnly: true, sameSite: 'strict', maxAge: 8 * 60 * 60 * 1000 }
+  });
+}
 
 function demoSession(req, res, next) {
   const address = req.socket.remoteAddress;
@@ -32,7 +35,7 @@ function demoSession(req, res, next) {
   res.locals.fieldPreview = false;
   if (!res.locals.localDemo && !res.locals.fieldLanPreview) return next();
 
-  return localSession(req, res, error => {
+  return getLocalSession()(req, res, error => {
     if (error) return next(error);
     if (res.locals.fieldLanPreview) {
       res.locals.fieldPreview = Boolean(req.session.fieldPreview);

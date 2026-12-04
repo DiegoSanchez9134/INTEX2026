@@ -8,14 +8,14 @@
     <nav aria-label="<%= readonlyWorkspace ? 'Project navigation' : 'Admin navigation' %>">
       <% (readonlyWorkspace ? [['/my-projects', 'Projects']] : [
         ['/admin/projects', 'Projects'],
-        ['/admin/statistics', 'Statistics'],
+        ['/admin/statistics', typeof productionMode !== 'undefined' && productionMode ? 'Overview' : 'Statistics'],
         ['/admin/report-reviews', 'Report Reviews'],
         ['/admin/users', 'User Management'],
         ['/admin/partner-inquiries', 'Partner Inquiries'],
         ['/admin/content', 'Edit Page'],
         ['/profile', 'My Profile']
       ]).filter(([href]) => typeof productionMode === 'undefined' || !productionMode ||
-        (['/admin/projects', '/profile', '/my-projects'].includes(href) || href === '/admin/report-reviews' && demoUser?.permissions.includes('Review reports'))).forEach(([href, label]) => {
+        (['/admin/projects', '/admin/statistics', '/profile', '/my-projects'].includes(href) || href === '/admin/report-reviews' && demoUser?.permissions.includes('Review reports') || href === '/admin/users' && demoUser?.permissions.includes('Manage access') || href === '/admin/partner-inquiries' && demoUser?.permissions.includes('Manage inquiries'))).forEach(([href, label]) => {
         const target = mockWorkspace && previewTargets[href] ? previewTargets[href] : href;
         const active = path === target || path === href || href === '/my-projects' && path.startsWith('/my-projects/') || href === '/admin/users' && path.startsWith('/admin/users/') || href === '/admin/report-reviews' && path.startsWith('/admin/report-reviews') || href === '/admin/projects' && (path.startsWith('/admin/projects/') || path.startsWith('/dev/projects/'));
       %>
