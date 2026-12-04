@@ -166,7 +166,8 @@ module.exports = function createPhotoRoutes(db) {
       .first('fr.report_id', 'ma.storage_key');
 
     if (!photo) throw photoError(404, 'Photo not found.');
-    return res.json(await storageFor(req).signedLink(photo.storage_key, photo.report_id));
+    // The DB-authorized revision can retain an immutable historical photo asset.
+    return res.json(await storageFor(req).signedLink(photo.storage_key, photo.storage_key.split('/')[1]));
   });
 
   router.use((error, _req, res, next) => {

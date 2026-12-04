@@ -1,5 +1,7 @@
 # SRCA production sign in deployment
 
+The follow-up [production connections guide](production-connections.md) supersedes this guide's former restrictions on project mutations, CMS, browser profile changes, account setup, and offline reporting. Apply its migrations and follow-up grants after the authentication setup below. In particular, the runtime role now needs narrowly scoped credential INSERT/UPDATE privileges for the approved setup/profile operations; the original read-only credential grants alone are insufficient.
+
 Production sign-in uses SRCA email/password accounts in Aurora database `srca`, shared PostgreSQL sessions, and current database permissions. Cognito is not involved. Deploy with authentication disabled until the schema, grants, accounts, HTTPS proxy path, and environment values below are ready. These are operator instructions; the app never runs migrations or provisions accounts on startup.
 
 ## Database migration and grant order

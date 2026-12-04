@@ -24,7 +24,7 @@ function parseManifest(input) {
   const fields = {};
   if (input.action !== 'delete') {
     if (!input.fields || typeof input.fields !== 'object' || Array.isArray(input.fields)) throw new ReportError('Invalid report fields.');
-    for (const key of ['project_id','visit_date','beneficiary_count','note','employee_count','hours_worked','monthly_revenue','students_assigned','students_attended','latitude','longitude','child_consent_obtained','report_type','expense_currency','expense_items']) {
+    for (const key of ['project_id','visit_date','beneficiary_count','note','employee_count','hours_worked','monthly_revenue','students_assigned','students_attended','latitude','longitude','child_consent_obtained','preserve_child_consent','report_type','expense_currency','expense_items']) {
       const value = input.fields[key];
       if (value !== undefined) { if (typeof value !== 'string' || value.length > (key === 'expense_items' ? 16384 : 2000)) throw new ReportError('Invalid report fields.'); fields[key]=value; }
     }
@@ -40,13 +40,14 @@ async function ownedOperation(db, actor, operationId, lock = false) {
   const row = await q.first(); if (!row) throw new ReportError('Sync operation not found.',404); return row;
 }
 // Starting again with the same operation ID lets a retry find its previous progress.
-async function start(db,actor,input) {
+async function start(db,actor,input,options = {}) {
   const manifest=parseManifest(input); const digest=hash(JSON.stringify(manifest));
+  if (options.requireEditPermission && manifest.action !== 'create' && !await require('./access-control').hasPermission(db,actor.id,'Edit own drafts')) throw new ReportError('Permission to edit your reports is required.',403);
   await db.transaction(async trx => {
     await trx('field_sync_operation').insert({operation_id:manifest.operationId,actor_id:actor.id,actor_source:actor.source,manifest:JSON.stringify(manifest),manifest_hash:digest}).onConflict('operation_id').ignore();
     const row=await ownedOperation(trx,actor,manifest.operationId,true);
     if (row.manifest_hash !== digest) throw new ReportError('The sync operation does not match the original request.',409);
-    if (!row.completed && manifest.action === 'create' && manifest.files.some(file => file.kind === 'photos') && !row.reserved_report_id) {
+    if (!row.completed && manifest.action !== 'delete' && !row.reserved_report_id) {
       const sequence = await trx.raw("SELECT nextval(pg_get_serial_sequence('public.field_report', 'report_id')) AS report_id");
       const reserved = Number(sequence.rows[0].report_id);
       if (!idNumber(reserved)) throw new ReportError('Could not reserve a report number.',503);
@@ -79,6 +80,7 @@ async function finish(db,actor,id,resolution,options = {}) {
   return db.transaction(async trx => {
     const op=await ownedOperation(trx,actor,id,true); if(op.completed) return op.result;
     const m=op.manifest;
+    if (options.requireEditPermission && m.action !== 'create' && !await require('./access-control').hasPermission(trx,actor.id,'Edit own drafts')) throw new ReportError('Permission to edit your reports is required.',403);
     let current;
     if(m.action!=='create') {
       await trx('field_report').where('report_id',m.serverId).forUpdate().first('report_id');
@@ -119,8 +121,8 @@ async function cancel(db,actor,id) {
   return db.transaction(async trx => {
     const op=await ownedOperation(trx,actor,id,true);
     if(op.completed) return {completed:true,...op.result};
-    const reportId=op.manifest.action === 'create' ? op.reserved_report_id : op.manifest.serverId;
-    if (reportId) {
+    const reportIds = [...new Set([op.reserved_report_id, op.manifest.serverId].filter(Boolean))];
+    for (const reportId of reportIds) {
       const keys=op.manifest.files.map((file,index)=>file.kind==='photos' ? {storage_key:syncPhotoKey(reportId,id,index)} : null).filter(Boolean);
       if (keys.length) await trx('field_photo_cleanup').insert(keys).onConflict('storage_key').ignore();
     }

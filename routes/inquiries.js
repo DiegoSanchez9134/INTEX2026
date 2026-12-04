@@ -31,7 +31,7 @@ function preview(query) {
 // Load the current tab along with the options used by the inquiry forms.
 router.get('/admin/partner-inquiries', requireWorkspaceAccess, async (req, res) => {
   const db = (res.locals.productionAuth ? req.app.locals.db : req.app.locals.localInquiriesDb);
-  const savedEmail = readContent().involved || {};
+  const savedEmail = res.locals.productionAuth ? {} : readContent().involved || {};
   let emailTemplate = {
     subject: savedEmail['email-subject'] || defaultInquiryEmail.subject,
     body: savedEmail['email-body'] || defaultInquiryEmail.body,
@@ -78,13 +78,13 @@ router.post('/admin/partner-inquiries/:id/screening', requireWorkspaceAccess, as
         await trx('inquiry_screening').insert({ inquiry_id: id, spam_override: false, override_reason: reason }).onConflict('inquiry_id').merge({ spam_override: false, override_reason: reason, updated_at: trx.fn.now() });
         const nextStatus = PAST.includes(item.inquiry_status) ? 'Unresolved' : item.inquiry_status;
         if (nextStatus !== item.inquiry_status) await trx('inquiry').where('inquiry_id', id).update({ inquiry_status: nextStatus, resolution_type: null, reviewed_at: null, reviewed_by: null });
-        await trx('audit_log').insert({ user_id: res.locals.demoUser?.userId || null, action_type: 'Screening override', entity_name: 'inquiry', record_id: id, change_summary: `${reason} Status ${item.inquiry_status} -> ${nextStatus}; prior outcome ${item.resolution_type || 'none'}.` });
+        await trx('audit_log').insert({ user_id: req.user?.user_id || res.locals.demoUser?.userId || null, action_type: 'Screening override', entity_name: 'inquiry', record_id: id, change_summary: `${reason} Status ${item.inquiry_status} -> ${nextStatus}; prior outcome ${item.resolution_type || 'none'}.` });
       } else if (['flag', 'dismiss', 'reset'].includes(req.body.action)) {
         const reason = typeof req.body.reason === 'string' ? req.body.reason.trim() : '';
         if (!reason || reason.length > 500) throw new InquiryError('Enter a reason of up to 500 characters.');
         const override = req.body.action === 'reset' ? null : req.body.action === 'flag';
         await trx('inquiry_screening').insert({ inquiry_id: id, spam_override: override, override_reason: reason }).onConflict('inquiry_id').merge({ spam_override: override, override_reason: reason, updated_at: trx.fn.now() });
-        await trx('audit_log').insert({ user_id: res.locals.demoUser?.userId || null, action_type: 'Screening override', entity_name: 'inquiry', record_id: id, change_summary: `Staff screening override: ${req.body.action}. Reason: ${reason}` });
+        await trx('audit_log').insert({ user_id: req.user?.user_id || res.locals.demoUser?.userId || null, action_type: 'Screening override', entity_name: 'inquiry', record_id: id, change_summary: `Staff screening override: ${req.body.action}. Reason: ${reason}` });
       } else throw new InquiryError('Choose a valid screening action.');
     });
     return res.redirect(303, '/admin/partner-inquiries');
@@ -122,7 +122,7 @@ router.post(['/admin/partner-inquiries/new', '/admin/partner-inquiries/:id/updat
   const db = (res.locals.productionAuth ? req.app.locals.db : req.app.locals.localInquiriesDb);
   if (!db) return res.status(503).json({ error: 'The inquiry database is unavailable.' });
   try {
-    if (req.path.endsWith('/delete')) await deleteInquiry(db, inquiryId(req), { spam: req.body.deletion_reason === 'spam', actorId: res.locals.demoUser?.userId || null });
+    if (req.path.endsWith('/delete')) await deleteInquiry(db, inquiryId(req), { spam: req.body.deletion_reason === 'spam', actorId: req.user?.user_id || res.locals.demoUser?.userId || null });
     else if (req.path.endsWith('/notes')) await saveInquiryNotes(db, inquiryId(req), req.body.notes, req.user?.user_id || null);
     else await saveInquiry(db, req.params.id ? inquiryId(req) : null, req.body, { actorId: req.user?.user_id || null });
     if (req.get('X-Requested-With') === 'XMLHttpRequest') return res.json({ ok: true });

@@ -14,7 +14,7 @@ test.before(async () => {
 test.after(() => server.close());
 
 test('public routes render the same three navigation links', async () => {
-  for (const route of ['/', '/about', '/get-involved', '/privacy', '/login', '/signup', '/accept-invitation']) {
+  for (const route of ['/', '/about', '/get-involved', '/privacy', '/signup', '/accept-invitation']) {
     const response = await fetch(base + route);
     assert.equal(response.status, 200, route);
     const html = await response.text();
@@ -25,6 +25,9 @@ test('public routes render the same three navigation links', async () => {
     assert.doesNotMatch(header, /href="\/(?:login|admin|field)"/);
     assert.doesNotMatch(footer, /href="\/login"/);
   }
+  const login = await (await fetch(base + '/login')).text();
+  assert.match(login, /name="email"/); assert.match(login, /name="password"/);
+  assert.doesNotMatch(login, /<nav class="public-nav"/);
 });
 const workspacePaths = ['/profile', '/admin', '/admin/projects', '/admin/projects/water-access', '/admin/statistics', '/admin/users', '/admin/partner-inquiries', '/admin/finances', '/admin/content', '/admin/communications', '/field', '/field/projects', '/field/projects/1', '/field/reporting'];
 test('the local demo admin can sign in, open both workspaces, and log out', async () => {
@@ -56,11 +59,11 @@ test('the local demo admin can sign in, open both workspaces, and log out', asyn
   }
   const dashboard = await (await fetch(base + '/admin', { headers })).text();
   assert.match(dashboard, /Test Tester<\/strong> · Admin/);
-  assert.match(dashboard, />Admin Workspace<\/a>/);
-  assert.match(dashboard, />Field Workspace<\/a>/);
+  assert.match(dashboard, /href="\/admin\/projects"/);
+  assert.match(dashboard, /class="admin-public-link"/);
   assert.match(dashboard, /class="admin-header-actions"[\s\S]*Log Out[\s\S]*class="workspace-heading"/);
   const profile = await (await fetch(base + '/profile', { headers })).text();
-  assert.match(profile, /<dd>Test Tester<\/dd>[\s\S]*<dd>test@test.com<\/dd>[\s\S]*<dd>Admin<\/dd>/);
+  assert.match(profile, /profile-account-summary[\s\S]*test@test.com[\s\S]*Admin/);
   const inquiries = await (await fetch(base + '/admin/partner-inquiries', { headers })).text();
   assert.match(inquiries, /Fictional preview/);
   assert.match(inquiries, /Active Inquiries/);
@@ -110,21 +113,21 @@ test('Planning projects can be saved with a unique name, edited, launched, and d
   assert.doesNotMatch(projectList, /Delete This Planning Project/);
   for (const statusClass of ['project-status-planning', 'project-status-in-progress', 'project-status-completed']) assert.match(projectList, new RegExp(statusClass));
 });
-test('Report Reviews lists projects and retains reviewed reports in the project history', async () => {
+test('Report Reviews queues pending projects and preserves reviewed details outside the queue', async () => {
   const signIn = await fetch(base + '/login', { method: 'POST', body: new URLSearchParams({ email: 'test@test.com', password: 'test123456789' }), redirect: 'manual' });
   const headers = { cookie: signIn.headers.get('set-cookie').split(';')[0] };
   const page = await (await fetch(base + '/admin/report-reviews', { headers })).text();
   assert.match(page, /Sample preview/);
-  assert.match(page, /Reports by project/);
+  assert.match(page, /Projects awaiting review/);
   assert.match(page, /Community Water Access/);
-  assert.match(page, /Community School Roof Repairs/);
+  assert.doesNotMatch(page, /Community School Roof Repairs/);
   assert.doesNotMatch(page, /What work was completed/);
   const emptyProject = await fetch(base + '/dev/projects', { method: 'POST', headers, body: new URLSearchParams({ name: 'Report Review Empty Project' }), redirect: 'manual' });
   const emptyId = emptyProject.headers.get('location').split('/').pop();
   const emptyList = await (await fetch(base + '/admin/report-reviews/projects/' + emptyId, { headers })).text();
-  assert.match(emptyList, /No submitted reports/);
+  assert.match(emptyList, /No reports awaiting review/);
   const approvedList = await (await fetch(base + '/admin/report-reviews/projects/school-roof', { headers })).text();
-  assert.match(approvedList, /Approved/);
+  assert.match(approvedList, /No reports awaiting review/);
   const listUrl = '/admin/report-reviews/projects/water-access';
   const list = await (await fetch(base + listUrl, { headers })).text();
   assert.match(list, /demo-901/);
@@ -138,22 +141,18 @@ test('Report Reviews lists projects and retains reviewed reports in the project 
   assert.match(modal, /name="decision" value="return"/);
   const detail = await (await fetch(base + listUrl + '/reports/demo-901', { headers })).text();
   assert.match(detail, /What work was completed/);
-  const latest = await (await fetch(base + '/dev/projects/water-access/reports/latest', { headers })).text();
-  assert.match(latest, /The second rainwater tank platform was finished/);
+  assert.equal((await fetch(base + '/dev/projects/water-access/reports/latest', { headers })).status,404);
+  const latest = await (await fetch(base + '/dev/projects/school-roof/reports/latest', { headers })).text();
+  assert.match(latest, /Approved/);
   const csrf = detail.match(/name="csrf" value="([a-f0-9]+)"/)[1];
   const returned = await fetch(base + '/admin/report-reviews/demo-901', { method: 'POST', headers, body: new URLSearchParams({ csrf, project_id: 'water-access', decision: 'return', review_notes: 'Please add the date the water point reopened.' }), redirect: 'manual' });
   assert.equal(returned.status, 303);
   assert.equal(returned.headers.get('location'), listUrl + '?reviewed=returned');
   const updated = await (await fetch(base + returned.headers.get('location'), { headers })).text();
   assert.match(updated, /Report returned with your note/);
-  assert.match(updated, /demo-901/);
-  assert.match(updated, /Returned/);
-  const reviewedDetail = await (await fetch(base + listUrl + '/reports/demo-901', { headers })).text();
-  assert.match(reviewedDetail, /Please add the date the water point reopened/);
-  assert.doesNotMatch(reviewedDetail, /Approve report/);
-  const reviewedModal = await (await fetch(base + listUrl + '/reports/demo-901?modal=1', { headers })).text();
-  assert.match(reviewedModal, /Please add the date the water point reopened/);
-  assert.doesNotMatch(reviewedModal, /Approve report/);
+  assert.doesNotMatch(updated, /data-report-id="demo-901"/);
+  assert.equal((await fetch(base + listUrl + '/reports/demo-901', { headers })).status,404);
+  assert.equal((await fetch(base + listUrl + '/reports/demo-901?modal=1', { headers })).status,404);
   assert.equal((await fetch(base + '/admin/report-reviews/projects/learning-centre/reports/demo-901', { headers })).status, 404);
   const workerApp = await (await fetch(base + '/field/reporting', { headers })).text();
   assert.match(workerApp, /Please add the date the water point reopened/);
@@ -182,21 +181,18 @@ test('brand uses the configured CDN and falls back to local assets', async () =>
   assert.match(await ejs.renderFile(template, { assetCdnUrl: 'https://cdn.example.test' }), /src="https:\/\/cdn\.example\.test\/images\/srca-sunrise-mark.png"/);
 });
 test('workspace templates render with their locked navigation', async () => {
-  const cases = [
-    ['partials/admin-start', '/admin/projects', ['Projects', 'Statistics', 'Report Reviews', 'User Management', 'Partner Inquiries', 'Edit Page', 'Communications', 'My Profile']],
-    ['admin/users', '/admin/users'],
-    ['admin/partner-inquiries', '/admin/partner-inquiries'], ['admin/edit-page', '/admin/content'], ['admin/communications', '/admin/communications'],
-    ['field/home', '/field'], ['field/project-detail', '/field/projects/1'], ['field/reporting', '/field/reporting'], ['auth/profile', '/profile']
-  ];
-  for (const [template, route, labels] of cases) {
-    const html = await ejs.renderFile(path.join(__dirname, '../views', `${template}.ejs`), { title: 'Test', path: route, roles: ROLES });
-    if (template === 'field/home') {
+  const signIn = await fetch(base + '/login', { method: 'POST', body: new URLSearchParams({ email: 'test@test.com', password: 'test123456789' }), redirect: 'manual' });
+  const headers = { cookie: signIn.headers.get('set-cookie').split(';')[0] };
+  for (const route of ['/admin/projects','/admin/users','/admin/partner-inquiries','/admin/content','/field','/field/projects/1','/field/reporting','/profile']) {
+    const response = await fetch(base + route, { headers }); assert.equal(response.status, 200, route);
+    const html = await response.text();
+    if (route === '/field') {
       assert.match(html, /<nav class="field-project-tabs" aria-label="Project status">/);
     }
     if (route.startsWith('/field')) assert.doesNotMatch(html, /aria-label="Field navigation"/);
-    if (labels) {
+    if (route === '/admin/projects') {
       const nav = html.match(/<nav aria-label="Admin navigation"[\s\S]*?<\/nav>/)[0];
-      assert.deepEqual([...nav.matchAll(/<a [^>]+>([^<]+)<\/a>/g)].map(x => x[1]), labels);
+      assert.deepEqual([...nav.matchAll(/<a [^>]+>([^<]+)<\/a>/g)].map(x => x[1]), ['Projects','Statistics','Report Reviews','User Management','Partner Inquiries','Edit Page','My Profile']);
     }
   }
 });

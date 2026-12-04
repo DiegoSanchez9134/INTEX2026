@@ -7,6 +7,7 @@ const { getUserDirectory, STATUSES } = require('../services/user-directory');
 const { UserError, rolesAndUser, saveUser, deleteUser } = require('../services/user-management');
 const { getUserProjects, updateUserProjects } = require('../services/user-projects');
 const { actorHasPermission } = require('../services/access-control');
+const productionAccounts = require('../services/production-accounts');
 
 // Production uses the verified session identity and database-backed Manage access permission.
 function createUserRouter({ authorize, context }) {
@@ -60,6 +61,13 @@ function createUserRouter({ authorize, context }) {
   });
   // Handle access requests and worker invitations before managing existing users.
   router.post('/admin/users/:id/approve', validCsrf, async (req, res, next) => {
+    if (res.locals.productionAuth) {
+      try {
+        const { db, actor } = context(req);
+        if (!await productionAccounts.reviewAccessRequest(db, idFrom(req), actor.id, Number(req.body.role_id), true)) return res.sendStatus(404);
+        return req.xhr ? res.json({ ok: true }) : res.redirect(303, `/admin/users/${idFrom(req)}`);
+      } catch (error) { return reportError(error, res, next); }
+    }
     const db = res.locals.localDemo && localAdminDatabase(req.app);
     if (!db || !res.locals.demoUser) return res.sendStatus(503);
     try {
@@ -72,7 +80,13 @@ function createUserRouter({ authorize, context }) {
     } catch (error) { return reportError(error, res, next); }
   });
   router.post('/admin/users/:id/reject', enabled, validCsrf, async (req, res, next) => {
-    if (res.locals.productionAuth) return res.sendStatus(404);
+    if (res.locals.productionAuth) {
+      try {
+        const { db, actor } = context(req);
+        if (!await productionAccounts.reviewAccessRequest(db, idFrom(req), actor.id, null, false)) return res.sendStatus(404);
+        return req.xhr ? res.json({ ok: true }) : res.redirect(303, '/admin/users?tab=requests');
+      } catch (error) { return reportError(error, res, next); }
+    }
     try {
       const { db, actor } = context(req);
       if (!await actorHasPermission(db, actor, 'Manage access')) return res.sendStatus(403);
@@ -94,19 +108,23 @@ function createUserRouter({ authorize, context }) {
     } catch (error) { return reportError(error, res, next); }
   });
   router.post('/admin/users/:id/worker-invite', enabled, validCsrf, async (req, res, next) => {
-    if (!res.locals.localDemo || !res.locals.demoUser) return res.sendStatus(404);
+    if (!res.locals.productionAuth && (!res.locals.localDemo || !res.locals.demoUser)) return res.sendStatus(404);
     try {
       const { db, actor } = context(req);
       const id = idFrom(req);
-      const invite = await createWorkerInvitation(db, id, res.locals.demoUser.userId || actor.id);
+      const invite = res.locals.productionAuth ? await productionAccounts.createSetupInvitation(db, id, actor.id)
+        : await createWorkerInvitation(db, id, res.locals.demoUser.userId || actor.id);
       const ajax = req.xhr;
       if (!invite) {
         const message = 'This account is not eligible for password setup.';
         return ajax ? res.status(409).json({ error: message }) : showForm(req, res, next, 'view', 409, message);
       }
 
-      const url = new URL('/accept-invitation', `http://localhost:${req.socket.localPort}`);
-      url.searchParams.set('token', invite.token);
+      const url = new URL('/accept-invitation', res.locals.productionAuth ? req.app.locals.productionAuthService.origin : `http://localhost:${req.socket.localPort}`);
+      // Fragments never reach ALB/nginx access logs. The setup page exchanges
+      // the fragment through a same-origin, CSRF-protected POST body.
+      if (res.locals.productionAuth) url.hash = 'token=' + invite.token;
+      else url.searchParams.set('token', invite.token);
       res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
       if (ajax) return res.json({ url: url.href });
       return showForm(req, res, next, 'view', 200, null, null, url.href);
@@ -121,9 +139,10 @@ function createUserRouter({ authorize, context }) {
       if (id && await db('access_request').where({ user_id: id }).first('user_id')) return res.redirect(303, `/admin/users/requests/${id}`);
       const projectData = mode === 'view' ? await getUserProjects(db, id, roles.filter(role => user.roles.includes(role.role_id)).map(role => role.role_name)) : null;
       const canEditProjects = Boolean(projectData && actor && await actorHasPermission(db, actor, 'Manage assignments'));
-      const workerInvite = mode === 'view' && Boolean(actor && res.locals.localDemo && res.locals.demoUser)
-        && await db.schema.withSchema('public').hasTable('local_admin_credential')
-        && Boolean(await canInviteWorker(db, id));
+      const workerInvite = res.locals.productionAuth
+        ? mode === 'view' && ['Active', 'Invited'].includes(user.account_status) && user.roles.length > 0 && !await db('account_password').where({ user_id: id }).first()
+        : mode === 'view' && Boolean(actor && res.locals.localDemo && res.locals.demoUser)
+          && await db.schema.withSchema('public').hasTable('local_admin_credential') && Boolean(await canInviteWorker(db, id));
       let values = user;
       if (input) values = {
         ...user,
@@ -185,7 +204,7 @@ function createUserRouter({ authorize, context }) {
 function resDb(req) { return req.res.locals.productionAuth ? req.app.locals.db : req.app.locals.localUserDirectoryDb; }
 const localRouter = createUserRouter({
   authorize: requireWorkspaceAccess,
-  context: req => ({ db: resDb(req), actor: req.user ? { id: req.user.user_id, source: 'verified' } : req.session?.adminUserId ? { id: req.session.adminUserId, source: 'verified' } : req.app.locals.localUserActorId ? { id: req.app.locals.localUserActorId, source: 'demo' } : null })
+  context: req => ({ db: resDb(req), actor: req.user ? { id: req.user.user_id, source: 'verified', production: true } : req.session?.adminUserId ? { id: req.session.adminUserId, source: 'verified' } : req.app.locals.localUserActorId ? { id: req.app.locals.localUserActorId, source: 'demo' } : null })
 });
 module.exports = localRouter;
 module.exports.createUserRouter = createUserRouter;

@@ -3,17 +3,19 @@
 <main id="main" class="auth-page">
   <div class="auth-card">
     <h1>Set up your account</h1>
-    <% if (worker) { %>
-      <p>Set a password for <strong><%= worker.email %></strong>.</p>
+    <% const productionSetup = typeof productionAuth !== 'undefined' && productionAuth; %>
+    <% if (worker || productionSetup) { %>
+      <p data-setup-status><%= worker ? 'Set a password for this account.' : 'Open the private setup link from your administrator. JavaScript is required to read the private link.' %></p>
+      <p><strong data-setup-email><%= worker?.email || '' %></strong></p>
       <% if (error) { %><p class="form-status" role="alert"><%= error %></p><% } %>
-      <form class="auth-form" method="post" action="/accept-invitation">
-        <input type="hidden" name="token" value="<%= token %>">
+      <form class="auth-form" method="post" action="/accept-invitation" <%= productionSetup ? 'data-production-setup' : '' %> <%= worker ? '' : 'hidden' %>><% if (typeof productionAuth !== 'undefined' && productionAuth) { %><input type="hidden" name="auth_csrf" value="<%= authCsrf %>"><% } %>
+        <input type="hidden" name="token" value="<%= token || '' %>">
         <fieldset>
-          <label for="worker-password">Password (at least 12 characters)</label>
-          <input id="worker-password" name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
+          <label for="worker-password">Password (at least <%= typeof productionMode !== 'undefined' && productionMode ? 15 : 12 %> characters)</label>
+          <input id="worker-password" name="password" type="password" autocomplete="new-password" minlength="<%= typeof productionMode !== 'undefined' && productionMode ? 15 : 12 %>" maxlength="128" required>
           <label for="worker-confirm">Confirm password</label>
-          <input id="worker-confirm" name="confirmPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
-          <button class="button gold" type="submit">Set password and sign in</button>
+          <input id="worker-confirm" name="confirmPassword" type="password" autocomplete="new-password" minlength="<%= typeof productionMode !== 'undefined' && productionMode ? 15 : 12 %>" maxlength="128" required>
+          <button class="button gold" type="submit">Set password</button>
         </fieldset>
       </form>
     <% } else { %>
@@ -22,4 +24,5 @@
     <% } %>
   </div>
 </main>
+<% if (productionSetup) { %><script src="/js/account-setup.js" defer></script><% } %>
 <%- include('../partials/footer') %>

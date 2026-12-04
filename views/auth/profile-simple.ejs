@@ -6,11 +6,11 @@
   <% if (profileMessage) { %><p role="status"><%= profileMessage %></p><% } %>
   <% if (profileError) { %><p role="alert"><%= profileError %></p><% } %>
   <p><%= current.email %></p>
-  <form class="auth-form" method="post" action="<%= path === '/field/profile' ? '/field/profile' : '/profile' %>">
+  <form class="auth-form" method="post" action="<%= path === '/field/profile' ? '/field/profile' : '/profile' %>"><% if (typeof productionAuth !== 'undefined' && productionAuth) { %><input type="hidden" name="auth_csrf" value="<%= authCsrf %>"><% } %>
     <label for="email">Email</label><input id="email" name="email" type="email" value="<%= current.email %>" required>
     <label for="current-password">Current password</label><input id="current-password" name="currentPassword" type="password" required>
-    <label for="new-password">New password (optional)</label><input id="new-password" name="newPassword" type="password" minlength="12" maxlength="128">
-    <label for="confirm-password">Confirm new password</label><input id="confirm-password" name="confirmPassword" type="password" minlength="12" maxlength="128">
+    <label for="new-password">New password (optional)</label><input id="new-password" name="newPassword" type="password" minlength="<%= typeof productionMode !== 'undefined' && productionMode ? 15 : 12 %>" maxlength="128">
+    <label for="confirm-password">Confirm new password</label><input id="confirm-password" name="confirmPassword" type="password" minlength="<%= typeof productionMode !== 'undefined' && productionMode ? 15 : 12 %>" maxlength="128">
     <button class="button gold" type="submit">Save changes</button>
   </form>
   <p><a href="<%= fieldUser ? '/field' : '/my-projects' %>">Back to my projects</a></p>

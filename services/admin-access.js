@@ -142,7 +142,6 @@ async function requestAdmin(db, { password, requested_role, ...account }) {
 function pendingRequests(db) {
   return db('public.user_account as account')
     .join('public.access_request as request', 'request.user_id', 'account.user_id')
-    .join('public.local_admin_credential as credential', 'credential.user_id', 'account.user_id')
     .where('account.account_status', 'Invited')
     .orderBy('account.created_at')
     .select('account.user_id', 'account.first_name', 'account.last_name', 'account.email', 'request.requested_role', 'request.requested_at');

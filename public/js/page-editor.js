@@ -252,7 +252,7 @@ if (editor) {
           try {
             const response = await fetch('/admin/content/photos', {
               method: 'POST',
-              headers: { 'Content-Type': file.type },
+              headers: { 'X-Auth-CSRF': document.querySelector('meta[name="auth-csrf"]')?.content || '', 'Content-Type': file.type },
               body: file,
               redirect: 'error'
             });
@@ -388,14 +388,14 @@ if (editor) {
     try {
       const response = await fetch('/admin/content/publish', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'X-Auth-CSRF': document.querySelector('meta[name="auth-csrf"]')?.content || '', 'Content-Type': 'application/json' },
         body: JSON.stringify(draft),
         redirect: 'error'
       });
       if (!response.ok) throw new Error('Publish failed');
       draft = {};
       rememberDraft();
-      status.textContent = 'Changes published to the local website.';
+      status.textContent = 'Changes published to the website.';
       frame.src = pages[page.value].url;
     } catch {
       status.textContent = 'The changes could not be published. Your draft is still available.';

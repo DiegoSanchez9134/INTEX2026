@@ -15,7 +15,7 @@ if (emailEditor) {
       const response = await fetch('/admin/content/publish', {
         method: 'POST',
         credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'X-Auth-CSRF': document.querySelector('meta[name="auth-csrf"]')?.content || '', 'Content-Type': 'application/json' },
         body: JSON.stringify({
           involved: {
             'email-subject': values.get('subject'),

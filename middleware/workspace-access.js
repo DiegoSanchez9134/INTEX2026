@@ -5,11 +5,14 @@ module.exports = function workspaceAccess(req, res, next) {
 
   if (res.locals.productionAuth) {
     if (!req.user) return res.redirect('/login');
-    const path = req.originalUrl.split('?')[0].toLowerCase().replace(/\/$/, '');
+    // Match Express's decoded, case-insensitive parameter paths as well.
+    let path;
+    try { path = decodeURIComponent(req.originalUrl.split('?')[0]).toLowerCase().replace(/\/+$/, ''); }
+    catch { return res.sendStatus(400); }
     const permissions = req.user.permissions;
     const allowed = permission => permissions.includes(permission) ? next() : accessDenied(req, res);
     if (path.startsWith('/dev/')) return res.sendStatus(404);
-    if (/^\/(?:field\/)?profile$/.test(path)) return req.method === 'GET' ? next() : res.sendStatus(404);
+    if (/^\/(?:field\/)?profile$/.test(path)) return next();
     if (/^\/my-projects(?:\/|$)/.test(path)) return allowed('View assigned projects');
     if (/^\/field(?:\/|$)/.test(path)) {
       if (/^\/field\/reporting\/\d+\/(?:edit|update|delete)$/.test(path) && !permissions.includes('Edit own drafts')) return accessDenied(req, res);
@@ -18,6 +21,13 @@ module.exports = function workspaceAccess(req, res, next) {
     if (/^\/admin\/(?:report-reviews|field-reports)(?:\/|$)/.test(path) || /^\/admin\/projects\/\d+\/reports\/latest$/.test(path)) return allowed('Review reports');
     if (/^\/admin\/users(?:\/|$)/.test(path)) return allowed('Manage access');
     if (/^\/admin\/partner-inquiries(?:\/|$)/.test(path)) return allowed('Manage inquiries');
+    if (/^\/admin\/content(?:\/|$)/.test(path)) return allowed('Publish website content');
+    if (/^\/admin\/child-consent-forms$/.test(path)) return allowed('Review reports');
+    if (/^\/admin\/projects(?:\/|$)/.test(path) && (req.method !== 'GET' && req.method !== 'HEAD' || /\/(?:new|edit)$/.test(path))) {
+      if (!permissions.includes('Manage assignments')) return accessDenied(req, res);
+      return allowed('Manage projects');
+    }
+    if (/^\/admin\/(?:communications|finances)$/.test(path)) return allowed('Access admin workspace');
     if (req.method === 'GET' && (path === '/admin' || path === '/admin/statistics' || /^\/admin\/projects(?:\/\d+)?$/.test(path))) return allowed('Access admin workspace');
     // Other adapters contain local previews or mutations without production checks.
     return res.sendStatus(404);

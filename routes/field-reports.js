@@ -11,7 +11,11 @@ const { createPhotoStorage } = require('../services/photo-storage');
 const { fieldOfflineScope } = require('../services/field-offline-scope');
 const router = express.Router();
 router.use((req, res, next) => {
-  if (res.locals.productionMode && (/^\/dev(?:\/|$)/i.test(req.path) || /^\/field\/reporting\/(?:sync|offline-config)(?:\/|$)/i.test(req.path))) return res.sendStatus(404);
+  if (res.locals.productionMode && (/^\/dev(?:\/|$)/i.test(req.path) || !req.app.locals.fieldOfflineEnabled && /^\/field\/reporting\/(?:sync|offline-config)(?:\/|$)/i.test(req.path))) return res.sendStatus(404);
+  return next();
+});
+router.use('/field/reporting/sync', (req, res, next) => {
+  if (res.locals.productionAuth && (!req.user || req.get('X-Offline-Scope') !== fieldOfflineScope(req))) return res.status(403).json({ error: 'Sign in to the account that saved these reports before syncing.' });
   return next();
 });
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024, files: 10, fields: 30, fieldSize: 16384, parts: 40 } }).fields([{ name: 'photos', maxCount: 10 }, { name: 'consent_files', maxCount: 10 }]);
@@ -248,11 +252,11 @@ router.get('/field/reporting/sync/snapshot',requireWorkspaceAccess,available,asy
     if(typeof after !== 'string' || !/^\d{1,10}$/.test(after) || Number(after)>2147483647) throw new reports.ReportError('Invalid sync cursor.');
     const rows=await db('field_report as r').join('field_report_detail as d','d.report_id','r.report_id').where('r.user_id',actor.id).where('r.report_id','>',Number(after)).orderBy('r.report_id').limit(51).select('r.report_id');
     const more=rows.length>50; const page=rows.slice(0,50); const records=await Promise.all(page.map(row=>reports.getReport(db,actor,row.report_id)));
-    return res.json({scope:'local-demo',version:5,currencyCode:'SBD',projects:Number(after)===0 ? await reports.projects(db,actor) : [],reports:records,next:more ? page.at(-1).report_id : null});
+    return res.json({scope:res.locals.productionAuth ? fieldOfflineScope(req) : 'local-demo',version:5,currencyCode:'SBD',projects:Number(after)===0 ? await reports.projects(db,actor) : [],reports:records,next:more ? page.at(-1).report_id : null});
   } catch(error) { return syncError(error,res); }
 });
 router.post('/field/reporting/sync/start',requireWorkspaceAccess,available,express.json({limit:'64kb'}),validSyncToken,async(req,res)=>{
-  try {const {db,actor}=context(req);return res.json(await sync.start(db,actor,req.body));} catch(error){return syncError(error,res);}
+  try {const {db,actor}=context(req);return res.json(await sync.start(db,actor,req.body,{requireEditPermission:Boolean(res.locals.productionAuth)}));} catch(error){return syncError(error,res);}
 });
 router.get('/field/reporting/sync/:operationId',requireWorkspaceAccess,available,async(req,res)=>{
   try {const {db,actor}=context(req);return res.json(await sync.status(db,actor,req.params.operationId));} catch(error){return syncError(error,res);}
@@ -264,9 +268,9 @@ router.delete('/field/reporting/sync/:operationId',requireWorkspaceAccess,availa
   try {const {db,actor}=context(req);return res.json(await sync.cancel(db,actor,req.params.operationId));} catch(error){return syncError(error,res);}
 });
 router.post('/field/reporting/sync/:operationId/finish',requireWorkspaceAccess,available,express.json({limit:'4kb'}),validSyncToken,async(req,res)=>{
-  try {const {db,actor}=context(req);const result=await sync.finish(db,actor,req.params.operationId,req.body,{storage:req.app.locals.photoStorage});return res.status(result.conflict?409:200).json(result);} catch(error){return syncError(error,res);}
+  try {const {db,actor}=context(req);const result=await sync.finish(db,actor,req.params.operationId,req.body,{storage:req.app.locals.photoStorage,requireEditPermission:Boolean(res.locals.productionAuth)});return res.status(result.conflict?409:200).json(result);} catch(error){return syncError(error,res);}
 });
-router.get('/field/reporting/offline-config',requireWorkspaceAccess,available,async (req,res,next)=>{ try { const {db,actor}=context(req); const [projects, summaries] = await Promise.all([reports.projects(db,actor), reports.listReports(db,actor)]); const records = await Promise.all(summaries.map(row => reports.getReport(db,actor,row.report_id))); return res.json({scope:'local-demo',version:5,currencyCode:'SBD',projects,reports:records}); } catch(error) { return fail(error,res,next); } });
+router.get('/field/reporting/offline-config',requireWorkspaceAccess,available,async (req,res,next)=>{ try { const {db,actor}=context(req); const [projects, summaries] = await Promise.all([reports.projects(db,actor), reports.listReports(db,actor)]); const records = await Promise.all(summaries.map(row => reports.getReport(db,actor,row.report_id))); return res.json({scope:res.locals.productionAuth ? fieldOfflineScope(req) : 'local-demo',version:5,currencyCode:'SBD',projects,reports:records}); } catch(error) { return fail(error,res,next); } });
 router.get('/field/reporting/new',requireWorkspaceAccess,available,(req,res,next)=>form(req,res,next));
 router.get('/field/reporting/:id/edit',requireWorkspaceAccess,available,(req,res,next)=>form(req,res,next));
 // Online photo submissions also use the sync protocol so retries are safe.
@@ -311,7 +315,7 @@ router.post(['/field/reporting','/field/reporting/:id/update'],requireWorkspaceA
       const files=Object.values(req.files || {}).flat();
       const operationId=req.body.operation_id;
       const previous=typeof operationId==='string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(operationId) && await db('field_sync_operation').where({operation_id:operationId,actor_id:actor.id,actor_source:actor.source}).first('operation_id');
-      if (previous || files.some(file=>file.fieldname==='photos')) await saveOnlineWithPhotos(db,actor,id,req.body,files,req.app.locals.photoStorage);
+      if (res.locals.productionAuth || previous || files.some(file=>file.fieldname==='photos')) await saveOnlineWithPhotos(db,actor,id,req.body,files,req.app.locals.photoStorage);
       else await reports.saveReport(db,actor,id,req.body,files,{storage:req.app.locals.photoStorage});
       const project = String(req.body.return_project || '');
       return res.redirect(303, /^[1-9]\d{0,9}$/.test(project) && project === String(req.body.project_id) ? `/field/projects/${project}?saved=1` : '/field/reporting?saved=1');
@@ -342,7 +346,7 @@ router.get(['/field/reporting/:id/attachments/:attachment','/admin/field-reports
       const photoId=parseId(req.params.attachment.slice(1));
       const photo=await db('photo as p').join('media_asset as m','m.media_id','p.media_id').where({'p.report_id':id,'p.photo_id':photoId}).first('m.storage_key');
       if(!photo || !await reports.privateAttachmentAccess(db,actor,id,'photo')) throw new reports.ReportError('This attachment could not be found.',404);
-      const {url}=await (req.app.locals.photoStorage || createPhotoStorage()).signedLink(photo.storage_key,id);
+      const {url}=await (req.app.locals.photoStorage || createPhotoStorage()).signedLink(photo.storage_key, photo.storage_key.split('/')[1]);
       return res.set('Cache-Control','private, no-store').redirect(303,url);
     }
     const attachmentId=parseId(req.params.attachment); const file=await db('field_report_attachment').where({report_id:id,attachment_id:attachmentId}).first('kind','content_type'); if(!file || !await reports.privateAttachmentAccess(db,actor,id,file.kind)) throw new reports.ReportError('This attachment could not be found.',404); const content=await db('field_report_attachment').where({report_id:id,attachment_id:attachmentId}).first('content'); if(!content) throw new reports.ReportError('This attachment could not be found.',404); return res.set({'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Content-Disposition':'attachment'}).type(file.content_type).send(content.content);

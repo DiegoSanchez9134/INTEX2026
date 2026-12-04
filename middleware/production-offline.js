@@ -2,6 +2,7 @@ const { posix } = require('node:path');
 // Retire any worker registered by the unscoped local-demo reporting client.
 module.exports = function productionOffline(req, res, next) {
   if (req.app.get('env') !== 'production') return next();
+  if (req.app.locals.fieldOfflineEnabled) return next();
   let path;
   try { path = posix.normalize(decodeURIComponent(req.path)).toLowerCase(); }
   catch { return res.sendStatus(400); }

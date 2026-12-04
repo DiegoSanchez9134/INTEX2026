@@ -35,7 +35,7 @@
   <p class="field-project-meta">No members assigned.</p>
 <% } %>
 <div id="project-reporting" data-project-id="<%= item.id %>">
-  <% const showSync = typeof productionMode === 'undefined' || !productionMode; %>
+  <% const showSync = typeof fieldOfflineEnabled === 'undefined' || fieldOfflineEnabled; %>
   <% if (typeof reportingAvailable !== 'undefined' && reportingAvailable) { %>
     <% if (mayCreateReport || showSync) { %>
       <div class="sync-controls project-report-actions field-project-report-actions">

@@ -199,21 +199,31 @@ async function saveReport(db, actor, id, body, files, options = {}) {
     if (data.child_consent_obtained && ![...kept,...prepared].some(f => f.kind === 'child_consent')) throw new ReportError('Please upload the child consent form in addition to any photos.');
     if (!data.child_consent_obtained && [...kept,...prepared].some(f => f.kind === 'child_consent')) throw new ReportError('Select Obtained Child Consent Form or remove the consent document.');
     const { project_id, beneficiary_count, expense_items, ...detail } = data;
-    if (id) {
+    if (id && existing.report_status !== 'Returned') {
       await trx('field_report').where('report_id',id).update({ beneficiary_count, report_status:'Submitted', submitted_at: trx.fn.now(), updated_at: trx.fn.now() });
       await trx('field_report_detail').where('report_id',id).update(detail);
       await trx('field_report_edit').insert({report_id:id, edited_by:actor.source === 'verified' ? actor.id : null, actor_source:actor.source});
       if (attachmentIds.length) await trx('field_report_attachment').where('report_id',id).whereIn('attachment_id',attachmentIds).delete();
       await fieldPhotos.removePhotos(trx,id,photoIds);
     } else {
-      const version = await reportingVersion(trx, project_id);
+      const previousId = existing?.report_status === 'Returned' ? id : null;
+      if (previousId && await trx('field_report').where({ previous_report_id: previousId }).first('report_id')) throw new ReportError('This returned report already has a revision. Open the latest report.', 409);
+      const version = previousId ? { form_version_id: existing.form_version_id } : await reportingVersion(trx, project_id);
       if (options.reservedReportId) {
-        const result = await trx.raw("INSERT INTO field_report (report_id, project_id, user_id, form_version_id, beneficiary_count, report_status, submitted_at) OVERRIDING SYSTEM VALUE VALUES (?, ?, ?, ?, ?, 'Submitted', CURRENT_TIMESTAMP) RETURNING report_id", [options.reservedReportId,project_id,actor.id,version.form_version_id,beneficiary_count]);
+        const result = await trx.raw("INSERT INTO field_report (report_id, project_id, user_id, form_version_id, beneficiary_count, previous_report_id, report_status, submitted_at) OVERRIDING SYSTEM VALUE VALUES (?, ?, ?, ?, ?, ?, 'Submitted', CURRENT_TIMESTAMP) RETURNING report_id", [options.reservedReportId,project_id,actor.id,version.form_version_id,beneficiary_count,previousId]);
         id = result.rows[0].report_id;
       } else {
-        id = (await trx('field_report').insert({project_id,user_id:actor.id,form_version_id:version.form_version_id,beneficiary_count,report_status:'Submitted',submitted_at:trx.fn.now()}).returning('report_id'))[0].report_id;
+        id = (await trx('field_report').insert({project_id,user_id:actor.id,form_version_id:version.form_version_id,previous_report_id:previousId,beneficiary_count,report_status:'Submitted',submitted_at:trx.fn.now()}).returning('report_id'))[0].report_id;
       }
       await trx('field_report_detail').insert({report_id:id,...detail,created_by_verified:actor.source === 'verified'});
+      if (previousId) {
+        const consent = await trx('field_report_attachment').where({ report_id: previousId }).whereNotIn('attachment_id', attachmentIds).select('kind','file_name','content_type','content');
+        if (consent.length) await trx('field_report_attachment').insert(consent.map(file => ({ ...file, report_id: id })));
+        // Historical and revised rows may reference the same immutable S3 asset.
+        // Cleanup checks all live photo references before removing any object.
+        const photos = await trx('photo').where({ report_id: previousId }).whereNotIn('photo_id', photoIds).select('media_id');
+        if (photos.length) await trx('photo').insert(photos.map(photo => ({ ...photo, report_id: id })));
+      }
     }
     await trx('field_report_expense').where('report_id', id).delete();
     if (expense_items.length) await trx('field_report_expense').insert(expense_items.map((item, position) => ({report_id:id, item_name:item.name, amount:item.amount, position})));
@@ -230,7 +240,7 @@ async function deleteReport(db, actor, id, version) {
   return db.transaction(async trx => {
     const row = await trx('field_report as r').join('field_report_detail as d','d.report_id','r.report_id').select('r.*').where({'r.report_id':id,'r.user_id':actor.id}).forUpdate().first();
     if (!row) throw new ReportError('This report could not be found.',404);
-    if (!['Submitted','Returned'].includes(row.report_status) || String(row.updated_at.getTime()) !== version) throw new ReportError('This report changed or can no longer be deleted. Reload the page.',409);
+    if (row.report_status !== 'Submitted' || String(row.updated_at.getTime()) !== version) throw new ReportError('Only unreviewed submissions can be deleted. Reload the page.',409);
     const photos=await fieldPhotos.listPhotos(trx,id);
     await fieldPhotos.removePhotos(trx,id,photos.map(photo => photo.photo_id));
     await trx('field_report_detail').where('report_id',id).delete();
