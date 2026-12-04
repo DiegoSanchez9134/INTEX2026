@@ -120,10 +120,46 @@ test('production admin, public, and worker connections persist with runtime gran
       assert.ok(await db('account_password').where({user_id:userId}).first());assert.equal(await db('local_admin_credential').where({user_id:userId}).first(),undefined);await login(a,'invite@connections.test');
       response=await post(a,'/admin/users',admin,{csrf,first_name:'Expired',last_name:'User',email:'expired@connections.test',roles:String(role.role_id)});const expiredPath=response.headers.get('location').split('?')[0];
       await post(a,`${expiredPath}/worker-invite`,admin,{csrf});const expired=await db('account_setup_token').where({user_id:Number(expiredPath.split('/').at(-1))}).first();await db('account_setup_token').where({token_hash:expired.token_hash}).update({expires_at:new Date(0)});
-      // Approval of an old request leaves it Invited until production setup finishes.
-      const [applicant]=await db('user_account').insert({email:'request@connections.test',first_name:'Access',last_name:'Request'}).returning('user_id');await db('access_request').insert({user_id:applicant.user_id,requested_role:'Worker'});
+      const signup = await request(a, '/signup');
+      assert.equal(signup.status, 200);
+      const signupHtml = await signup.text();
+      assert.doesNotMatch(signupHtml, /name="password"/);
+      const applicantSession = { cookie: cookie(signup) };
+      const application = {
+        auth_csrf: token(signupHtml, 'auth_csrf'), first_name: 'Access', last_name: 'Request',
+        email: 'REQUEST@connections.test', requested_role: 'Worker',
+      };
+      assert.equal((await post(a, '/signup', applicantSession, { ...application, auth_csrf: '' })).status, 403);
+      const wrongOrigin = await request(a, '/signup', applicantSession, {
+        method: 'POST', headers: { Origin: 'https://untrusted.example.test' }, body: new URLSearchParams(application),
+      });
+      assert.equal(wrongOrigin.status, 403);
+      assert.equal((await post(a, '/signup', applicantSession, { ...application, requested_role: 'Unsupported' })).status, 422);
+      const sent = await post(a, '/signup', applicantSession, application);
+      assert.equal(sent.status, 303, await sent.clone().text());
+      assert.match(await page(a, sent.headers.get('location'), applicantSession), /administrator will email you a link/);
+      assert.equal((await post(a, '/signup', applicantSession, application)).status, 303);
+      const applicants = await db('user_account').where({email:'request@connections.test'});
+      assert.equal(applicants.length, 1);
+      const applicant = applicants[0];
+      assert.equal((await db('access_request').where({ user_id: applicant.user_id })).length, 1);
+      assert.equal(await db('user_role').where({ user_id: applicant.user_id }).first(), undefined);
+      assert.match(await page(a, '/admin/users?tab=requests', admin), /request@connections.test/);
       assert.equal((await post(a,`/admin/users/${applicant.user_id}/approve`,admin,{csrf,role_id:String(role.role_id)})).status,303);
-      assert.equal((await db('user_account').where({user_id:applicant.user_id}).first()).account_status,'Invited');assert.equal(await db('account_password').where({user_id:applicant.user_id}).first(),undefined);
+      assert.equal((await db('user_account').where({user_id:applicant.user_id}).first()).account_status,'Invited');
+      assert.equal(await db('account_password').where({user_id:applicant.user_id}).first(),undefined);
+      const invite = await post(a, `/admin/users/${applicant.user_id}/worker-invite`, admin, { csrf });
+      assert.equal(invite.status, 200);
+      const inviteUrl = new URL((await invite.text()).match(/value="(https:\/\/[^" ]+accept-invitation#token=[a-f0-9]+)"/)[1]);
+      const inviteToken = new URLSearchParams(inviteUrl.hash.slice(1)).get('token');
+      const setupPage = await request(a, '/accept-invitation');
+      const setupSession = { cookie: cookie(setupPage) };
+      const setupValues = { auth_csrf: token(await setupPage.text(), 'auth_csrf'), token: inviteToken, password, confirmPassword: password };
+      assert.equal((await post(a, '/accept-invitation', setupSession, setupValues)).status, 303);
+      assert.equal((await post(a, '/accept-invitation', setupSession, setupValues)).status, 410);
+      const activated = await login(a, 'request@connections.test');
+      assert.equal((await request(a, '/field', activated)).status, 200);
+      assert.equal((await request(a, '/admin', activated)).status, 403);
       const [rejected]=await db('user_account').insert({email:'reject@connections.test'}).returning('user_id');await db('access_request').insert({user_id:rejected.user_id});assert.equal((await post(a,`/admin/users/${rejected.user_id}/reject`,admin,{csrf})).status,303);assert.equal((await db('user_account').where({user_id:rejected.user_id}).first()).account_status,'Deactivated');
       // Exercise real expiration with a token whose plaintext is known to the test.
       const plain='e'.repeat(64);await db('account_setup_token').where({token_hash:expired.token_hash}).update({token_hash:createHash('sha256').update(plain).digest('hex')});assert.equal((await post(b,'/accept-invitation/inspect',setupWho,{auth_csrf:setupCsrf,token:plain})).status,410);

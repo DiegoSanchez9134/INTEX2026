@@ -83,14 +83,16 @@ test('production sign-in, shared sessions and worker/reviewer reports', { skip: 
       assert.equal((await fetch(a + '/login')).status, 400);
       const disabled = await start({ ...authEnv, SESSION_SECRET: '' });
       assert.equal((await get(disabled, '/')).status, 200);
-      for (const path of ['/login', '/field', '/admin']) assert.equal((await get(disabled, path)).status, 503);
+      for (const path of ['/login', '/signup', '/field', '/admin']) assert.equal((await get(disabled, path)).status, 503);
       assert.equal((await post(disabled, '/login', null, {})).status, 503);
       assert.equal((await get(a, '/field')).headers.get('location'), '/login');
       assert.equal((await post(a, '/login', null, { email: 'worker@example.test', password })).status, 403);
       const form = await get(a, '/login'); const auth_csrf = token(await form.text(), 'auth_csrf');
       assert.equal((await request(a, '/login', { method: 'POST', headers: { cookie: cookie(form), Origin: 'https://evil.example' }, body: new URLSearchParams({ auth_csrf, email: 'worker@example.test', password }) })).status, 403);
-      assert.doesNotMatch(await (await get(a, '/login')).text(), /Request Access|data-account-preview/);
-      for (const path of ['/signup', '/dev/projects', '/field-offline-shell.html']) assert.equal((await get(a, path)).status, 404);
+      const loginHtml = await (await get(a, '/login')).text();
+      assert.match(loginHtml, /href="\/signup">Request Access/);
+      assert.doesNotMatch(loginHtml, /data-account-preview/);
+      for (const path of ['/dev/projects', '/field-offline-shell.html']) assert.equal((await get(a, path)).status, 404);
       assert.equal((await get(a, '/accept-invitation')).status, 200);
     });
     await t.test('generic failures, normalization, inactive accounts and separate demo credentials', async () => {
