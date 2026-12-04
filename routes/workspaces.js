@@ -12,6 +12,10 @@ const { getWorkspacePillars, getWorkspaceProjects, normalizeProjectStatus } = re
 const { displayPillarName } = require('../services/pillar-labels');
 const { localAdminDatabase, updateAccountSettings } = require('../services/admin-access');
 const router = express.Router();
+router.use((req, res, next) => {
+  if (res.locals.productionMode && /^\/(?:admin|field|profile|my-projects|dev)(?:\/|$)/i.test(req.path)) return requireWorkspaceAccess(req, res, next);
+  return next();
+});
 
 const projects = [
   {
@@ -370,7 +374,7 @@ router.get('/field', (req, res, next) => {
     const showPast = req.query.tab === 'past';
     return res.render('field/home', { title: 'My projects', showPast, assigned: [] });
   }
-  if (!res.locals.localDemo) return requireWorkspaceAccess(req, res, next);
+  if (!res.locals.localDemo && !res.locals.productionAuth) return requireWorkspaceAccess(req, res, next);
   const user = res.locals.fieldUser || res.locals.demoUser;
   if (!user) return res.redirect('/login?returnTo=%2Ffield');
 
@@ -401,8 +405,8 @@ router.get('/field/projects/:id', async (req, res, next) => {
     const [current, past] = await Promise.all([assignedProjects(req.app.locals.db, user, false), assignedProjects(req.app.locals.db, user, true)]);
     const project = [...(current || []), ...(past || [])].find(item => Number(item.id) === id);
     if (!project) return res.sendStatus(404);
-    const db = req.app.locals.localUserDirectoryDb;
-    const actorId = req.session?.fieldUserId || req.session?.adminUserId;
+    const db = req.user ? req.app.locals.db : req.app.locals.localUserDirectoryDb;
+    const actorId = req.user?.user_id || req.session?.fieldUserId || req.session?.adminUserId;
     const actor = actorId ? { id: actorId, source: 'verified' } : db && req.app.locals.localUserActorId ? { id: req.app.locals.localUserActorId, source: 'demo' } : null;
     const staff = await req.app.locals.db('worker_project_assignment as a').join('user_account as u', 'u.user_id', 'a.user_id').where({ 'a.project_id': id, 'a.assignment_status': 'Active', 'u.account_status': 'Active' }).whereExists(req.app.locals.db('user_role as ur').join('role as r', 'r.role_id', 'ur.role_id').select(req.app.locals.db.raw('1')).whereRaw('ur.user_id = u.user_id').whereIn('r.role_name', ['Worker', 'Field Staff'])).whereNull('u.removed_at').where('a.assigned_date', '<=', req.app.locals.db.raw('CURRENT_DATE')).where(q => q.whereNull('a.end_date').orWhere('a.end_date', '>=', req.app.locals.db.raw('CURRENT_DATE'))).distinct('u.user_id', 'u.first_name', 'u.last_name', 'u.email').orderBy('u.last_name').orderBy('u.first_name');
     const [options, items] = db && actor ? await Promise.all([fieldReports.projects(db, actor), fieldReports.listReports(db, actor, false, id)]) : [[], []];
@@ -457,7 +461,7 @@ async function viewerProjects(db, userId) {
     });
 }
 function requireViewer(req, res, next) {
-  if (!res.locals.localDemo) return requireWorkspaceAccess(req, res, next);
+  if (!res.locals.localDemo && !res.locals.productionAuth) return requireWorkspaceAccess(req, res, next);
   if (!res.locals.viewerUser) return res.locals.demoUser || res.locals.fieldUser ? accessDenied(req, res) : res.redirect('/login');
   if (!req.app.locals.db) return res.sendStatus(503);
   res.set('Cache-Control', 'no-store');

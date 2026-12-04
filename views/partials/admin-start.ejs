@@ -14,7 +14,8 @@
         ['/admin/partner-inquiries', 'Partner Inquiries'],
         ['/admin/content', 'Edit Page'],
         ['/profile', 'My Profile']
-      ]).forEach(([href, label]) => {
+      ]).filter(([href]) => typeof productionMode === 'undefined' || !productionMode ||
+        (['/admin/projects', '/profile', '/my-projects'].includes(href) || href === '/admin/report-reviews' && demoUser?.permissions.includes('Review reports'))).forEach(([href, label]) => {
         const target = mockWorkspace && previewTargets[href] ? previewTargets[href] : href;
         const active = path === target || path === href || href === '/my-projects' && path.startsWith('/my-projects/') || href === '/admin/users' && path.startsWith('/admin/users/') || href === '/admin/report-reviews' && path.startsWith('/admin/report-reviews') || href === '/admin/projects' && (path.startsWith('/admin/projects/') || path.startsWith('/dev/projects/'));
       %>
@@ -28,6 +29,6 @@
     <% } %>
     <header class="workspace-heading">
       <div class="workspace-heading-copy"><% if (/^\/(?:admin|dev)\/projects\/[^/]+$/.test(path)) { %><a class="project-heading-back" href="<%= path.startsWith('/dev/') ? '/dev/projects' : '/admin/projects' %>">← All projects</a><% } %><h1><%= title %></h1><p><%= headingDescription %></p></div>
-      <% if (path === '/admin/projects' || path === '/dev/projects' || path === '/my-projects') { %><div class="workspace-heading-tools"><div class="project-counts"><span class="project-count"><strong><%= typeof activeProjectCount !== 'undefined' ? activeProjectCount : 0 %></strong> active</span><span class="project-count completed-count"><strong><%= typeof completedProjects !== 'undefined' ? completedProjects.length : 0 %></strong> completed</span></div><% if (!readonlyWorkspace) { %><a class="create-project-button" href="<%= liveWorkspace ? '/admin/projects/new' : '/dev/projects/new' %>"><span aria-hidden="true">＋</span> Create project</a><% } %></div><% } %>
+      <% if (path === '/admin/projects' || path === '/dev/projects' || path === '/my-projects') { %><div class="workspace-heading-tools"><div class="project-counts"><span class="project-count"><strong><%= typeof activeProjectCount !== 'undefined' ? activeProjectCount : 0 %></strong> active</span><span class="project-count completed-count"><strong><%= typeof completedProjects !== 'undefined' ? completedProjects.length : 0 %></strong> completed</span></div><% if (!readonlyWorkspace && (typeof productionMode === 'undefined' || !productionMode)) { %><a class="create-project-button" href="<%= liveWorkspace ? '/admin/projects/new' : '/dev/projects/new' %>"><span aria-hidden="true">＋</span> Create project</a><% } %></div><% } %>
       <% if (path === '/admin/statistics' || path === '/dev/statistics') { %><span class="stats-data-note"><span aria-hidden="true">●</span> <%= liveWorkspace ? 'Database data' : 'Sample data' %></span><% } %>
     </header>

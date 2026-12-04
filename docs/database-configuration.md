@@ -1,6 +1,6 @@
 # Database configuration
 
-The application creates one configured PostgreSQL pool. User Management uses the same parameterized queries and transactional rules with either local PostgreSQL or RDS; its production authentication adapter still needs to be connected. Configure the database with environment variables; no query changes are needed to switch hosts.
+The application creates one configured PostgreSQL pool. Production sign-in and its supported workspace routes use this pool; browser User Management remains unavailable in production. Configure the database with environment variables; no query changes are needed to switch hosts.
 
 | Variable | Purpose |
 | --- | --- |
@@ -39,4 +39,4 @@ On AWS, set the same variables in the runtime environment and provide the passwo
 
 The supplied schema must already be installed. Apply SQL migrations deliberately in order to the target database after reviewing them and taking an appropriate backup. The app does not automatically run migrations or insert seed data. `migrations/001_case_insensitive_account_email.sql` adds a normalized email uniqueness index and stops if existing emails conflict.
 
-Changing database settings alone does not enable production staff access. User Management still uses the loopback-only demonstration login and demo actor; the production workspace guard remains closed until verified authentication and authorization are implemented.
+Changing database settings alone does not enable production staff access. Follow the production sign-in guide for authentication settings and supported routes. Browser User Management remains restricted to the loopback development adapter.

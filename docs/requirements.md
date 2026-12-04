@@ -26,7 +26,7 @@ Public: Home, About, Get Involved. Privacy and account access are utility pages.
 | Partner inquiry review | Active and past inquiry tables; optional local database completion with CSRF and audit; production access pending |
 | Donor directory and per-donor giving | Read-only fictional organizational spotlight preview with search, profiles and linked giving; database, curation, access control and real ledger links pending |
 | Project CRUD, financial ledger, content publishing, inquiry processing | Project and Statistics read routes use the schema when configured; project writes, full ledger and public inquiry persistence remain unimplemented |
-| Field report submission and Board review | Local development flow uses published project forms, review history and revision notes; offline sync and production authentication remain unimplemented |
+| Field report submission and Board review | Production authentication supports assigned online reporting and review; production offline sync remains disabled |
 | Photo upload and consent, offline queue and sync | Not implemented; airplane-mode acceptance test pending |
 | Approved data-derived public results | Not implemented; no invented statistics displayed |
 | External API required by IS 403 | Not implemented; service choice and real call pending |

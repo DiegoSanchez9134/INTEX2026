@@ -3,6 +3,7 @@
 const express = require('express');
 const { randomUUID } = require('node:crypto');
 const { createPhotoStorage, photoError } = require('./services/photo-storage');
+const { validCsrf } = require('./services/production-auth');
 
 const imageExtensions = new Map([
   ['image/jpeg', 'jpg'],
@@ -55,6 +56,7 @@ module.exports = function createPhotoRoutes(db) {
   const router = express.Router();
   const appOrigin = process.env.PHOTO_APP_ORIGIN;
   const storage = createPhotoStorage();
+  const storageFor = req => req.app.locals.photoStorage || storage;
 
   async function requirePhotoUser(req, res, next) {
     res.set('Cache-Control', 'private, no-store');
@@ -77,8 +79,9 @@ module.exports = function createPhotoRoutes(db) {
   async function authorizeUpload(req, res, next) {
     const { reportId } = req.params;
     if (!isDatabaseId(reportId)) throw photoError(400, 'Invalid report ID.');
-    if (!storage.configured || !appOrigin) throw photoError(503, 'Photo uploads are unavailable.');
+    if (!storageFor(req).configured || !appOrigin) throw photoError(503, 'Photo uploads are unavailable.');
     if (req.get('Origin') !== appOrigin) throw photoError(403, 'Upload origin is forbidden.');
+    if (res.locals.productionAuth && !validCsrf(req)) throw photoError(403, 'Reload the form and try again.');
 
     const report = await editableReport(db, reportId, req.photoUserId).first();
     if (!report) throw photoError(404, 'Editable report not found.');
@@ -99,7 +102,7 @@ module.exports = function createPhotoRoutes(db) {
 
       const fileName = `${randomUUID()}.${imageExtensions.get(contentType)}`;
       const storageKey = `field-photos/${reportId}/${fileName}`;
-      await storage.upload({ key: storageKey, body: req.body, contentType });
+      await storageFor(req).upload({ key: storageKey, body: req.body, contentType });
 
       let readyToCommit = false;
       let photo;
@@ -132,7 +135,7 @@ module.exports = function createPhotoRoutes(db) {
           console.error('Field photo transaction outcome uncertain:', storageKey, error.code || error.name);
         } else {
           try {
-            await storage.remove(storageKey);
+            await storageFor(req).remove(storageKey);
           } catch (cleanupError) {
             console.error('Field photo cleanup failed:', storageKey, cleanupError.name);
           }
@@ -163,7 +166,7 @@ module.exports = function createPhotoRoutes(db) {
       .first('fr.report_id', 'ma.storage_key');
 
     if (!photo) throw photoError(404, 'Photo not found.');
-    return res.json(await storage.signedLink(photo.storage_key, photo.report_id));
+    return res.json(await storageFor(req).signedLink(photo.storage_key, photo.report_id));
   });
 
   router.use((error, _req, res, next) => {

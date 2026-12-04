@@ -44,6 +44,6 @@
 <%# Existing files can be removed when editing a report. %>
 <% if (report && report.attachments.length) { %><fieldset><% report.attachments.forEach(file => { %><label class="report-check"><input type="checkbox" name="remove_attachment" value="<%= file.attachment_id %>"> Remove <%= file.file_name %> (<%= file.kind === 'photo' ? (report.report_type === 'financial' ? 'receipt' : 'photo') : 'child consent' %>)</label><% }) %></fieldset><% } %>
 <button class="report-button" type="submit" <%= outdatedReporting || !report && !options.length ? 'disabled' : '' %>>Submit</button> <a href="<%= typeof projectContext !== 'undefined' && projectContext ? '/field/projects/' + projectContext : '/field/reporting' %>">Cancel</a>
-</form><script src="/js/report-type.js" defer></script><script src="/js/report-education.js?v=1" defer></script><script src="/js/field-offline.js?v=7" defer></script><script src="/js/field-report.js" defer></script>
+</form><script src="/js/report-type.js" defer></script><script src="/js/report-education.js?v=1" defer></script><%- include('../partials/field-offline-scripts') %><script src="/js/field-report.js" defer></script>
 <% if (report) { %><script type="application/json" id="server-report-snapshot"><%- JSON.stringify(report).replace(/</g, '\\u003c') %></script><% } %>
 <%- include('../partials/field-end') %>

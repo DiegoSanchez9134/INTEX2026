@@ -3,6 +3,7 @@
   <div class="workspace-account-session">
     <span><strong><%= sessionUser.firstName %> <%= sessionUser.lastName %></strong> · <%= sessionUser.role %></span>
     <form method="post" action="/logout">
+      <% if (typeof authCsrf !== 'undefined' && authCsrf) { %><input type="hidden" name="auth_csrf" value="<%= authCsrf %>"><% } %>
       <button class="button outline" type="submit">Log Out</button>
     </form>
   </div>

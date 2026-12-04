@@ -36,6 +36,6 @@ const pillarIcons = new Map([
   <% } %>
   <% if (typeof projectSnapshot !== 'undefined' && projectSnapshot.current && projectSnapshot.past) { %><script type="application/json" id="field-project-snapshot"><%- JSON.stringify(projectSnapshot).replace(/</g, '\\u003c') %></script><% } %>
 </main>
-<script src="/js/field-offline.js?v=7" defer></script>
+<%- include('../partials/field-offline-scripts') %>
 </body>
 </html>

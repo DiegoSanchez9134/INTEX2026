@@ -29,7 +29,7 @@ test('demo credentials are prefilled only when explicitly enabled on loopback de
     app.set('env', 'production');
     const production = await (await fetch(base + '/login')).text();
     assert.doesNotMatch(production, /value="test@test\.com"|value="test12345678"/);
-    assert.equal((await fetch(base + '/login', { method: 'POST', body: new URLSearchParams({ email: 'test@test.com', password: 'test12345678' }), redirect: 'manual' })).status, 404);
+    assert.equal((await fetch(base + '/login', { method: 'POST', body: new URLSearchParams({ email: 'test@test.com', password: 'test12345678' }), redirect: 'manual' })).status, 503);
   } finally {
     if (oldAutofill === undefined) delete process.env.LOCAL_DEMO_AUTOFILL; else process.env.LOCAL_DEMO_AUTOFILL = oldAutofill;
     if (oldPassword === undefined) delete process.env.LOCAL_DEMO_PASSWORD; else process.env.LOCAL_DEMO_PASSWORD = oldPassword;

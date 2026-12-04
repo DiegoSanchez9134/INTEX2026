@@ -75,7 +75,8 @@ async function projects(db, actor) {
   const query = db('project as p').join('pillar as l','l.pillar_id','p.pillar_id').select('p.project_id', 'p.project_name','l.pillar_name').whereExists(db('project_form_version as v').select(db.raw('1')).whereRaw('v.project_id = p.project_id').where('v.version_status', 'Published')).orderBy('p.project_name');
   if (!all) {
     if (actor?.source !== 'verified' || !await require('./access-control').hasPermission(db, actor.id, 'Submit field reports')) return [];
-    query.whereExists(db('worker_project_assignment as w').select(db.raw('1')).whereRaw('w.project_id = p.project_id').where({ 'w.user_id': actor.id, 'w.assignment_status': 'Active' }));
+    query.whereExists(db('worker_project_assignment as w').select(db.raw('1')).whereRaw('w.project_id = p.project_id').where({ 'w.user_id': actor.id, 'w.assignment_status': 'Active' })
+      .where('w.assigned_date', '<=', db.raw('CURRENT_DATE')).where(q => q.whereNull('w.end_date').orWhere('w.end_date', '>=', db.raw('CURRENT_DATE'))));
   }
   return query;
 }

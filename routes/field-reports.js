@@ -10,21 +10,16 @@ const { getAdminProjectRows } = require('./workspaces');
 const { createPhotoStorage } = require('../services/photo-storage');
 const { fieldOfflineScope } = require('../services/field-offline-scope');
 const router = express.Router();
+router.use((req, res, next) => {
+  if (res.locals.productionMode && (/^\/dev(?:\/|$)/i.test(req.path) || /^\/field\/reporting\/(?:sync|offline-config)(?:\/|$)/i.test(req.path))) return res.sendStatus(404);
+  return next();
+});
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024, files: 10, fields: 30, fieldSize: 16384, parts: 40 } }).fields([{ name: 'photos', maxCount: 10 }, { name: 'consent_files', maxCount: 10 }]);
 const context = req => {
   const productionUserId = Number(req.user?.user_id);
   if (req.app.locals.db && Number.isSafeInteger(productionUserId) && productionUserId > 0) return { db:req.app.locals.db, actor:{ id:productionUserId, source:'verified' } };
   const db = req.app.locals.localUserDirectoryDb;
   const userId = req.session?.fieldUserId || req.session?.adminUserId;
-  if (req.app.get('env') === 'development' && req.method === 'POST') {
-  console.info('[report-auth]', {
-    path: req.path,
-    database: db?.client?.connectionSettings?.database,
-    workerId: req.session?.fieldUserId ?? null,
-    sessionIdType: typeof userId,
-    demoSession: req.session?.demoAdmin === true
-  });
-}
   if (db && Number.isSafeInteger(userId) && userId > 0) return { db, actor: { id: userId, source: 'verified' } };
   return { db, actor: db && req.app.locals.localUserActorId ? { id: req.app.locals.localUserActorId, source: 'demo' } : null };
 };
@@ -51,7 +46,7 @@ async function showProjectReport(req, res, next) {
     const projects = await getWorkspaceProjects(req.app.locals.db);
     const project = projects.find(row => String(row.id) === String(req.params.id));
     if (!project || !project.reportId) return res.status(404).render('errors/message', { title: 'Report not found', message: 'There is no approved submitted report for this project yet.' });
-    const report = await reports.getReport(req.app.locals.db, { id: 0, source: 'demo' }, Number(project.reportId), true);
+    const report = await reports.getReport(req.app.locals.db, req.user ? context(req).actor : { id: 0, source: 'demo' }, Number(project.reportId), true);
     const reviews = await req.app.locals.db('review').select('review_status', 'review_notes', 'review_date').where('report_id', project.reportId).orderBy('review_date', 'desc').orderBy('review_id', 'desc');
     const answers = [
       { question: 'Visit date', answer: report.visit_date },
@@ -331,7 +326,13 @@ router.post('/field/reporting/:id/delete',requireWorkspaceAccess,available,async
   try { if (req.body.confirm !== 'yes') throw new reports.ReportError('Confirm deletion before continuing.'); const {db,actor}=context(req); const id=parseId(req.params.id); const report=await reports.getReport(db,actor,id); await reports.deleteReport(db,actor,id,req.body.version); const project=String(req.body.return_project || ''); return res.redirect(303,project === String(report.project_id) ? `/field/projects/${project}?deleted=1` : '/field/reporting?deleted=1'); } catch(error) { return fail(error,res,next); }
 });
 router.get(['/field/reporting/:id','/admin/field-reports/:id'],requireWorkspaceAccess,available,async (req,res,next)=>{
-  try { const {db,actor}=context(req); const admin=req.path.startsWith('/admin/'); const report=await reports.getReport(db,actor,parseId(req.params.id),admin); const projectContext=!admin && String(req.query.project || '') === String(report.project_id) ? String(report.project_id) : ''; res.render('field/report-detail',{title:'Report details',report,admin,csrf:token(req),projectContext}); } catch(error) { return fail(error,res,next); }
+  try {
+    const {db,actor}=context(req); const admin=req.path.toLowerCase().startsWith('/admin/');
+    const report=await reports.getReport(db,actor,parseId(req.params.id),admin);
+    if (req.user && admin && !['Submitted','Returned','Approved'].includes(report.report_status)) throw new reports.ReportError('This report could not be found.',404);
+    const projectContext=!admin && String(req.query.project || '') === String(report.project_id) ? String(report.project_id) : '';
+    res.render('field/report-detail',{title:'Report details',report,admin,csrf:token(req),projectContext});
+  } catch(error) { return fail(error,res,next); }
 });
 // Check access before serving private photos or consent documents.
 router.get(['/field/reporting/:id/attachments/:attachment','/admin/field-reports/:id/attachments/:attachment'],attachmentWorkspaceAccess,available,async (req,res,next)=>{
@@ -347,7 +348,7 @@ router.get(['/field/reporting/:id/attachments/:attachment','/admin/field-reports
     const attachmentId=parseId(req.params.attachment); const file=await db('field_report_attachment').where({report_id:id,attachment_id:attachmentId}).first('kind','content_type'); if(!file || !await reports.privateAttachmentAccess(db,actor,id,file.kind)) throw new reports.ReportError('This attachment could not be found.',404); const content=await db('field_report_attachment').where({report_id:id,attachment_id:attachmentId}).first('content'); if(!content) throw new reports.ReportError('This attachment could not be found.',404); return res.set({'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Content-Disposition':'attachment'}).type(file.content_type).send(content.content);
   } catch(error) { return fail(error,res,next); }
 });
-router.get('/admin/field-reports',requireWorkspaceAccess,available,async(req,res,next)=>{ try { const {db,actor}=context(req); res.render('admin/field-reports',{title:'Field reports',items:await reports.listReports(db,actor,true)}); } catch(error) {return fail(error,res,next);} });
+router.get('/admin/field-reports',requireWorkspaceAccess,available,async(req,res,next)=>{ try { const {db,actor}=context(req); const items=await reports.listReports(db,actor,true); res.render('admin/field-reports',{title:'Field reports',items:req.user ? items.filter(row=>['Submitted','Returned','Approved'].includes(row.report_status)) : items}); } catch(error) {return fail(error,res,next);} });
 router.get('/admin/child-consent-forms',requireWorkspaceAccess,available,async(req,res,next)=>{
   try {
     const {db,actor}=context(req); if (!await reports.canListConsentForms(db,actor)) throw new reports.ReportError('An authorized account is required.',403); const search = typeof req.query.q === 'string' ? req.query.q.trim().slice(0,100) : '';

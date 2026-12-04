@@ -1,6 +1,6 @@
 # Inquiry screening
 
-This is a local-development feature of the existing Partner Inquiries workflow. It does not enable production submissions or staff access. The app's production workspace guard still blocks access until real authentication, authorization and persistent sessions are implemented. Use fictional data only in the demo.
+This is a local-development feature of the existing Partner Inquiries workflow. It does not enable production submissions or staff access. Production inquiry administration remains blocked by the workspace guard. Use fictional data only in the demo.
 
 ## Setup
 

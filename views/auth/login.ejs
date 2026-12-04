@@ -4,8 +4,8 @@
 <div class="login-brand"><%- include('../partials/brand') %></div>
     <h1>Admin Login</h1>
     <% if (typeof error !== 'undefined' && error) { %><p class="form-status" role="alert"><%= error %></p><% } %>
-    <%- include('../partials/account-preview-form', { creatingAccount: false, previewOnly: typeof localDemo === 'undefined' || !localDemo }) %>
-    <p class="auth-switch"><a href="/signup">Request Access</a></p>
+    <%- include('../partials/account-preview-form', { creatingAccount: false, previewOnly: !(typeof localDemo !== 'undefined' && localDemo) && !(typeof productionAuth !== 'undefined' && productionAuth) }) %>
+    <% if (typeof productionMode === 'undefined' || !productionMode) { %><p class="auth-switch"><a href="/signup">Request Access</a></p><% } %>
   </div>
 </main>
 <%- include('../partials/footer') %>

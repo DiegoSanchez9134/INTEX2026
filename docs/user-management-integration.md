@@ -1,6 +1,6 @@
 # User Management and access
 
-The role-based account flows run in the loopback-only development workspace with a local PostgreSQL database. They are not production sign-in: outside development the workspace remains closed. Use fictional records until production authentication, persistent sessions, session revocation, and the other controls in [security and data](security.md) are implemented.
+The role-based account flows run in the loopback-only development workspace with a local PostgreSQL database. They are not production sign-in: browser User Management remains closed in production. Use fictional records for local demos. See the [production sign-in guide](production-sign-in.md) for supported production routes and [security and data](security.md) for remaining controls.
 
 ## Local setup
 

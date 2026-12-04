@@ -47,6 +47,7 @@
   <link rel="stylesheet" href="/css/navigation-back-links.css">
   <script src="/js/modal-dismiss.js" defer></script>
   <script src="/js/site.js?v=5" defer></script>
+  <% if (typeof productionMode !== 'undefined' && productionMode) { %><script src="/js/production-online.js" defer></script><% } %>
 </head>
 <body<% if (path.startsWith('/field/reporting')) { %> class="field-reporting-page"<% } %>>
 <a class="skip-link" href="#main">Skip to main content</a>
