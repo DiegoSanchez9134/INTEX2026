@@ -1,16 +1,19 @@
 <header class="field-screen-header">
   <div class="field-screen-bar">
-    <span class="field-screen-brand"><img src="/images/srca-sunrise-mark.png" width="32" height="32" alt="">Field Workspace</span>
+    <%- include('brand', { fieldBrand: true }) %>
     <% if (signedIn) { %>
-      <% const fieldAccount = (typeof fieldUser !== 'undefined' && fieldUser) || (typeof demoUser !== 'undefined' && demoUser); %>
+      <% const adminAccount = typeof demoUser !== 'undefined' && demoUser;
+         const workerAccount = typeof fieldUser !== 'undefined' && fieldUser;
+         const fieldAccount = workerAccount || adminAccount;
+         const name = fieldAccount && [fieldAccount.firstName, fieldAccount.lastName].filter(Boolean).join(' '); %>
       <div class="field-screen-account">
         <% if (fieldAccount) { %>
-          <span class="field-screen-identity"><strong><%= fieldAccount.firstName %> <%= fieldAccount.lastName %></strong><span><%= fieldAccount.role %></span></span>
-          <% if (typeof fieldUser !== 'undefined' && fieldUser && !(typeof demoUser !== 'undefined' && demoUser)) { %><a href="/field/profile">My profile</a><% } %>
+          <strong class="field-screen-name"><% if (workerAccount && !adminAccount) { %><a href="/field/profile"><%= name %></a><% } else { %><%= name %><% } %></strong>
+          <span class="field-screen-role"><%= adminAccount ? 'Admin' : fieldAccount.role %></span>
         <% } %>
         <form method="post" action="/logout">
           <input type="hidden" name="returnTo" value="/field">
-          <button class="field-screen-signout" type="submit">Log Out</button>
+          <button class="field-screen-signout" type="submit">Log out</button>
         </form>
       </div>
     <% } %>

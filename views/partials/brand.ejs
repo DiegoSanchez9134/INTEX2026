@@ -1,4 +1,5 @@
-<a class="brand" href="/" aria-label="Solomon Rise and Care Association home">
+<% const inFieldWorkspace = typeof fieldBrand !== 'undefined' && fieldBrand; %>
+<a class="brand<%= inFieldWorkspace ? ' field-screen-brand' : '' %>" href="<%= inFieldWorkspace ? '/field' : '/' %>" aria-label="Solomon Rise and Care Association <%= inFieldWorkspace ? 'field workspace home' : 'home' %>">
   <img src="<%= typeof assetCdnUrl === 'undefined' ? '' : assetCdnUrl %>/images/srca-sunrise-mark.png" width="44" height="44" alt="">
   <span><strong>SOLOMON RISE <span class="amp">&</span> CARE</strong><small>ASSOCIATION</small></span>
 </a>

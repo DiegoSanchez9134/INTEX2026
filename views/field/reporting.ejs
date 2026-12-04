@@ -1,4 +1,4 @@
-<%- include('../partials/field-start') %>
+<%- include('../partials/field-start', { showProjectsLink: true }) %>
 <% const disabled = typeof unavailable === 'undefined' || unavailable; const entries = typeof items === 'undefined' ? [] : items; %>
 <p>Record a visit and send it to the office for review.</p>
 <% if (disabled) { %><div class="simple-card"><p>Reporting is unavailable until the local database and demo actor are configured.</p></div><% if (previewItems && previewItems.length) { %><section class="report-preview-history"><h2>Sample report history</h2><p>Fictional examples show what a Board review decision and return note look like.</p><% previewItems.forEach(report => { %><article class="simple-card report-history-card"><header><div><h3><%= report.project %></h3><p>Submitted by <strong><%= report.worker %></strong> · <%= report.status %></p></div></header><% if (report.review && report.review.review_notes) { %><div class="report-feedback"><strong>Board note:</strong> <%= report.review.review_notes %></div><% } %></article><% }) %></section><% } %><% } else { %>

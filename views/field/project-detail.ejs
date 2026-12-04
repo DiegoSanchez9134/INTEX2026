@@ -1,6 +1,5 @@
-<%- include('../partials/field-start') %>
+<%- include('../partials/field-start', { showProjectsLink: true }) %>
 <% const item = typeof project !== 'undefined' ? project : null; const entries = typeof items !== 'undefined' ? items : []; %>
-<p><a class="report-back" href="/field">← My projects</a></p>
 <% if (item) { %>
 <section class="field-project-summary">
   <p class="field-project-meta"><%= item.pillar || 'Project' %> · <%= item.location || 'Location unavailable' %></p>

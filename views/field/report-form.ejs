@@ -1,4 +1,4 @@
-<%- include('../partials/field-start') %>
+<%- include('../partials/field-start', { showProjectsLink: true }) %>
 <p>Choose a report type and submit it for review.</p>
 <% const outdatedReporting = typeof reportingVersion === 'undefined' || reportingVersion !== '5'; %>
 <% if (outdatedReporting) { %><p class="report-error" role="alert">The server is running older reporting code. Restart the server and reload this page before submitting.</p><% } %>

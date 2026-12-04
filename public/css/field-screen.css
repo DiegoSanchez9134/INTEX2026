@@ -3,6 +3,8 @@
   color: #173729;
   background: #eee9dc;
   --forest: #173d30;
+  --field-cream: #faf6ea;
+  --field-gutter: 16px;
   --gold: #a67c2b;
   --line: #d8d1bd;
 }
@@ -15,44 +17,99 @@ body {
   min-height: 100vh;
   min-height: 100dvh;
   margin: 0 auto;
-  background: #faf6ea;
+  background: var(--field-cream);
 }
 button, input { font: inherit; }
 a { color: inherit; }
 :focus-visible { outline: 2px solid #a67c2b; outline-offset: 3px; }
 
-.field-screen-header { background: var(--forest); color: #fff; }
+.field-screen-header { background: var(--field-cream); color: #154734; border-bottom: 1px solid #154734; }
 .field-screen-bar,
 .field-screen-main {
-  padding-inline: 16px;
+  padding-inline: var(--field-gutter);
 }
 .field-screen-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  min-height: 60px;
+  gap: 8px;
+  padding-block: 2px;
 }
 .field-screen-brand {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  font-weight: 700;
+  gap: 6px;
+  min-width: 0;
+  flex: 0 1 auto;
+  color: #154734;
+  text-decoration: none;
+  line-height: 1.15;
 }
-.field-screen-account { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
-.field-screen-identity { text-align: right; font-size: 12px; line-height: 1.2; overflow-wrap: anywhere; }
-.field-screen-identity strong, .field-screen-identity span { display: block; }
-.field-screen-account form { margin: 0; flex: none; }
-@media (max-width: 360px) { .field-screen-bar { flex-wrap: wrap; } .field-screen-account { margin-left: auto; } }
+
+.field-screen-brand img {
+  flex: none;
+  width: 48px;
+  height: 48px;
+}
+
+.field-screen-brand strong {
+  display: block;
+  font-size: clamp(10px, 3.3vw, 13px);
+  letter-spacing: .045em;
+}
+
+.field-screen-brand .amp {
+  color: #fcd116;
+  -webkit-text-stroke: .35px #154734;
+}
+
+.field-screen-brand small {
+  display: block;
+  margin-top: 5px;
+  color: #15579b;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .25em;
+}
+
+.field-screen-account {
+  display: grid;
+  justify-items: end;
+  min-width: 0;
+  max-width: 38%;
+  margin-left: auto;
+  padding-top: 3px;
+  text-align: right;
+  font-size: 12px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.field-screen-role { font-size: 11px; }
+.field-screen-account form { margin: 0; }
 .field-screen-signout {
+  display: block;
   min-height: 44px;
-  padding: 0 4px;
+  padding: 0 2px;
   border: 0;
   background: transparent;
   color: inherit;
+  font-size: 12px;
   text-decoration: underline;
+  white-space: nowrap;
   cursor: pointer;
 }
+
+.field-projects-back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin: -8px 0 8px;
+  color: #154734;
+  font-size: .875rem;
+  font-weight: 650;
+}
+
 .field-screen-main { flex: 1; padding-block: 24px; }
 h1 { margin: 0 0 16px; font-size: 1.75rem; }
 
@@ -208,7 +265,7 @@ h1 { margin: 0 0 16px; font-size: 1.75rem; }
   background: transparent;
   font-family: system-ui, sans-serif;
 }
-.field-shell .field-main { min-width: 0; padding: 24px 16px; }
+.field-shell .field-main { min-width: 0; padding: 24px var(--field-gutter); }
 .field-shell .field-main h1 {
   margin: 0 0 16px;
   font: 700 1.75rem/1.2 system-ui, sans-serif;
