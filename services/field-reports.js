@@ -254,6 +254,22 @@ async function reviewProjectCounts(db, actor) {
     .count({ pending: '*' })
     .groupBy('project_id');
 }
+async function reviewActivityRows(db, actor, since, through = new Date()) {
+  await requireReportReviewer(db, actor);
+  const latestReview = db('review').select('report_id').max({ review_date: 'review_date' }).groupBy('report_id').as('latest_review');
+  return db('field_report as report')
+    .leftJoin(latestReview, 'latest_review.report_id', 'report.report_id')
+    .select({ project_id: 'report.project_id', report_id: 'report.report_id', report_status: 'report.report_status', submitted_at: 'report.submitted_at', review_date: 'latest_review.review_date' })
+    .where(function () {
+      this.where('report.report_status', 'Submitted')
+        .orWhere(function () {
+          this.whereBetween('report.submitted_at', [since, through])
+            .orWhere(function () { this.where('report.report_status', 'Approved').whereBetween('latest_review.review_date', [since, through]); });
+        });
+    })
+    .orderBy('report.submitted_at', 'desc')
+    .orderBy('report.report_id', 'desc');
+}
 async function reviewDetail(db, actor, projectId, reportId) {
   await requireReportReviewer(db, actor);
   const report = await getReport(db, actor, reportId, true);
@@ -280,4 +296,19 @@ async function reviewReport(db, actor, reportId, decision, note) {
       .update({ report_status: status });
   });
 }
-module.exports = { ReportError, parseReport, prepareFiles, projects, listReports, listConsentForms, privateAttachmentAccess, canListConsentForms, getReport, saveReport, deleteReport, reviewQueue, reviewProjectReports, reviewProjectCounts, reviewDetail, reviewReport };
+async function reviewPendingReports(db, actor, projectId = null) {
+  await requireReportReviewer(db, actor);
+  if (projectId !== null && (!Number.isSafeInteger(Number(projectId)) || Number(projectId) < 1)) throw new ReportError('This project could not be found.', 404);
+  return db.transaction(async trx => {
+    const query = trx('field_report').where('report_status', 'Submitted');
+    if (projectId !== null) query.where('project_id', Number(projectId));
+    const pending = await query.select('report_id').forUpdate();
+    const reportIds = pending.map(report => report.report_id);
+    if (!reportIds.length) return 0;
+    await trx('review').insert(reportIds.map(report_id => ({ report_id, reviewer_id: actor.id, review_status: 'Approved' })));
+    return trx('field_report').whereIn('report_id', reportIds).where('report_status', 'Submitted').update({ report_status: 'Approved' });
+  });
+}
+const reviewAllReports = (db, actor) => reviewPendingReports(db, actor);
+const reviewAllProjectReports = (db, actor, projectId) => reviewPendingReports(db, actor, projectId);
+module.exports = { ReportError, parseReport, prepareFiles, projects, listReports, listConsentForms, privateAttachmentAccess, canListConsentForms, getReport, saveReport, deleteReport, reviewQueue, reviewProjectReports, reviewProjectCounts, reviewActivityRows, reviewDetail, reviewReport, reviewAllProjectReports, reviewAllReports };

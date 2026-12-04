@@ -69,18 +69,17 @@ async function authenticateAnyAccount(db, email, password) {
   return timingSafeEqual(key, Buffer.from(savedKey, 'hex')) ? row?.user_id : null;
 }
 
-async function updateAccountSettings(db, userId, { email, currentPassword, newPassword }) {
-  const nextEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextEmail) || nextEmail.length > 254
-      || typeof currentPassword !== 'string' || !validPassword(currentPassword)
-      || (newPassword && (!validPassword(newPassword) || newPassword.length < 12))) {
-    const error = new Error('Enter a valid email and your current password. A new password must be at least 12 characters.');
+async function updateAccountSettings(db, userId, { currentPassword, newPassword }) {
+  if (typeof currentPassword !== 'string' || !validPassword(currentPassword)
+      || !validPassword(newPassword) || newPassword.length < 12) {
+    const error = new Error('Enter your current password and a new password with at least 12 characters.');
+
     error.status = 422;
     throw error;
   }
 
   return db.transaction(async trx => {
-    const account = await trx('public.user_account').where({ user_id: userId }).whereNull('removed_at').first('user_id', 'email');
+    const account = await trx('public.user_account').where({ user_id: userId }).whereNull('removed_at').first('user_id');
     const credential = await trx('public.local_admin_credential').where({ user_id: userId }).first('password_hash');
     if (!account || !credential) {
       const error = new Error('Account settings are unavailable for this sign-in.');
@@ -94,18 +93,9 @@ async function updateAccountSettings(db, userId, { email, currentPassword, newPa
       error.status = 403;
       throw error;
     }
-    const duplicate = await trx('public.user_account').whereRaw('lower(email) = ?', [nextEmail]).whereNot({ user_id: userId }).whereNull('removed_at').first('user_id');
-    if (duplicate) {
-      const error = new Error('That email address is already in use.');
-      error.status = 409;
-      throw error;
-    }
-    await trx('public.user_account').where({ user_id: userId }).update({ email: nextEmail });
-    if (newPassword) {
-      const password_hash = await hashPassword(newPassword);
-      await trx('public.local_admin_credential').where({ user_id: userId }).update({ password_hash });
-    }
-    return nextEmail;
+    const password_hash = await hashPassword(newPassword);
+    await trx('public.local_admin_credential').where({ user_id: userId }).update({ password_hash });
+    return true;
   });
 }
 

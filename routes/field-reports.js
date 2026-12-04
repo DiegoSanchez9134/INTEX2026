@@ -72,22 +72,69 @@ function pageOf(items, requested) {
   const page = Math.min(pages, Math.max(1, value || 1));
   return { items: items.slice((page - 1) * 15, page * 15), page, pages, total: items.length };
 }
+function weeklyReportActivity(projects, reportsInWindow, now = new Date()) {
+  const through = now.getTime();
+  const since = through - 7 * 24 * 60 * 60 * 1000;
+  const pendingByProject = new Set();
+  const latestByProject = new Map();
+  for (const report of reportsInWindow) {
+    const projectId = String(report.project_id ?? report.projectId);
+    const status = report.report_status || report.status;
+    if (status === 'Submitted') pendingByProject.add(projectId);
+    const submittedAt = new Date(report.submitted_at || report.submittedAt).getTime();
+    const reviewedAt = status === 'Approved'
+      ? new Date(report.review_date || report.reviewedAt || report.reviewDate || report.submitted_at || report.submittedAt).getTime()
+      : submittedAt;
+    const activityAt = Number.isFinite(reviewedAt) && reviewedAt >= since && reviewedAt <= through ? reviewedAt : submittedAt;
+    if (!Number.isFinite(activityAt) || activityAt < since || activityAt > through) continue;
+    const current = latestByProject.get(projectId);
+    if (!current || activityAt > current.activityAt) {
+      latestByProject.set(projectId, {
+        activityAt,
+        status,
+      });
+    }
+  }
+
+  const counts = { noRecentReport: 0, notApproved: 0, approved: 0 };
+  for (const project of projects) {
+    const projectId = String(project.id);
+    const recent = latestByProject.get(projectId);
+    if (pendingByProject.has(projectId)) counts.notApproved += 1;
+    else if (!recent) counts.noRecentReport += 1;
+    else if (recent.status === 'Approved') counts.approved += 1;
+    else counts.notApproved += 1;
+  }
+  const total = projects.length;
+  const keys = ['noRecentReport', 'notApproved', 'approved'];
+  const percentages = Object.fromEntries(keys.map(key => [key, total ? Math.floor(counts[key] / total * 100) : 0]));
+  let remaining = total ? 100 - Object.values(percentages).reduce((sum, percent) => sum + percent, 0) : 0;
+  const remainderOrder = keys
+    .map(key => ({ key, fraction: total ? counts[key] / total * 100 - percentages[key] : 0 }))
+    .sort((a, b) => b.fraction - a.fraction);
+  for (let i = 0; i < remaining; i += 1) percentages[remainderOrder[i % remainderOrder.length].key] += 1;
+  return { total, counts, percentages };
+}
 async function reviewData(req) {
   const { db, actor } = context(req);
   const preview = !req.app.locals.db && !db;
   if (!preview && (!db || !actor)) return { preview, projects: [], counts: [], setupMessage: 'Report review is disabled until a verified account with review permission is connected.' };
   const projects = preview ? await getAdminProjectRows(req) : await getWorkspaceProjects(db);
-  const counts = preview ? reportPreview.counts() : await reports.reviewProjectCounts(db, actor);
-  return { preview, projects, counts, setupMessage: '' };
+  const through = new Date();
+  const since = new Date(through.getTime() - 7 * 24 * 60 * 60 * 1000);
+  const [counts, activityRows] = preview
+    ? [reportPreview.counts(), reportPreview.history()]
+    : await Promise.all([reports.reviewProjectCounts(db, actor), reports.reviewActivityRows(db, actor, since, through)]);
+  return { preview, projects, counts, reportActivity: weeklyReportActivity(projects, activityRows, through), setupMessage: '' };
 }
 router.get('/admin/report-reviews', requireWorkspaceAccess, async (req, res, next) => {
   try {
-    const { preview, projects, counts, setupMessage } = await reviewData(req);
+    const { preview, projects, counts, reportActivity, setupMessage } = await reviewData(req);
     const countsByProject = new Map(counts.map(row => [String(row.project_id), row]));
     const rows = projects.map(project => ({ ...project, total: Number(countsByProject.get(String(project.id))?.total || 0), pending: Number(countsByProject.get(String(project.id))?.pending || 0) }))
       .filter(project => project.pending > 0)
       .sort((a, b) => a.name.localeCompare(b.name));
-    return res.render('admin/report-reviews', { title: 'Report Reviews', preview, setupMessage, project: null, data: pageOf(rows, req.query.page), reviewed: req.query.reviewed || '' });
+    return res.set('Cache-Control', 'no-store').render('admin/report-reviews', { title: 'Report Reviews', preview, setupMessage, reportActivity, project: null, pendingTotal: rows.reduce((total, project) => total + project.pending, 0), data: pageOf(rows, req.query.page), reviewed: req.query.reviewed || '', approvedCount: req.query.approvedCount || '', csrf: token(req) });
   } catch (error) { return fail(error, res, next); }
 });
 router.get('/admin/report-reviews/projects/:projectId', requireWorkspaceAccess, async (req, res, next) => {
@@ -97,7 +144,35 @@ router.get('/admin/report-reviews/projects/:projectId', requireWorkspaceAccess, 
     if (!project) throw new reports.ReportError('This project could not be found.', 404);
     const { db, actor } = context(req);
     const rows = preview ? reportPreview.forProject(project.id) : await reports.reviewProjectReports(db, actor, project.id);
-    return res.render('admin/report-reviews', { title: 'Report Reviews', preview, setupMessage, project, data: pageOf(rows, req.query.page), reviewed: req.query.reviewed || '' });
+    return res.set('Cache-Control', 'no-store').render('admin/report-reviews', { title: 'Report Reviews', preview, setupMessage, project, data: pageOf(rows, req.query.page), reviewed: req.query.reviewed || '', approvedCount: req.query.approvedCount || '', csrf: token(req) });
+  } catch (error) { return fail(error, res, next); }
+});
+router.post('/admin/report-reviews/approve-all', requireWorkspaceAccess, async (req, res, next) => {
+  if (!checkToken(req)) return res.status(403).render('errors/message', { title: 'Review not saved', message: 'This form expired. Reload the page and try again.' });
+  const { db, actor } = context(req);
+  try {
+    let approvedCount;
+    if (!req.app.locals.db && !db) approvedCount = reportPreview.reviewAll();
+    else {
+      if (!db || !actor) return res.status(503).render('errors/message', { title: 'Review unavailable', message: 'An authorized report reviewer is required to approve database reports.' });
+      approvedCount = await reports.reviewAllReports(db, actor);
+    }
+    return res.redirect(303, `/admin/report-reviews?reviewed=bulk-approved&approvedCount=${approvedCount}`);
+  } catch (error) { return fail(error, res, next); }
+});
+router.post('/admin/report-reviews/projects/:projectId/approve-all', requireWorkspaceAccess, async (req, res, next) => {
+  if (!checkToken(req)) return res.status(403).render('errors/message', { title: 'Review not saved', message: 'This form expired. Reload the page and try again.' });
+  const { db, actor } = context(req);
+  try {
+    let approvedCount;
+    if (!req.app.locals.db && !db) approvedCount = reportPreview.reviewAllForProject(req.params.projectId);
+    else {
+      if (!db || !actor) return res.status(503).render('errors/message', { title: 'Review unavailable', message: 'An authorized report reviewer is required to approve database reports.' });
+      approvedCount = await reports.reviewAllProjectReports(db, actor, parseId(req.params.projectId));
+    }
+    const returnToProject = req.body.return_to === 'project';
+    const destination = returnToProject ? `/admin/report-reviews/projects/${encodeURIComponent(req.params.projectId)}` : '/admin/report-reviews';
+    return res.redirect(303, `${destination}?reviewed=bulk-approved&approvedCount=${approvedCount}`);
   } catch (error) { return fail(error, res, next); }
 });
 router.get('/admin/report-reviews/projects/:projectId/reports/:id', requireWorkspaceAccess, async (req, res, next) => {

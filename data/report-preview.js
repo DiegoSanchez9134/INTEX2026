@@ -41,7 +41,8 @@ function history() {
     .map(report => ({
       ...report,
       submittedAt: report.date,
-      review: report.reviewNotes ? { review_notes: report.reviewNotes, review_status: report.status, review_date: report.date } : null
+      review_date: report.reviewedAt || (report.status === 'Approved' ? report.date : null),
+      review: report.reviewNotes ? { review_notes: report.reviewNotes, review_status: report.status, review_date: report.reviewedAt || report.date } : null
     }));
 }
 
@@ -66,7 +67,27 @@ function review(id, decision, note) {
   if (decision === 'Returned' && !note) return false;
   report.status = decision;
   report.reviewNotes = note || (decision === 'Approved' ? 'Approved in the sample review.' : '');
+  report.reviewedAt = new Date().toISOString();
   return true;
 }
 
-module.exports = { latestForProject, applyApprovedReports, queue, history, forProject, counts, review };
+function reviewAllForProject(projectId) {
+  return approveMatchingPending(report => report.projectId === String(projectId));
+}
+
+function reviewAll() {
+  return approveMatchingPending(() => true);
+}
+
+function approveMatchingPending(matches) {
+  const pending = reports.filter(report => report.status === 'Submitted' && matches(report));
+  const reviewedAt = new Date().toISOString();
+  pending.forEach(report => {
+    report.status = 'Approved';
+    report.reviewNotes = 'Approved with the project batch review.';
+    report.reviewedAt = reviewedAt;
+  });
+  return pending.length;
+}
+
+module.exports = { latestForProject, applyApprovedReports, queue, history, forProject, counts, review, reviewAllForProject, reviewAll };

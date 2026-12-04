@@ -1,8 +1,8 @@
 <%- include('../partials/head') %>
-<%- include('../partials/public-nav') %>
-<main id="main" class="auth-page">
+<main id="main" class="auth-page login-page">
   <div class="auth-card">
-    <h1>Log In</h1>
+<div class="login-brand"><%- include('../partials/brand') %></div>
+    <h1>Admin Login</h1>
     <% if (typeof error !== 'undefined' && error) { %><p class="form-status" role="alert"><%= error %></p><% } %>
     <%- include('../partials/account-preview-form', { creatingAccount: false, previewOnly: typeof localDemo === 'undefined' || !localDemo }) %>
     <p class="auth-switch"><a href="/signup">Request Access</a></p>

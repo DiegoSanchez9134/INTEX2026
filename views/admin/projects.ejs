@@ -3,12 +3,17 @@
 <% const isReadOnly = typeof readOnly !== 'undefined' && readOnly; const projectsPath = isReadOnly ? '/my-projects' : isPreview ? '/dev/projects' : '/admin/projects'; %>
 <%- include('../partials/admin-start') %>
 <form class="project-filters" method="get" action="<%= projectsPath %>">
-  <label>Search projects<input type="search" name="q" value="<%= searchQuery || '' %>" placeholder="Name, location, or keyword"></label>
-  <label>Project type<select name="type"><option value="">All types</option><% (projectTypes || []).forEach(category => { %><option value="<%= category %>" <%= selectedType === category ? 'selected' : '' %>><%= category %></option><% }) %></select></label>
-  <label>Status<select name="status"><option value="">All statuses</option><% ['Planning', 'In progress', 'Completed', 'On hold', 'Cancelled'].forEach(status => { %><option value="<%= status %>" <%= selectedStatus === status ? 'selected' : '' %>><%= status %></option><% }) %></select></label>
-  <label>Sort by<select name="sort"><% (isReadOnly ? [['recent','Recently updated'],['name','Project name A–Z']] : [['recent','Recently updated'],['budget','Highest budget'],['spend','Most spent'],['name','Project name A–Z']]).forEach(([value, label]) => { %><option value="<%= value %>" <%= selectedSort === value ? 'selected' : '' %>><%= label %></option><% }) %></select></label>
-  <button type="submit" class="filter-button">Apply filters</button>
-  <% if (selectedType || selectedLocation || selectedStatus || searchQuery) { %><a class="clear-filters" href="<%= projectsPath %>">Clear filters</a><% } %>
+  <% const checkedStatuses = Array.isArray(selectedStatus) ? selectedStatus : selectedStatus ? [selectedStatus] : []; const statusLabel = checkedStatuses.length === 1 ? checkedStatuses[0] : checkedStatuses.length ? `${checkedStatuses.length} selected` : 'All statuses'; %>
+  <div class="project-filter-row project-filter-row-search">
+    <label>Search projects<input type="search" name="q" value="<%= searchQuery || '' %>" placeholder="Name, location, or keyword"></label>
+    <button type="submit" class="filter-button">Apply filters</button>
+    <% if (selectedType || selectedLocation || checkedStatuses.length || searchQuery) { %><a class="clear-filters" href="<%= projectsPath %>">Clear filters</a><% } %>
+  </div>
+  <div class="project-filter-row project-filter-row-options">
+    <label>Sort by<select name="sort"><% [['recent','Recently updated'],['budget','Highest budget'],['spend','Most spent'],['name','Project name A–Z']].forEach(([value, label]) => { %><option value="<%= value %>" <%= selectedSort === value ? 'selected' : '' %>><%= label %></option><% }) %></select></label>
+    <label>Project type<select name="type"><option value="">All types</option><% (projectTypes || []).forEach(category => { %><option value="<%= category %>" <%= selectedType === category ? 'selected' : '' %>><%= category %></option><% }) %></select></label>
+    <fieldset class="project-status-filter"><legend>Status</legend><details class="status-filter-menu"><summary><%= statusLabel %></summary><div class="status-filter-options"><% ['Planning', 'In progress', 'Completed'].forEach(status => { %><label><input type="checkbox" name="status" value="<%= status %>" <%= checkedStatuses.includes(status) ? 'checked' : '' %>><span><%= status %></span></label><% }) %></div></details></fieldset>
+  </div>
 </form>
 <p class="filter-result-count">Showing <strong><%= projects.length %></strong> of <%= (allProjects || projects).length %> projects</p>
 <div class="project-grid">
