@@ -83,7 +83,11 @@ async function projects(db, actor) {
 async function listReports(db, actor, all = false, projectId = null) {
   let q = db('field_report as r').join('field_report_detail as d', 'd.report_id', 'r.report_id').join('project as p', 'p.project_id', 'r.project_id').select('r.report_id','r.report_status','r.submitted_at','d.report_type',db.raw("to_char(d.visit_date, 'YYYY-MM-DD') as visit_date"),'p.project_name').orderBy('r.report_id','desc').limit(100);
   if (!all) q = q.where('r.user_id', actor.id);
-  if (projectId !== null) q = q.where('r.project_id', projectId);
+  if (projectId !== null) {
+    q = q.where('r.project_id', projectId)
+      .leftJoin('user_account as creator', 'creator.user_id', 'r.user_id')
+      .select('d.created_by_verified', 'creator.first_name as creator_first_name', 'creator.last_name as creator_last_name');
+  }
   return q;
 }
 async function listConsentForms(db, search = '') {

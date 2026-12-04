@@ -8,33 +8,37 @@ const pillarIcons = new Map([
   ['Job Creation', 'briefcase'],
 ]);
 %>
-<%- include('../partials/field-screen-start', { signedIn: true }) %>
-  <h1>My projects</h1>
-  <nav class="field-project-tabs" aria-label="Project status">
-    <a href="/field"<%- past ? '' : ' aria-current="page"' %>>Current</a>
-    <a href="/field?tab=past"<%- past ? ' aria-current="page"' : '' %>>Past</a>
-  </nav>
-  <% if (projects === null) { %>
-    <p>Project assignments are temporarily unavailable.</p>
-  <% } else if (!projects.length) { %>
-    <p><%= past ? 'No past projects assigned to you.' : 'No current projects assigned to you.' %></p>
-  <% } else { %>
-    <ul class="field-project-list">
-      <% for (const project of projects) { %>
-        <li>
-          <a class="field-project-card" href="/field/projects/<%= project.id %>">
-            <span class="field-project-icon field-project-icon--<%= pillarIcons.get(project.pillar) || 'neutral' %>" aria-hidden="true"></span>
-            <span class="field-project-copy">
-              <strong><%= project.name %></strong>
-              <span class="field-project-location"><%= project.location %></span>
-              <span class="field-project-pillar"><%= project.pillar ? 'Pillar: ' + project.pillar : 'Pillar unavailable' %></span>
-            </span>
-            <span class="field-project-chevron" aria-hidden="true"></span>
-          </a>
-        </li>
-      <% } %>
-    </ul>
-  <% } %>
+<%- include('../partials/field-screen-start', { signedIn: true, projectHome: true }) %>
+  <header class="field-project-home-overview">
+    <h1>My projects</h1>
+    <nav class="field-project-tabs" aria-label="Project status">
+      <a href="/field"<%- past ? '' : ' aria-current="page"' %>>Current</a>
+      <a href="/field?tab=past"<%- past ? ' aria-current="page"' : '' %>>Past</a>
+    </nav>
+  </header>
+  <section class="field-project-home-list" aria-label="<%= past ? 'Past projects' : 'Current projects' %>">
+    <% if (projects === null) { %>
+      <p>Project assignments are temporarily unavailable.</p>
+    <% } else if (!projects.length) { %>
+      <p><%= past ? 'No past projects assigned to you.' : 'No current projects assigned to you.' %></p>
+    <% } else { %>
+      <ul class="field-project-list">
+        <% for (const project of projects) { %>
+          <li>
+            <a class="field-project-card" href="/field/projects/<%= project.id %>">
+              <span class="field-project-icon field-project-icon--<%= pillarIcons.get(project.pillar) || 'neutral' %>" aria-hidden="true"></span>
+              <span class="field-project-copy">
+                <strong><%= project.name %></strong>
+                <span class="field-project-location"><%= project.location %></span>
+                <span class="field-project-pillar"><%= project.pillar ? 'Pillar: ' + project.pillar : 'Pillar unavailable' %></span>
+              </span>
+              <span class="field-project-chevron" aria-hidden="true"></span>
+            </a>
+          </li>
+        <% } %>
+      </ul>
+    <% } %>
+  </section>
   <% if (typeof projectSnapshot !== 'undefined' && projectSnapshot.current && projectSnapshot.past) { %><script type="application/json" id="field-project-snapshot"><%- JSON.stringify(projectSnapshot).replace(/</g, '\\u003c') %></script><% } %>
 </main>
 <%- include('../partials/field-offline-scripts') %>

@@ -1,10 +1,10 @@
 /* Shared layout for field sign-in, project cards and account controls. */
 :root {
-  font-family: system-ui, sans-serif;
+  font-family: var(--font-sans);
   color: #173729;
   background: #eee9dc;
-  --forest: #173d30;
-  --field-cream: #faf6ea;
+  --forest: var(--deep-green);
+  --field-cream: var(--warm-white);
   --field-gutter: 16px;
   --gold: #a67c2b;
   --line: #d8d1bd;
@@ -24,7 +24,7 @@ button, input { font: inherit; }
 a { color: inherit; }
 :focus-visible { outline: 2px solid #a67c2b; outline-offset: 3px; }
 
-.field-screen-header { background: var(--field-cream); color: #154734; border-bottom: 1px solid #154734; }
+.field-screen-header { background: var(--deep-green); color: var(--white); border-bottom: 1px solid var(--deep-green); }
 .field-screen-bar,
 .field-screen-main {
   padding-inline: var(--field-gutter);
@@ -42,7 +42,7 @@ a { color: inherit; }
   gap: 6px;
   min-width: 0;
   flex: 0 1 auto;
-  color: #154734;
+  color: inherit;
   text-decoration: none;
   line-height: 1.15;
 }
@@ -51,6 +51,9 @@ a { color: inherit; }
   flex: none;
   width: 48px;
   height: 48px;
+  padding: 5px;
+  border-radius: 50%;
+  background: var(--white);
 }
 
 .field-screen-brand strong {
@@ -60,14 +63,14 @@ a { color: inherit; }
 }
 
 .field-screen-brand .amp {
-  color: #fcd116;
-  -webkit-text-stroke: .35px #154734;
+  color: var(--flag-yellow);
+  -webkit-text-stroke: .35px var(--deep-green);
 }
 
 .field-screen-brand small {
   display: block;
   margin-top: 5px;
-  color: #15579b;
+  color: inherit;
   font-size: 10px;
   font-weight: 700;
   letter-spacing: .25em;
@@ -106,13 +109,14 @@ a { color: inherit; }
   align-items: center;
   min-height: 44px;
   margin: -8px 0 8px;
-  color: #154734;
+  color: var(--deep-green);
   font-size: .875rem;
-  font-weight: 650;
+  font-weight: 700;
+  text-decoration: underline;
 }
 
 .field-screen-main { flex: 1; padding-block: 24px; }
-h1 { margin: 0 0 16px; font-size: 1.75rem; }
+h1 { margin: 0 0 16px; font: 400 1.75rem/1.2 var(--font-heading); }
 
 .field-sign-in { display: grid; gap: 8px; }
 .field-sign-in label { font-weight: 600; }
@@ -264,12 +268,12 @@ h1 { margin: 0 0 16px; font-size: 1.75rem; }
   min-height: 100vh;
   min-height: 100dvh;
   background: transparent;
-  font-family: system-ui, sans-serif;
+  font-family: var(--font-sans);
 }
 .field-shell .field-main { min-width: 0; padding: 24px var(--field-gutter); }
 .field-shell .field-main h1 {
   margin: 0 0 16px;
-  font: 700 1.75rem/1.2 system-ui, sans-serif;
+  font: 400 1.75rem/1.2 var(--font-heading);
   overflow-wrap: anywhere;
 }
 .field-shell .report-button { background: var(--forest); border-color: var(--forest); }
@@ -301,7 +305,7 @@ h1 { margin: 0 0 16px; font-size: 1.75rem; }
 .field-project-summary p { margin: 0 0 14px; overflow-wrap: anywhere; }
 .field-project-meta, .field-project-summary small { color: #52675b; font-size: .875rem; }
 
-.field-project-members-title { margin: 0 0 8px; font: 700 1.05rem/1.3 system-ui, sans-serif; }
+.field-project-members-title { margin: 0 0 8px; font: 400 1.25rem/1.3 var(--font-heading); }
 
 .field-staff-names {
   display: flex;
@@ -323,7 +327,7 @@ h1 { margin: 0 0 16px; font-size: 1.75rem; }
   background: #fff;
   color: var(--forest);
   font-size: .875rem;
-  font-weight: 650;
+  font-weight: 700;
   overflow-wrap: anywhere;
   cursor: pointer;
 }
@@ -348,4 +352,133 @@ h1 { margin: 0 0 16px; font-size: 1.75rem; }
 .field-shell .field-project-report-actions {
   display: grid;
   justify-items: start;
+}
+
+.field-shell :is(.report-summary h2, .report-section h3, #project-reporting h2) {
+  font-family: var(--font-heading);
+  font-weight: 400;
+}
+
+.field-project-page .field-main,
+.field-report-detail-page .field-main,
+.field-project-home {
+  padding: 0;
+}
+
+.field-project-overview,
+.field-project-home-overview,
+.field-project-home-list,
+.field-project-page #project-reporting,
+.field-report-detail-page .report-detail .report-summary {
+  padding: 16px var(--field-gutter) 24px;
+}
+
+.field-project-overview,
+.field-project-home-overview,
+.field-report-detail-page .report-detail .report-summary {
+  background: #eaf1eb;
+}
+
+.field-project-overview .field-projects-back {
+  margin-bottom: 2px;
+}
+
+.field-project-overview p {
+  margin: 0 0 8px;
+  overflow-wrap: anywhere;
+}
+
+.field-project-overview .field-project-members-title {
+  margin-top: 16px;
+}
+
+.field-project-overview .field-staff-names {
+  margin-bottom: 0;
+}
+
+.field-project-page #project-reporting,
+.field-project-home-list,
+.field-report-detail-page .field-main {
+  background: var(--white);
+}
+
+.field-project-page .field-project-report-actions {
+  justify-items: stretch;
+  margin: 0;
+}
+
+.field-project-report-actions .report-button {
+  display: grid;
+  place-items: center;
+}
+
+.field-project-report-actions #sync-reports {
+  border-color: var(--ocean-blue);
+  background: var(--white);
+  color: var(--ocean-blue);
+}
+
+.field-project-page .field-recent-title::before {
+  display: inline-block;
+  width: 6px;
+  height: 1em;
+  margin-right: 8px;
+  border-radius: 3px;
+  background: var(--flag-yellow);
+  vertical-align: -.1em;
+  content: '';
+}
+
+.field-project-home-overview {
+  padding-bottom: 0;
+}
+
+.field-project-home-overview .field-project-tabs [aria-current] {
+  border-bottom-color: var(--flag-yellow);
+}
+
+.field-project-home-list {
+  flex: 1;
+}
+
+.field-project-home .field-project-list,
+.field-project-home-list > p {
+  margin: 0;
+}
+
+.field-project-home {
+  display: flex;
+  flex-direction: column;
+}
+
+.field-report-detail-page .report-detail .report-sheet {
+  padding-inline: var(--field-gutter);
+  border: 0;
+  border-radius: 0;
+}
+
+.field-report-detail-page .report-actions {
+  padding: 0 var(--field-gutter) 24px;
+}
+
+.field-report-summary-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.field-report-summary-top .field-projects-back {
+  margin-bottom: 2px;
+}
+
+.field-report-detail-page .report-summary h1 {
+  margin-bottom: 6px;
+}
+
+.field-report-subtitle {
+  margin: 0 0 8px;
+  color: var(--deep-green);
+  font-size: 1rem;
+  font-weight: 700;
 }

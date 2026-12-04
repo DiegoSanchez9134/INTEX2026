@@ -86,12 +86,13 @@
     const url = URL.createObjectURL(file.blob); const anchor = document.createElement('a');
     anchor.href = url; anchor.download = file.name; anchor.click(); setTimeout(() => URL.revokeObjectURL(url), 60000);
   }
-  function reportRow(report, unsynced) {
+  function reportRow(report, unsynced, submitter) {
     const li = document.createElement('li');
     const link = document.createElement('a');
     link.href = unsynced ? localLink(report.id) : `/field/reporting/${report.serverId}${projectId ? `?project=${projectId}` : ''}`;
     if (projectId && !unsynced) {
-      link.append(textNode('strong', report.fields.visit_date), textNode('span', report.status));
+      link.append(textNode('strong', submitter ? `Submitted by ${submitter}` : 'Submitter unknown'),
+        textNode('span', `${report.fields.visit_date} · ${report.status}`));
     } else {
       link.append(textNode('strong', report.projectName));
       link.append(textNode('span', `${report.fields.report_type === 'financial' ? 'Financial · ' : ''}${report.fields.visit_date} · ${unsynced ? (report.pendingDelete ? 'Unsynced · Deletion' : 'Unsynced') : report.status}`));
@@ -113,7 +114,10 @@
         const config = await setting('projects'); const rows = (config?.reports || []).filter(row => (!projectId || String(row.project_id) === projectId) && !editedIds.has(String(row.report_id)));
         cached.replaceChildren();
         if (!rows.length) cached.append(textNode('p','No reports yet.'));
-        else { const list = document.createElement('ul'); list.className = 'report-list'; rows.forEach(row => list.append(reportRow(serverToLocal(row), false))); cached.append(list); }
+        else { const list = document.createElement('ul'); list.className = 'report-list'; rows.forEach(row => {
+          const submitter = row.created_by_verified && [row.creator_first_name, row.creator_last_name].filter(Boolean).join(' ').trim();
+          list.append(reportRow(serverToLocal(row), false, submitter));
+        }); cached.append(list); }
       }
     } catch { container.append(textNode('p', 'Local reports could not be loaded.', 'local-error')); }
   }
@@ -143,7 +147,9 @@
     const target = document.querySelector('#offline-detail'); target.hidden = false;
     if (!found) { displayError(target,'This report could not be found on this device.'); return; }
     const report = found.record;
-    const back = textNode('a', projectId ? '← Project' : '← All reports', 'report-back'); back.href = backToReports();
+    const reportProject = report.fields.project_id;
+    const back = textNode('a', '← Back to project', 'field-projects-back');
+    back.href = `/field/projects/${encodeURIComponent(reportProject)}`;
     target.append(back);
     const article = textNode('article', '', 'report-detail');
     const header = textNode('header', '', 'report-summary');

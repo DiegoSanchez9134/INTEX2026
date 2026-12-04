@@ -1,12 +1,24 @@
 <%# The same report details can be shown to the worker or in the admin workspace. %>
-<% if (admin) { %><%- include('../partials/admin-start') %><% } else { %><%- include('../partials/field-start', { showProjectsLink: true }) %><% } %>
+<% if (admin) { %><%- include('../partials/admin-start') %><% } else { %><%- include('../partials/field-start', { hideWorkspaceSwitcher: true, reportDetailPage: true }) %><% } %>
 <% const fromReviews = typeof reviewProject !== 'undefined' && reviewProject; %>
 <% const fromProject = !admin && typeof projectContext !== 'undefined' && projectContext; %>
-<p><a class="report-back" href="<%= fromReviews ? '/admin/report-reviews/projects/' + encodeURIComponent(reviewProject.id) : admin ? '/admin/field-reports' : fromProject ? '/field/projects/' + projectContext : '/field/reporting' %>">← <%= fromReviews ? 'Back to ' + reviewProject.name + ' reports' : fromProject ? 'Project' : 'All reports' %></a></p>
+<% if (admin) { %>
+  <p><a class="report-back" href="<%= fromReviews ? '/admin/report-reviews/projects/' + encodeURIComponent(reviewProject.id) : '/admin/field-reports' %>">← <%= fromReviews ? 'Back to ' + reviewProject.name + ' reports' : 'All reports' %></a></p>
+<% } %>
 <article class="report-detail">
   <header class="report-summary">
-    <div class="report-summary-meta"><p class="report-kicker"><%= report.report_type === 'financial' ? 'FINANCIAL REPORT' : 'FIELD REPORT' %> · #<%= report.report_id %></p><span class="report-status"><%= report.report_status %></span></div>
-    <h2><%= report.project_name %></h2>
+    <% if (admin) { %>
+      <div class="report-summary-meta"><p class="report-kicker"><%= report.report_type === 'financial' ? 'FINANCIAL REPORT' : 'FIELD REPORT' %> · #<%= report.report_id %></p><span class="report-status"><%= report.report_status %></span></div>
+      <h2><%= report.project_name %></h2>
+    <% } else { %>
+      <div class="field-report-summary-top">
+        <a class="field-projects-back" href="/field/projects/<%= report.project_id %>">← Back to project</a>
+        <span class="report-status"><%= report.report_status %></span>
+      </div>
+      <h1><%= report.project_name %></h1>
+      <p class="field-report-subtitle">Report Details</p>
+      <p class="report-kicker"><%= report.report_type === 'financial' ? 'Financial Report' : 'Field Report' %> · #<%= report.report_id %></p>
+    <% } %>
   </header>
   <div class="report-sheet">
   <%# Review notes are shown before the report details so workers can find feedback. %>

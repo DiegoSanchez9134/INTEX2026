@@ -162,9 +162,11 @@
           const link = el('a', '');
           link.href = `/field/reporting/${report.report_id}${local.projectId ? `?project=${local.projectId}` : ''}`;
           const metadata = `${report.report_type === 'financial' ? 'Financial · ' : ''}${report.visit_date} · ${report.report_status}`;
+          const submitter = report.created_by_verified && [report.creator_first_name, report.creator_last_name].filter(Boolean).join(' ').trim();
+          const label = submitter ? `Submitted by ${submitter}` : 'Submitter unknown';
           link.append(
-            el('strong', local.projectId ? report.visit_date : report.project_name),
-            el('span', local.projectId ? report.report_status : metadata),
+            el('strong', local.projectId ? label : report.project_name),
+            el('span', local.projectId ? `${report.visit_date} · ${report.report_status}` : metadata),
           );
           item.append(link);
           list.append(item);

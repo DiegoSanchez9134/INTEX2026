@@ -152,7 +152,9 @@ test('production sign-in, shared sessions and worker/reviewer reports', { skip: 
       assert.equal(report.form_version_id, formVersion.form_version_id);
       const details = await get(a, `/field/projects/${projectId}`, worker);
       assert.equal(details.status, 200);
-      assert.match(await details.text(), /<strong>2026-12-03<\/strong>\s*<span>Submitted<\/span>/);
+      assert.match(await details.text(), /<strong>Submitted by Assigned Worker<\/strong>\s*<span>2026-12-03 · Submitted<\/span>/);
+      const directReport = await get(a, `/field/reporting/${reportId}`, worker);
+      assert.match(await directReport.text(), new RegExp(`href="/field/projects/${projectId}">← Back to project<`));
       photoId = (await db('photo').where('report_id', reportId).first()).photo_id;
       assert.equal(objects.size, 1); assert.ok(awsCalls.includes('PutObjectCommand'));
       const other = await login(a, 'other@example.test');

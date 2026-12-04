@@ -1,4 +1,4 @@
-const CACHE = 'srca-field-offline-v19';
+const CACHE = 'srca-field-offline-v20';
 const SHELL = ['/field-offline-shell.html','/css/field-offline.css','/css/field-detail.css','/js/field-session.js','/js/field-offline.js','/js/report-type.js','/js/report-education.js','/js/field-sync.js'];
 // Cache the field shell and its assets before the worker starts handling offline visits.
 self.addEventListener('install', event => event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting())));
