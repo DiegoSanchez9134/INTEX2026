@@ -71,6 +71,16 @@ async function acceptSetupInvitation(db, token, password) {
   });
 }
 
+async function createAccessRequest(db, { first_name, last_name, email, requested_role }) {
+  await db.transaction(async trx => {
+    // Keep existing accounts and requests intact, including legacy email casing.
+    if (await trx('user_account').whereRaw('lower(btrim(email)) = ?', [email]).first('user_id')) return;
+    const [account] = await trx('user_account').insert({ first_name, last_name, email, account_status: 'Invited' })
+      .onConflict().ignore().returning('user_id');
+    if (account) await trx('access_request').insert({ user_id: account.user_id, requested_role });
+  });
+}
+
 async function reviewAccessRequest(db, userId, actorId, roleId, approve) {
   return db.transaction(async trx => {
     await trx.raw('LOCK TABLE user_account, user_role IN SHARE ROW EXCLUSIVE MODE');
@@ -95,4 +105,4 @@ async function reviewAccessRequest(db, userId, actorId, roleId, approve) {
     return true;
   });
 }
-module.exports = { updateProfile, createSetupInvitation, readSetupInvitation, acceptSetupInvitation, reviewAccessRequest };
+module.exports = { updateProfile, createSetupInvitation, readSetupInvitation, acceptSetupInvitation, createAccessRequest, reviewAccessRequest };

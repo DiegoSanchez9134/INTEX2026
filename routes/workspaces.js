@@ -11,6 +11,7 @@ const { readContent, publishContent, validateChanges, storePhoto, uploadLimit } 
 const defaultInquiryEmail = require('../data/inquiry-email-template');
 const { getWorkspacePillars, getWorkspaceProjects, normalizeProjectStatus } = require('../services/workspace-data');
 const { displayPillarName } = require('../services/pillar-labels');
+const { BOUNDS: solomonMapBounds, resolveProjectCoordinates, validSolomonCoordinateInput } = require('../services/solomon-coordinates');
 const { localAdminDatabase, updateAccountSettings } = require('../services/admin-access');
 const router = express.Router();
 router.use((req, res, next) => {
@@ -21,7 +22,7 @@ router.use((req, res, next) => {
 const projects = [
   {
     id: 'water-access', name: 'Community Water Access', category: 'WATER & SANITATION', pillar: 'Basic Human Needs', status: 'In progress', launched: true,
-    location: 'Ngalito, Solomon Islands', province: 'Western Province', lastSubmitted: 'Nov 18, 2026', submittedBy: 'Mele Talo', employees: ['Mele Talo', 'Jonah Ramo'],
+    location: "Ngalito'o, Guadalcanal Province", province: 'Guadalcanal Province', lastSubmitted: 'Nov 18, 2026', submittedBy: 'Mele Talo', employees: ['Mele Talo', 'Jonah Ramo'],
     budget: 24800, spent: 16350, peopleHelped: 126,
     mission: 'Build reliable access to clean water close to home, reducing the time families spend collecting water and supporting better community health.',
     description: 'Install rainwater tanks and shared wash stations with local families, then train community members to maintain each site.',
@@ -101,7 +102,10 @@ async function getAdminProjectRows(req) {
   return getWorkspaceProjects(db);
 }
 function getPreviewProjectRows() {
-  return reportPreview.applyApprovedReports([...projects, ...completedProjects]);
+  return reportPreview.applyApprovedReports([...projects, ...completedProjects]).map(project => {
+    const coordinates = resolveProjectCoordinates(project);
+    return { ...project, ...coordinates, coordinateReference: coordinates.coordinateSource === 'settlement-reference' || coordinates.coordinateSource === 'province-reference' ? coordinates.label : null };
+  });
 }
 async function getAdminPillarNames(req) {
   const db = req.app.locals.db;
@@ -122,7 +126,8 @@ function employeeReturnTo(value, fallback) {
   return typeof value === 'string' && value.startsWith('/') && !value.startsWith('//') && !value.includes('\\') ? value : fallback;
 }
 function isProjectReady(project) {
-  return Boolean(project.name && project.category && project.pillar && project.location && project.province && project.mission && project.description && Number(project.budget || project.draftBudget) > 0 && project.employees && project.employees.length > 0 && project.latitude != null && project.longitude != null && Number.isFinite(Number(project.latitude)) && Math.abs(Number(project.latitude)) <= 90 && Number.isFinite(Number(project.longitude)) && Math.abs(Number(project.longitude)) <= 180);
+  const hasProjectCoordinates = project.coordinateSource ? project.coordinateSource === 'project' : validSolomonCoordinateInput(project.latitude, project.longitude);
+  return Boolean(project.name && project.category && project.pillar && project.location && project.province && project.mission && project.description && Number(project.budget || project.draftBudget) > 0 && project.employees && project.employees.length > 0 && hasProjectCoordinates);
 }
 function normalizeProjectName(name) {
   return String(name || '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
@@ -146,8 +151,7 @@ function readProjectForm(body, excludeProjectId = '') {
     formError = 'A project with this name already exists. Choose a unique project name.';
   }
   if (budgetText && (!Number.isFinite(budget) || budget <= 0)) formError = 'Enter a project budget greater than zero, or leave it blank until launch.';
-  if (latitudeText && (!Number.isFinite(latitude) || Math.abs(latitude) > 90)) formError = 'Latitude must be between -90 and 90.';
-  if (longitudeText && (!Number.isFinite(longitude) || Math.abs(longitude) > 180)) formError = 'Longitude must be between -180 and 180.';
+  if (latitudeText && longitudeText && !validSolomonCoordinateInput(latitude, longitude)) formError = 'Enter coordinates inside the Solomon Islands (approximately 5°–12.5° S, 155°–170° E).';
   if (Boolean(latitudeText) !== Boolean(longitudeText)) formError = 'Enter both latitude and longitude, or leave both blank until launch.';
   const employeeIds = (Array.isArray(body.employees) ? body.employees : [body.employees]).filter(id => employeeProfiles.some(employee => employee.id === id));
   const project = { name, category, pillar, province, location: locationName && province ? `${locationName}, ${province}` : locationName || province, mission, description, budget: Number.isFinite(budget) ? budget : 0, latitude, longitude, employees: employeeIds.map(id => employeeProfiles.find(employee => employee.id === id).name) };
@@ -156,41 +160,16 @@ function readProjectForm(body, excludeProjectId = '') {
 function buildStatistics(region, pillar, projectRows = [...projects, ...completedProjects], liveData = false, pillarNames = pillars) {
   const allProjects = projectRows;
   const matching = allProjects.filter(project => (!region || project.province === region) && (!pillar || project.pillar === pillar));
-  const mapCoordinates = {
-    'Western Province': [28, 40],
-    'Choiseul Province': [18, 36],
-    'Isabel Province': [39, 38],
-    'Central Province': [56, 53],
-    'Guadalcanal Province': [64, 69],
-    Honiara: [64, 67],
-    'Malaita Province': [75, 55],
-    'Makira-Ulawa Province': [84, 72],
-    'Rennell and Bellona Province': [88, 90],
-    'Temotu Province': [93, 86]
-  };
-  const provinceOffsets = [[0, 0], [-3, -3], [3, 3], [-3, 3], [3, -3]];
-  const provincePinIndexes = new Map();
-  const mapPoints = matching.map(project => {
-    const hasCoordinates = project.latitude != null && project.longitude != null
-      && Number.isFinite(Number(project.latitude)) && Math.abs(Number(project.latitude)) <= 90
-      && Number.isFinite(Number(project.longitude)) && Math.abs(Number(project.longitude)) <= 180;
-    let mapX;
-    let mapY;
-    if (hasCoordinates) {
-      // The map art spans the Solomon Islands from roughly 151°E to 171.5°E
-      // and 4°S to 12.5°S. Use saved coordinates directly for the pin position.
-      mapX = ((Number(project.longitude) - 151) / (171.5 - 151)) * 100;
-      mapY = ((-4 - Number(project.latitude)) / (-4 - -12.5)) * 100;
-    } else {
-      const [baseX, baseY] = mapCoordinates[project.province] || [50, 50];
-      const index = provincePinIndexes.get(project.province) || 0;
-      provincePinIndexes.set(project.province, index + 1);
-      const [offsetX, offsetY] = provinceOffsets[index % provinceOffsets.length];
-      mapX = baseX + offsetX;
-      mapY = baseY + offsetY;
-    }
+  const mapPoints = matching.flatMap(project => {
+    const coordinates = project.coordinateSource ? project : resolveProjectCoordinates(project);
+    const hasCoordinates = coordinates.latitude != null && coordinates.longitude != null;
+    if (!hasCoordinates) return [];
+    // Fit the mapped archipelago inside the SVG's inset. Real GPS coordinates
+    // and named settlement references use the same geographic projection.
+    const mapX = 6 + ((coordinates.longitude - solomonMapBounds.west) / (solomonMapBounds.east - solomonMapBounds.west)) * 88;
+    const mapY = 6 + ((coordinates.latitude - solomonMapBounds.north) / (solomonMapBounds.south - solomonMapBounds.north)) * 88;
     const statusClass = project.status === 'Completed' ? 'finished' : project.status === 'Planning' ? 'planning' : 'current';
-    return { ...project, mapX: Math.min(99, Math.max(1, mapX)), mapY: Math.min(96, Math.max(2, mapY)), hasCoordinates, statusClass };
+    return [{ ...project, ...coordinates, mapX: Math.min(94, Math.max(6, mapX)), mapY: Math.min(94, Math.max(6, mapY)), hasCoordinates, statusClass }];
   });
   const summarize = (key, value) => {
     const subset = matching.filter(project => project[key] === value);
@@ -634,8 +613,7 @@ router.post(['/admin/projects', '/admin/projects/:id'], requireWorkspaceAccess, 
   if (text('name').length > 100) return renderFormError(422, 'Project name must be 100 characters or fewer.', values);
   if (budgetText && (!Number.isFinite(budget) || budget <= 0)) return renderFormError(422, 'Enter a budget greater than zero, or leave it blank for now.', values);
   if (Boolean(latitudeText) !== Boolean(longitudeText)) return renderFormError(422, 'Enter both coordinates or leave both blank.', values);
-  if (latitudeText && (!Number.isFinite(latitude) || Math.abs(latitude) > 90)) return renderFormError(422, 'Latitude must be between -90 and 90.', values);
-  if (longitudeText && (!Number.isFinite(longitude) || Math.abs(longitude) > 180)) return renderFormError(422, 'Longitude must be between -180 and 180.', values);
+  if (latitudeText && longitudeText && !validSolomonCoordinateInput(latitude, longitude)) return renderFormError(422, 'Enter coordinates inside the Solomon Islands (approximately 5°–12.5° S, 155°–170° E).', values);
   if (pillarText && !/^\d+$/.test(pillarText)) return renderFormError(422, 'Choose a valid project pillar.', values);
   if (employeeIds.some(id => !/^\d+$/.test(id))) return renderFormError(422, 'Choose valid team members.', values);
 

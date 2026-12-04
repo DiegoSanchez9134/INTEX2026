@@ -1,4 +1,5 @@
 const { displayPillarName } = require('./pillar-labels');
+const { resolveProjectCoordinates } = require('./solomon-coordinates');
 
 function normalizeProjectStatus(value) {
   const status = String(value || '').trim().toLowerCase();
@@ -138,13 +139,19 @@ async function getWorkspaceProjects(db, currencyCode = process.env.WORKSPACE_CUR
     const key = String(project.id);
     const latestReport = latestReportByProject.get(key);
     const locationParts = [project.specificLocation, project.village, project.province, project.country].filter(Boolean);
+    const location = locationParts.join(', ') || 'Location not provided';
+    const coordinates = resolveProjectCoordinates({ ...project, location });
     return {
       ...project,
       id: key,
+      latitude: coordinates.latitude,
+      longitude: coordinates.longitude,
+      coordinateSource: coordinates.coordinateSource,
+      coordinateReference: coordinates.coordinateSource === 'settlement-reference' || coordinates.coordinateSource === 'province-reference' ? coordinates.label : null,
       category: project.category || project.pillar || '',
       status: normalizeProjectStatus(project.status),
       province: project.province || project.country || project.village || '',
-      location: locationParts.join(', ') || 'Location not provided',
+      location,
       budget: budgetsByProject.get(key) || 0,
       draftBudget: draftBudgetsByProject.get(key) || 0,
       spent: expensesByProject.get(key) || 0,

@@ -11,6 +11,7 @@
   <% if (!report.answers || !report.answers.length) { %><p>This report did not include question answers.</p><% } else { %>
     <dl class="report-answers"><% report.answers.forEach(answer => { %><dt><%= answer.question %></dt><dd><%= answer.answer %></dd><% }) %></dl>
   <% } %>
+  <% const reportPhotos = (report.attachments || []).filter(file => file.kind === 'photo'); if (reportPhotos.length && typeof canViewPhotos !== 'undefined' && canViewPhotos) { %><section class="report-photo-gallery" aria-label="Report photos"><h3>Report photos</h3><div class="report-photo-grid"><% reportPhotos.forEach(photo => { %><a href="/admin/field-reports/<%= report.report_id %>/attachments/<%= photo.attachment_id %>" target="_blank" rel="noopener"><img src="/admin/field-reports/<%= report.report_id %>/attachments/<%= photo.attachment_id %>" alt="<%= photo.file_name %>" loading="lazy" decoding="async"><span><%= photo.file_name %></span></a><% }) %></div></section><% } %>
   <% if (report.reviews && report.reviews.length) { %><section class="full-report-reviews"><h3>Review history</h3><% report.reviews.forEach(review => { %><div class="report-feedback"><strong><%= review.review_status %></strong><% if (review.review_notes) { %><p><%= review.review_notes %></p><% } %><small><%= preview ? review.review_date : new Date(review.review_date).toLocaleString() %></small></div><% }) %></section><% } %>
 </article>
 <%- include('../partials/admin-end') %>

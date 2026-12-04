@@ -7,6 +7,7 @@
     <% if (message) { %><p class="form-status" role="status"><%= message %></p><% } %>
     <% if (enabled) { %>
       <form class="auth-form" method="post" action="/signup">
+        <% if (setupAfterApproval) { %><input type="hidden" name="auth_csrf" value="<%= authCsrf %>"><% } %>
         <fieldset>
           <label for="first-name">First name</label>
           <input id="first-name" name="first_name" value="<%= values.first_name ?? '' %>" autocomplete="given-name" maxlength="120" required>
@@ -21,8 +22,10 @@
               <option value="<%= value %>" <%= values.requested_role === value ? 'selected' : '' %>><%= label %></option>
             <% }) %>
           </select>
+          <% if (!setupAfterApproval) { %>
           <label for="password">Password (at least 12 characters)</label>
           <input id="password" name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
+          <% } %>
           <button class="button gold" type="submit">Request access</button>
         </fieldset>
       </form>

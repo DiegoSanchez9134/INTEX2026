@@ -38,7 +38,7 @@ function sameOrigin(req, origin) {
   try { const url = new URL(referer); return !url.username && !url.password && url.origin === origin; }
   catch { return false; }
 }
-function protectedPath(path) { return /^\/(?:login|logout|accept-invitation|admin|field|field-reports|photos|profile|my-projects|dev)(?:\/|$)/i.test(path); }
+function protectedPath(path) { return /^\/(?:login|logout|signup|accept-invitation|admin|field|field-reports|photos|profile|my-projects|dev)(?:\/|$)/i.test(path); }
 function unavailable(res) {
   return res.status(503).render('errors/message', { title: 'Sign-in unavailable', message: 'Sign-in is temporarily unavailable. Please try again later.' });
 }
@@ -68,6 +68,7 @@ function createProductionAuth({ db, env = process.env, app }) {
     console.error('Production authentication configuration invalid:', issues.join(', '));
   }
   app.locals.productionAuthService = configured ? { throttle: (email, ip) => throttleLogin(db, env.SESSION_SECRET, email, ip),
+    throttleAccessRequest: (email, ip) => throttleLogin(db, env.SESSION_SECRET, email, ip, 'signup:'),
     origin: env.AUTH_ORIGIN,
     newDiagnostic: () => {
       if (env.AUTH_DIAGNOSTICS !== 'true') return () => {};
@@ -105,7 +106,7 @@ function createProductionAuth({ db, env = process.env, app }) {
           if (user.permissions.includes('Submit field reports')) res.locals.fieldUser = identity;
           if (user.permissions.includes('View assigned projects') && !res.locals.demoUser && !res.locals.fieldUser) res.locals.viewerUser = identity;
         }
-        if (req.user || /^\/(?:login|logout|accept-invitation)\/?$/i.test(req.path)) res.locals.authCsrf = csrfFor(req);
+        if (req.user || /^\/(?:login|logout|signup|accept-invitation)\/?$/i.test(req.path)) res.locals.authCsrf = csrfFor(req);
         res.locals.fieldOfflineScope = userOfflineScope(req);
         // URL-encoded admin/project/profile forms have a token in their body.
         // JSON and binary CMS requests send the same token in a header.
@@ -124,10 +125,10 @@ function userOfflineScope(req) {
 }
 
 // Atomic counters in PostgreSQL provide one budget across every app instance.
-async function throttleLogin(db, secret, email, ip) {
+async function throttleLogin(db, secret, email, ip, namespace = '') {
   const keys = [['ip', ip, 50], ['email', email, 10]];
   for (const [kind, value, limit] of keys) {
-    const bucket = createHmac('sha256', secret).update(`${kind}:${value}`).digest('hex');
+    const bucket = createHmac('sha256', secret).update(`${namespace}${kind}:${value}`).digest('hex');
     const result = await db.raw(`INSERT INTO public.auth_login_limit (bucket, window_start, attempts) VALUES (?, CURRENT_TIMESTAMP, 1)
       ON CONFLICT (bucket) DO UPDATE SET
         attempts = CASE WHEN auth_login_limit.window_start <= CURRENT_TIMESTAMP - interval '15 minutes' THEN 1 ELSE auth_login_limit.attempts + 1 END,

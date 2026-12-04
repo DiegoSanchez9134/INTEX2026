@@ -62,7 +62,9 @@ async function showProjectReport(req, res, next) {
       ...(report.students_assigned == null ? [] : [{ question: 'Students assigned', answer: report.students_assigned }]),
       ...(report.students_attended == null ? [] : [{ question: 'Students attended', answer: report.students_attended }]),
     ];
-    return res.render('admin/field-report', { title: `Field Report · ${project.name}`, project, report: { ...report, worker: `${report.creator_first_name} ${report.creator_last_name}`.trim(), status: report.report_status, submittedAt: report.submitted_at, beneficiaries: report.beneficiary_count, answers, reviews }, preview: false });
+    const photoActor = context(req).actor;
+    const canViewPhotos = Boolean(photoActor?.source === 'verified' && await reports.privateAttachmentAccess(req.app.locals.db, photoActor, report.report_id, 'photo'));
+    return res.render('admin/field-report', { title: `Field Report · ${project.name}`, project, report: { ...report, worker: `${report.creator_first_name} ${report.creator_last_name}`.trim(), status: report.report_status, submittedAt: report.submitted_at, beneficiaries: report.beneficiary_count, answers, reviews }, preview: false, canViewPhotos });
   } catch (error) { return fail(error, res, next); }
 }
 router.get('/admin/projects/:id/reports/latest', requireWorkspaceAccess, (req, res, next) => showProjectReport(req, res, next));

@@ -5,10 +5,10 @@ const { readPublishedContent } = require('../services/cms-content');
 const { listPillars, saveInquiry, InquiryError } = require('../services/inquiries');
 const { countries, inquiryTypes, supportTypes, InquiryValidationError, validateInquiry } = require('../services/public-inquiry-validation');
 const { tokenFor, validToken } = require('./inquiries');
-const { localAdminDatabase, authenticateAnyAccount, accountIdentity, parseRequest, requestAdmin } = require('../services/admin-access');
+const { localAdminDatabase, authenticateAnyAccount, accountIdentity, parseRequest, requestAdmin, REQUEST_ROLES } = require('../services/admin-access');
 const { readWorkerInvitation, acceptWorkerInvitation } = require('../services/worker-invitations');
 const productionAuth = require('../services/production-auth');
-const { normalizeEmail } = require('../services/passwords');
+const { normalizeEmail, validEmail } = require('../services/passwords');
 const router = express.Router();
 
 async function pageContent(req, res, pageKey) {
@@ -271,11 +271,16 @@ function renderSignup(req, res, status = 200, message, values = {}) {
   res.set('Cache-Control', 'no-store');
   return res.status(status).render('auth/signup', {
     title: 'Request Access', message, values,
-    enabled: Boolean(res.locals.localDemo && localAdminDatabase(req.app)),
+    enabled: Boolean(res.locals.productionAuth || (res.locals.localDemo && localAdminDatabase(req.app))),
+    setupAfterApproval: Boolean(res.locals.productionAuth),
   });
 }
 
-router.get('/signup', (req, res) => res.locals.productionMode ? res.sendStatus(404) : renderSignup(req, res));
+router.get('/signup', (req, res) => {
+  if (!req.session?.accessRequestReceived) return renderSignup(req, res);
+  delete req.session.accessRequestReceived;
+  return renderSignup(req, res, 200, 'Thank you for requesting access. If approved, an administrator will email you a link to set up your password.');
+});
 
 function renderWorkerSetup(res, status, { worker = null, token = null, error = null } = {}) {
   // Production tokens are URL fragments, which browsers never include in a
@@ -336,7 +341,24 @@ router.post('/accept-invitation', async (req, res, next) => {
 });
 
 router.post('/signup', async (req, res) => {
-  if (res.locals.productionMode) return res.sendStatus(404);
+  if (res.locals.productionMode) {
+    if (!res.locals.productionAuth || !productionAuth.validCsrf(req)) return res.sendStatus(403);
+    const value = key => typeof req.body?.[key] === 'string' ? req.body[key].trim() : '';
+    const values = {
+      first_name: value('first_name'), last_name: value('last_name'),
+      email: normalizeEmail(value('email')), requested_role: value('requested_role'),
+    };
+    if (!await req.app.locals.productionAuthService.throttleAccessRequest(values.email.slice(0, 254), req.ip)) {
+      return renderSignup(req, res.set('Retry-After', '900'), 429, 'Too many requests. Please try again later.', values);
+    }
+    const namesValid = [values.first_name, values.last_name].every(name => name.length > 0 && name.length <= 120 && !name.includes('\0'));
+    if (!namesValid || !validEmail(values.email) || !REQUEST_ROLES.includes(values.requested_role)) {
+      return renderSignup(req, res, 422, 'Enter your name, a valid email, and a requested role.', values);
+    }
+    await require('../services/production-accounts').createAccessRequest(req.app.locals.db, values);
+    req.session.accessRequestReceived = true;
+    return res.redirect(303, '/signup');
+  }
   const db = localAdminDatabase(req.app);
   if (!res.locals.localDemo || !db) return res.sendStatus(503);
   const request = parseRequest(req.body);

@@ -17,6 +17,7 @@
     <button type="submit">Sign in</button>
     <% } %>
   </form>
+  <% if (typeof productionAuth !== 'undefined' && productionAuth) { %><p><a href="/signup">Request Access</a></p><% } %>
 </main>
 </body>
 </html>

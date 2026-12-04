@@ -5,6 +5,7 @@ GRANT INSERT (user_id, password_hash), UPDATE (password_hash, credential_version
  ON public.account_password TO srca_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.account_setup_token TO srca_app;
 GRANT SELECT, DELETE ON public.access_request TO srca_app;
+GRANT INSERT (user_id, requested_role) ON public.access_request TO srca_app;
 -- SELECT FOR UPDATE takes a row lock during approval/rejection.
 GRANT UPDATE (requested_role) ON public.access_request TO srca_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.project, public.project_budget TO srca_app;
