@@ -1,3 +1,4 @@
+// Password hashing and verification for production accounts.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { hashPassword, verifyPassword, normalizeEmail } = require('../services/passwords');

@@ -1,1 +1,2 @@
+/* Coordinates shown alongside project location details. */
 .project-coordinate{margin:5px 0 0;color:var(--muted);font-size:11px}.project-coordinate strong,.project-coordinate-detail strong{color:var(--forest);font-weight:700}.project-detail-hero .project-coordinate-detail{margin-top:9px;font-size:12px}.project-coordinate-detail a{color:var(--teal);font-weight:700;text-decoration:underline;text-underline-offset:2px}.project-coordinate-detail a:hover{color:var(--forest)}

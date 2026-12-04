@@ -3,6 +3,7 @@ const { UserError } = require('./user-management');
 const { canAssignProjects } = require('./project-eligibility');
 
 
+// Only roles that can be assigned get the project list in their account details.
 async function getUserProjects(db, userId, roleNames) {
   if (!canAssignProjects(roleNames)) return null;
   const projects = await db('project').select('project_id', 'project_name', 'project_status').orderByRaw('lower(project_name), project_id');
@@ -10,6 +11,7 @@ async function getUserProjects(db, userId, roleNames) {
   return { projects, activeIds: active.map(row => row.project_id) };
 }
 
+// Save assignment changes together and keep old assignments for history.
 async function updateUserProjects(db, actor, userId, rawProjects) {
   if (!actor || !Number.isSafeInteger(actor.id) || actor.id < 1 || !['demo', 'verified'].includes(actor.source)) throw new UserError('A valid staff identity is required.', 403);
   const values = rawProjects === undefined ? [] : Array.isArray(rawProjects) ? rawProjects : [rawProjects];

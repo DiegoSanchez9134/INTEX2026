@@ -1,3 +1,4 @@
+/* Finance cards and charts grouped by project pillar. */
 .stats-pillar-finance{margin-top:17px;padding:20px;background:#fff;border:1px solid var(--line);border-radius:10px}
 .stats-pillar-finance .stats-panel-heading{margin-bottom:14px}
 .stats-pillar-finance-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}

@@ -1,3 +1,4 @@
+// Fictional reports keep the review pages usable when there is no database.
 const reports = [
   { id: 'demo-901', projectId: 'water-access', project: 'Community Water Access', worker: 'Mele Talo', date: 'Nov 18, 2026', beneficiaries: 126, status: 'Submitted', answers: [{ question: 'What work was completed?', answer: 'The second rainwater tank platform was finished and the water point was reopened.' }, { question: 'What happens next?', answer: 'Complete water quality training with the maintenance group.' }] },
   { id: 'demo-902', projectId: 'learning-centre', project: 'Village Learning Centre', worker: 'Peter Sisi', date: 'Nov 12, 2026', beneficiaries: 84, status: 'Submitted', answers: [{ question: 'What work was completed?', answer: 'The weekly learning sessions continued, with new reading materials shared.' }, { question: 'What happens next?', answer: 'Confirm material costs with the community committee.' }] },
@@ -60,6 +61,7 @@ function counts() {
   }));
 }
 
+// Preview decisions only change this in-memory copy and reset when the server restarts.
 function review(id, decision, note) {
   const report = reports.find(item => item.id === id && item.status === 'Submitted');
   if (!report) return false;

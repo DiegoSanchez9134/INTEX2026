@@ -1,3 +1,4 @@
+// AI response validation and the checks used to screen inquiries.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { validateAssessment, emailCheck, verifyEmail, analyze, redact } = require('../services/inquiry-screening');

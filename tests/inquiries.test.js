@@ -1,3 +1,4 @@
+// Inquiry filtering, workflow validation and preview actions.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const knex = require('knex');

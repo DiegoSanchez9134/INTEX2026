@@ -1,3 +1,4 @@
+<%# Show the assigned project, its contacts and the worker’s reporting options. %>
 <%- include('../partials/field-start', { showProjectsLink: true, hideWorkspaceSwitcher: true }) %>
 <% const item = typeof project !== 'undefined' ? project : null; const entries = typeof items !== 'undefined' ? items : []; const mayCreateReport = typeof canReport !== 'undefined' && canReport; %>
 <% if (item) { %>
@@ -48,6 +49,7 @@
     <% } %>
     <% if (!mayCreateReport) { %><p class="field-project-meta">Reporting is unavailable for this project with your current access.</p><% } %>
     <% if (showSync) { %>
+    <%# Local reports and sync conflicts stay visible alongside server reports. %>
     <section id="sync-conflicts" aria-live="polite"></section>
     <section id="local-reports" aria-live="polite"><h2>Unsynced reports</h2><p>Loading reports…</p></section>
     <% } %>

@@ -1,3 +1,4 @@
+-- Track whether report authors are verified and keep a history of report edits.
 ALTER TABLE field_report_detail ADD COLUMN created_by_verified boolean NOT NULL DEFAULT false;
 CREATE TABLE field_report_edit (
   edit_id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

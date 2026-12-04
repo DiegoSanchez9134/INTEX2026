@@ -1,6 +1,7 @@
 (() => {
   const form = document.querySelector('[data-production-setup]');
   if (!form) return;
+  // Read the private setup token from the URL fragment and remove it from the address bar.
   const fragment = new URLSearchParams(location.hash.slice(1));
   const token = fragment.get('token');
   if (!token) return;

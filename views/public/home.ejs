@@ -1,3 +1,4 @@
+<%# Use published content where available and keep the default page content as a fallback. %>
 <% const content = typeof publishedContent === 'undefined' ? {} : publishedContent; %>
 <%- include('../partials/head') %><%- include('../partials/public-nav') %>
 <main id="main">
@@ -15,6 +16,7 @@
     <p><% if (typeof content['purpose'] === 'string') { %><%= content['purpose'] %><% } else { %>Solomon Rise &amp; Care Association purpose is to uplift families in the Solomon Islands by bridging the gap between need and opportunity, empowering lives of dignity, faith, and self&#8209;reliance.<% } %></p>
   </div>
 </section>
+<%# Each pillar card has default text and photos until published content replaces it. %>
 <section class="wrap section home-pillars" aria-labelledby="pillars-heading">
   <div class="section-heading">
     <div>
@@ -86,6 +88,7 @@
     </article>
   </div>
 </section>
+<%# The impact slides share controls with the carousel script. %>
 <section class="impact" aria-labelledby="impact-heading">
   <div class="wrap section">
     <div class="section-heading">

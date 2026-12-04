@@ -1,3 +1,4 @@
+<%# The impact and finance sections use the current project and report summaries. %>
 <% const hasLiveData = typeof liveData !== 'undefined' && liveData; const displayCurrency = typeof currencyLabel !== 'undefined' ? currencyLabel : '$'; const formatMoney = amount => `${displayCurrency === '$' ? '$' : displayCurrency + ' '}${Number(amount || 0).toLocaleString('en-US')}`; %>
 <%- include('../partials/admin-start') %>
 <section class="stats-kpis" aria-label="Impact summary">
@@ -18,6 +19,7 @@
     </div>
   </section>
 </div>
+<%# Break down financial totals by the project’s pillar. %>
 <section class="stats-pillar-finance" aria-labelledby="pillar-finance-title">
   <div class="stats-panel-heading"><div><p class="eyebrow">PROGRAM BUDGETS</p><h3 id="pillar-finance-title">Budget and spending by pillar</h3></div><span>Project budgets and spend</span></div>
   <div class="stats-pillar-finance-grid">
@@ -31,6 +33,7 @@
     <% }) %>
   </div>
 </section>
+<%# Regional summaries lead into the map and employee details. %>
 <section class="stats-panel region-summary-panel"><div class="stats-panel-heading"><div><p class="eyebrow">WHERE THE WORK HAPPENS</p><h3>Impact by region</h3></div><span><%= mapPoints.length %> projects mapped</span></div>
   <div class="map-status-legend" aria-label="Map pin status"><span><i class="planning"></i> Planning</span><span><i class="current"></i> In progress</span><span><i class="finished"></i> Completed</span></div>
   <div class="solomon-map stats-map-canvas" role="group" aria-label="Solomon Islands project map"><img src="/images/solomon-islands-regions.svg" alt="Map of the Solomon Islands grouped by Western, Central, and Eastern regions"><span class="map-region-name map-west">Western Region</span><span class="map-region-name map-central">Central Region</span><span class="map-region-name map-east">Eastern Region</span><% mapPoints.forEach(project => { %><a class="map-project-pin pin-<%= project.statusClass %>" style="left:<%= project.mapX %>%;top:<%= project.mapY %>%" href="<%= preview ? `/dev/projects/${project.id}` : `/admin/projects/${project.id}` %>" title="<%= project.name %> · <%= project.status %><%= project.hasCoordinates ? ` · ${Number(project.latitude).toFixed(5)}, ${Number(project.longitude).toFixed(5)}` : ` · approximate ${project.province} location` %>" aria-label="Open <%= project.name %>, <%= project.status %>"><span></span></a><% }) %></div>

@@ -1,6 +1,7 @@
 const text = (id, label, selector, singleLine = false) => ({ id, label, selector, kind: 'text', singleLine });
 const photo = (id, label, selector) => ({ id, label, selector, kind: 'photo' });
 
+// These selectors tell the page editor which text and photos can be changed.
 const pages = {
   home: {
     url: '/',
@@ -89,6 +90,7 @@ const pages = {
   }
 };
 
+// The editor can also offer these existing site photos as choices.
 const photos = [
     ['corey-and-janis-with-community-at-beach.jpg', 'Founders with community members', 'Corey and Janis Lindley with community members by the shore'],
     ['waterfront-village-and-pier.jpg', 'Waterfront village and pier', 'A wooden pier leading to a waterfront village in the Solomon Islands'],

@@ -1,3 +1,4 @@
+// Production workspace permission checks and protected mutations.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const access = require('../middleware/workspace-access');

@@ -1,3 +1,4 @@
+// Browser safety checks for production setup and offline caching.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const vm = require('node:vm');

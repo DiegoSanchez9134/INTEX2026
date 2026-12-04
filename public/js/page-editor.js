@@ -1,3 +1,4 @@
+// The editor keeps a draft separate from the public page until staff publish it.
 const editor = document.querySelector('[data-page-editor]');
 
 if (editor) {
@@ -62,6 +63,7 @@ if (editor) {
     }
   }
 
+  // Connect the editable fields to the loaded preview inside the frame.
   function connectPreview() {
     const doc = frame.contentDocument;
     if (!doc || doc === preview || !pages[page.value]) return;
@@ -382,6 +384,7 @@ if (editor) {
     refreshControls();
   }
 
+  // Send the current draft to the server and report whether it was published.
   async function publishDraft() {
     publishing = true;
     refreshControls();

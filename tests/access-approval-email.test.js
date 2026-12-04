@@ -1,3 +1,4 @@
+// Approval messages use the configured link for each role.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { approvalEmail } = require('../services/access-approval-email');

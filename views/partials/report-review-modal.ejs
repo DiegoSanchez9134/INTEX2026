@@ -1,3 +1,4 @@
+<%# The review dialog groups report details and lets staff open the full report. %>
 <% const status = report.report_status;
    const workerName = [report.creator_first_name, report.creator_last_name].filter(Boolean).join(' ') || 'Staff account';
    const worker = preview ? report.worker : workerName + (report.created_by_verified ? '' : ' · local demo, unverified');

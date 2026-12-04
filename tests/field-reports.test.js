@@ -1,3 +1,4 @@
+// Field report validation and attachment handling.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { parseReport, prepareFiles } = require('../services/field-reports');

@@ -1,3 +1,4 @@
+// Session checks and retry behavior for the offline sync endpoints.
 const test=require('node:test');const assert=require('node:assert/strict');const knex=require('knex');const {randomUUID}=require('crypto');const app=require('../index');
 const name=process.env.SRCA_FIELD_TEST_DB;
 test('sync HTTP endpoints require a session and token and keep retries idempotent',{skip:!name},async()=>{

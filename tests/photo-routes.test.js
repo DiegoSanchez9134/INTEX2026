@@ -1,3 +1,4 @@
+// Access rules for standalone photo upload routes.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');

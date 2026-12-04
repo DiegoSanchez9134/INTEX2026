@@ -1,3 +1,4 @@
+// Local and remote database settings, including certificate verification.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { databaseSettings } = require('../config/database');

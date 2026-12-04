@@ -1,3 +1,4 @@
+// Public and workspace routes, navigation and report review flows.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const app = require('../index');

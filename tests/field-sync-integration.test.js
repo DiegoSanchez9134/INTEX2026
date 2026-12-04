@@ -1,3 +1,4 @@
+// Offline sync retries and conflict handling against PostgreSQL.
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const knex=require('knex');

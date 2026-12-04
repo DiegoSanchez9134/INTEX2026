@@ -1,3 +1,4 @@
+<%# Published content can replace the default story and photos on this page. %>
 <% const content = typeof publishedContent === 'undefined' ? {} : publishedContent; %>
 <%- include('../partials/head') %><%- include('../partials/public-nav') %><main id="main" class="about-page">
 <%- include('../partials/split-banner', {
@@ -10,6 +11,7 @@
 }) %>
 <div class="public-cream-band">
 <div class="wrap section about-foundation">
+<%# Mission and story content can be updated through the page editor. %>
 <section id="vision" aria-label="Vision and mission">
   <div class="story-grid">
     <div>
@@ -42,6 +44,7 @@
 </section>
 </div>
 </div>
+<%# Keep the financial oversight section separate from the organization’s story. %>
 <section class="soft-section" id="impact" aria-labelledby="financial-oversight-heading">
 <div class="wrap section">
   <h2 id="financial-oversight-heading"><% if (typeof content['financial-title'] === 'string') { %><%= content['financial-title'] %><% } else { %>Financial oversight<% } %></h2>

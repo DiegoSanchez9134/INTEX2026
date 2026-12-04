@@ -1,3 +1,4 @@
+<%# Show the current account and sign-out control in the workspace header. %>
 <% const sessionUser = typeof readOnly !== 'undefined' && readOnly && typeof viewerUser !== 'undefined' ? viewerUser : (typeof demoUser !== 'undefined' ? demoUser : null); %>
 <% if (sessionUser) { %>
   <div class="workspace-account-session">

@@ -1,3 +1,4 @@
+<%# Show why an inquiry was flagged and keep the staff review actions close by. %>
 <%
   const name = [item.first_name, item.last_name].filter(Boolean).join(' ') || 'Unnamed contact';
   const report = item.screening_report || {};
@@ -16,6 +17,7 @@
       <div class="flagged-contact"><h4><%= name %></h4><p><%= item.email %><% if (item.organization_name) { %> <span aria-hidden="true">·</span> <%= item.organization_name %><% } %></p></div>
       <span class="flagged-risk flagged-risk-<%= riskClass %>"><%= risk %></span>
     </div>
+    <%# Show the screening reasons as suggestions for staff to review. %>
     <div class="flagged-reasons">
       <h5>Why it was flagged</h5>
       <% if (hasReasons) { %><ul>
@@ -30,6 +32,7 @@
     <div class="flagged-meta"><span>Received <%= item.submitted_at ? new Date(item.submitted_at).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' }) : 'date unavailable' %></span><% if (item.screened_at) { %><span>Screened <%= new Date(item.screened_at).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' }) %></span><% } %></div>
     <div class="flagged-actions"><button type="button" class="inquiry-button" data-view-inquiry aria-label="Review <%= name %>">Review inquiry</button><% if (!isPreview) { %><form method="post" action="/admin/partner-inquiries/<%= item.inquiry_id %>/screening" data-clear-flag-form><input type="hidden" name="csrf" value="<%= csrf %>"><input type="hidden" name="action" value="clear"><button type="submit" class="inquiry-button inquiry-primary">Clear flag &amp; move to Active</button></form><button type="button" class="flagged-delete" data-delete-inquiry data-spam-delete aria-label="Mark <%= name %> as spam and delete">Mark as spam &amp; delete</button><% } %></div>
   </div>
+  <%# This extra detail is loaded into the review dialog without leaving the list. %>
   <template data-detail-id="<%= item.inquiry_id %>">
     <div class="flagged-detail">
       <div class="flagged-detail-heading"><div><h3><%= name %></h3><p><%= item.email %><% if (item.organization_name) { %> · <%= item.organization_name %><% } %></p></div><span class="flagged-risk flagged-risk-<%= riskClass %>"><%= risk %></span></div>

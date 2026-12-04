@@ -5,6 +5,7 @@
   const fullLink = dialog.querySelector('[data-open-report]');
   let request;
 
+  // Load a report into the dialog and leave the project table in place.
   document.addEventListener('click', async event => {
     const link = event.target.closest('[data-view-report]');
     if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -35,5 +36,6 @@
   dialog.addEventListener('keydown', event => {
     if (event.key === 'Escape') { event.preventDefault(); dialog.close(); }
   });
+  // Stop a pending request if the dialog closes before the report loads.
   dialog.addEventListener('close', () => { request?.abort(); request = null; });
 })();

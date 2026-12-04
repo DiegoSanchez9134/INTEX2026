@@ -1,3 +1,4 @@
+// The demo login autofill stays limited to explicitly enabled local use.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const app = require('../index');

@@ -1,3 +1,4 @@
+// Save the email subject and message staff use when following up on inquiries.
 const emailEditor = document.querySelector('[data-email-template-editor]');
 
 if (emailEditor) {

@@ -1,3 +1,4 @@
+// Offline account selection, sign-out and account switching.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const vm = require('node:vm');

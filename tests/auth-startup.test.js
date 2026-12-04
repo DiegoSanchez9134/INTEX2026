@@ -1,3 +1,4 @@
+// Authentication startup and configuration error handling.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');

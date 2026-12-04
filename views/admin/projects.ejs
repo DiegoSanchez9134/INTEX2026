@@ -1,7 +1,9 @@
+<%# Filters narrow the project cards while keeping the selected options in the URL. %>
 <% const isPreview = typeof preview !== 'undefined' && preview; %>
 <% const hasLiveData = typeof liveData !== 'undefined' && liveData; %>
 <% const isReadOnly = typeof readOnly !== 'undefined' && readOnly; const projectsPath = isReadOnly ? '/my-projects' : isPreview ? '/dev/projects' : '/admin/projects'; %>
 <%- include('../partials/admin-start') %>
+<%# Filters are submitted as a GET request so the current view can be shared. %>
 <form class="project-filters" method="get" action="<%= projectsPath %>">
   <% const checkedStatuses = Array.isArray(selectedStatus) ? selectedStatus : selectedStatus ? [selectedStatus] : []; const statusLabel = checkedStatuses.length === 1 ? checkedStatuses[0] : checkedStatuses.length ? `${checkedStatuses.length} selected` : 'All statuses'; %>
   <div class="project-filter-row project-filter-row-search">

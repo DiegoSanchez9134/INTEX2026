@@ -1,3 +1,4 @@
+<%# Place a validation message next to the field that needs attention. %>
 <% if (error) { %>
   <span id="inquiry-error-<%= field %>" class="inquiry-error"><% if (field === 'email' && error.endsWith('name@example.com')) { %><%= error.slice(0, -'name@example.com'.length) %><a href="mailto:name@example.com">name@example.com</a><% } else { %><%= error %><% } %></span>
 <% } %>

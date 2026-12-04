@@ -8,6 +8,7 @@
   const value = document.querySelector('#expense-items-value');
   const total = document.querySelector('#expense-total');
   const add = document.querySelector('#add-expense');
+  // Keep the hidden expense list and displayed total in step with the rows.
   function updateTotal() {
     const rows = [...items.querySelectorAll('.expense-item')].map(row => ({name:row.querySelector('[data-name]').value, amount:row.querySelector('[data-amount]').value}));
     value.value = JSON.stringify(rows);
@@ -28,6 +29,7 @@
     remove.addEventListener('click',()=>{row.remove();updateTotal();});
     row.append(nameLabel,amountLabel,remove);items.append(row); updateTotal();
   }
+  // Restore saved expense rows when a report is opened for editing.
   function loadRows() {
     let rows=[]; try {rows=JSON.parse(value.value || '[]');} catch {}
     items.replaceChildren(); if(Array.isArray(rows)) rows.slice(0,20).forEach(addRow);

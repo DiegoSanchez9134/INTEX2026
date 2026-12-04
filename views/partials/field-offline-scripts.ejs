@@ -1,3 +1,4 @@
+<%# Load the field scripts needed by this page and its offline features. %>
 <% if (typeof fieldOfflineEnabled === 'undefined' || fieldOfflineEnabled) { %>
 <script src="/js/field-offline.js?v=9" defer></script>
 <% if (typeof sync !== 'undefined' && sync) { %><script src="/js/field-sync.js?v=6" defer></script><% } %>

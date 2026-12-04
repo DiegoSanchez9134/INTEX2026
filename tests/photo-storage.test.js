@@ -1,3 +1,4 @@
+// Photo keys, upload retries and signed link behavior.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');

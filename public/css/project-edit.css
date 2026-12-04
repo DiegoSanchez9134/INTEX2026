@@ -1,1 +1,2 @@
+/* Editing and launch controls for planning projects. */
 .edit-project-button{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:9px 13px;border:1px solid #b9cbbb;border-radius:6px;color:var(--forest);background:#fff;text-decoration:none;font-size:12px;font-weight:700}.edit-project-button:hover{background:#f2f7f2}

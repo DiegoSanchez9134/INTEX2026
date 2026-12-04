@@ -1,3 +1,4 @@
+<%# Keep the SRCA brand consistent across the public and workspace headers. %>
 <% const inFieldWorkspace = typeof fieldBrand !== 'undefined' && fieldBrand; %>
 <a class="brand<%= inFieldWorkspace ? ' field-screen-brand' : '' %>" href="<%= inFieldWorkspace ? '/field' : '/' %>" aria-label="Solomon Rise and Care Association <%= inFieldWorkspace ? 'field workspace home' : 'home' %>">
   <img src="<%= typeof assetCdnUrl === 'undefined' ? '' : assetCdnUrl %>/images/srca-sunrise-mark.png" width="44" height="44" alt="">

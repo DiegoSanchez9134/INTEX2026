@@ -1,3 +1,4 @@
+// Authentication diagnostics avoid exposing submitted values.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { authenticate } = require('../services/production-auth');

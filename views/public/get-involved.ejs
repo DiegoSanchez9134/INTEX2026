@@ -1,3 +1,4 @@
+<%# The inquiry form keeps submitted answers and field errors when it needs another try. %>
 <%
 const content = typeof publishedContent === 'undefined' ? {} : publishedContent;
 const submitted = typeof answers === 'undefined' ? {} : answers;
@@ -27,6 +28,7 @@ const errorFor = field => include('../partials/inquiry-error', { field, error: e
 <div class="wrap section inquiry-layout">
 <h2 id="inquiry-heading"><% if (typeof content['inquiry-title'] === 'string') { %><%= content['inquiry-title'] %><% } else { %>Start a conversation<% } %></h2>
 <p class="section-lead"><% if (typeof content['inquiry'] === 'string') { %><%= content['inquiry'] %><% } else { %>Tell us how you’d like to help. The SRCA team will follow up to talk through what might be a good fit.<% } %></p>
+<%# The form stays unavailable if the server cannot accept submissions. %>
 <form class="inquiry-form" method="post" action="/get-involved/inquiries#inquiry" data-inquiry-form novalidate>
   <% const canSubmitInquiry = typeof inquiryEnabled !== 'undefined' && inquiryEnabled; %>
   <% if (typeof inquiryCsrf !== 'undefined' && inquiryCsrf) { %><input type="hidden" name="csrf" value="<%= inquiryCsrf %>"><% } %>

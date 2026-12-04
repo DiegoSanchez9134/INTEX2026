@@ -1,3 +1,4 @@
+// Report form behavior when there are no photos to prepare.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const vm = require('node:vm');

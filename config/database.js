@@ -5,6 +5,7 @@ const knex = require('knex');
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
 const DEFAULT_CA = path.join(__dirname, '..', 'srca-rds-ca.pem');
 
+// Use the same connection setup locally and remotely, with certificate checks for remote databases.
 function databaseSettings(env = process.env, readCertificate = readFileSync) {
   const host = env.DATABASE_HOST;
   const database = env.DATABASE_NAME;

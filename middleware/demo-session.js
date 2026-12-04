@@ -21,6 +21,7 @@ function getLocalSession() {
   });
 }
 
+// Local sessions are limited to the development and field preview paths below.
 function demoSession(req, res, next) {
   const address = req.socket.remoteAddress;
   const loopback = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(address);
@@ -50,6 +51,7 @@ function demoSession(req, res, next) {
     const fieldWorker = Boolean(req.session.fieldUserId);
     const userId = fieldWorker ? req.session.fieldUserId : req.session.adminUserId;
     if (!db || !userId) return next();
+    // Reload the account so changed roles and permissions take effect on the next request.
     accountIdentity(db, userId).then(user => {
       if (user) {
         const identity = {

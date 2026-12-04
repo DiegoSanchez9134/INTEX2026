@@ -1,3 +1,4 @@
+// Drain the queued photo deletions and report any failures for another cleanup run.
 'use strict';
 
 const path = require('node:path');

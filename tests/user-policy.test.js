@@ -1,3 +1,4 @@
+// Role management and account identity validation rules.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { roleLevel, canManageRole, canChangeUser, canDeleteUser, validateIdentity } = require('../services/user-policy');

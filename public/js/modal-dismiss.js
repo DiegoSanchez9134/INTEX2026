@@ -1,6 +1,7 @@
 (() => {
   let backdropPress = null;
 
+  // Only close a dialog when the pointer started and ended on its backdrop.
   function isOutside(dialog, event) {
     const bounds = dialog.getBoundingClientRect();
     return event.clientX < bounds.left || event.clientX > bounds.right ||

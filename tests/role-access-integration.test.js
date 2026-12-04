@@ -1,3 +1,4 @@
+// Role permissions, workspace access and account setup against PostgreSQL.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');

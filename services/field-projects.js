@@ -3,6 +3,7 @@ function assignmentsFor(db, userId) {
     .where('assignment.user_id', userId);
 }
 
+// Split a worker’s projects into current and past assignments for the field home page.
 async function assignedProjects(db, user, showPast) {
   if (!db) return null;
   const account = user.userId
@@ -30,6 +31,7 @@ async function assignedProjects(db, user, showPast) {
   const rows = await query.orderBy('project.project_name', 'asc')
     .orderBy('project.project_id', 'asc');
 
+  // Use the latest approved general report for each project’s summary.
   const latest = rows.length ? await db('field_report as report')
     .join('field_report_detail as detail', 'detail.report_id', 'report.report_id')
     .where('detail.report_type', 'general')

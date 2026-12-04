@@ -1,1 +1,2 @@
+/* Position and sizing adjustments for the statistics map and summaries. */
 .employee-summary>summary{position:relative;padding-right:42px}.employee-summary>summary:after{position:absolute;top:17px;right:18px;content:"＋";color:var(--teal);font-size:18px}.employee-summary[open]>summary:after{content:"−"}

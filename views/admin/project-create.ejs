@@ -1,3 +1,4 @@
+<%# Use the same form to create a project or edit one that is still in planning. %>
 <%- include('../partials/admin-start') %>
 <% const isLiveProjectForm = typeof liveData !== 'undefined' && liveData; const dataBackUrl = editMode ? `${isLiveProjectForm ? '/admin/projects/' : '/dev/projects/'}${values.projectId}` : (isLiveProjectForm ? '/admin/projects' : '/dev/projects'); const dataFormAction = editMode ? `${isLiveProjectForm ? '/admin/projects/' : '/dev/projects/'}${values.projectId}` : (isLiveProjectForm ? '/admin/projects' : '/dev/projects'); const projectPillars = typeof pillarOptions !== 'undefined' ? pillarOptions : pillars.map(name => ({ value: name, label: name })); %>
 <p class="back-link"><a href="<%= dataBackUrl %>"><%= editMode ? '← Back to planned project' : '← All projects' %></a></p>

@@ -26,6 +26,7 @@ function uploadedPhotoPath(src) {
   return uploadPath(src.slice(uploadPrefix.length));
 }
 
+// Local preview uploads are checked by file contents and saved under a content hash.
 function storePhoto(bytes) {
   if (!Buffer.isBuffer(bytes) || bytes.length < 12 || bytes.length > uploadLimit) return null;
 
@@ -54,6 +55,7 @@ function readContent() {
   }
 }
 
+// Only accept fields and photos that the editor is configured to publish.
 function validateChanges(body, publicMedia = new Set(), { allowLocalUploads = true } = {}) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
   const changes = {};
@@ -77,6 +79,7 @@ function validateChanges(body, publicMedia = new Set(), { allowLocalUploads = tr
   return changes;
 }
 
+// Write the updated local content to a temporary file before replacing the old copy.
 function publishContent(changes) {
   const stored = readContent();
   for (const [key, values] of Object.entries(changes)) {

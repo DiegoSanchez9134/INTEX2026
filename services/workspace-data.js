@@ -28,6 +28,7 @@ async function getWorkspacePillars(db) {
   return rows.map(row => displayPillarName(row.name));
 }
 
+// Bring the project cards, budgets, assignments and latest approved reports together.
 async function getWorkspaceProjects(db, currencyCode = process.env.WORKSPACE_CURRENCY_CODE || 'SBD') {
   if (!db) throw new Error('Database is not configured.');
 
@@ -61,6 +62,7 @@ async function getWorkspaceProjects(db, currencyCode = process.env.WORKSPACE_CUR
 
   if (!projectRows.length) return [];
   const projectIds = projectRows.map(project => project.id);
+  // Load the related totals together, then group them by project below.
   const [budgetRows, draftBudgetRows, expenseRows, fieldExpenseRows, assignmentRows, reportRows] = await Promise.all([
     db('project_budget')
       .select('project_id')

@@ -11,6 +11,7 @@ const inquiryTypes = new Map([
 ]);
 const { SUPPORT_TYPES } = require('./inquiries');
 const supportTypes = new Set(SUPPORT_TYPES);
+// Read the same country list that appears on the form so both sides agree.
 const countries = new Set(Array.from(
   readFileSync(path.join(__dirname, '../views/partials/inquiry-country-options.ejs'), 'utf8')
     .matchAll(/value="([A-Z]{2})"/g),
@@ -24,6 +25,7 @@ class InquiryValidationError extends Error {
   }
 }
 
+// Check the public form and keep errors by field so people can fix their answers.
 function validateInquiry(body, availablePillars) {
   const errors = {};
   function text(field, maxLength, requiredMessage) {

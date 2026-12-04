@@ -1,3 +1,4 @@
+// User directory queries, access checks and rendered account values.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const knex = require('knex');

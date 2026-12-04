@@ -1,3 +1,4 @@
+// Seed fictional workers and assignments for the local field project preview.
 const app = require('../index');
 const preview = require('../data/field-project-preview');
 

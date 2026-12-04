@@ -1,3 +1,4 @@
+// Let the pillar cards open their details for mouse and touch visitors.
 document.querySelectorAll('.pillar-image').forEach(photo => {
   const details = photo.querySelector('.pillar-details');
   if (!details) return;
@@ -24,6 +25,7 @@ document.querySelectorAll('.pillar-image').forEach(photo => {
   });
 });
 
+// Rotate the impact slides, while respecting reduced motion settings.
 const impactCarousel = document.querySelector('[data-impact-carousel]');
 
 if (impactCarousel) {
@@ -68,6 +70,7 @@ if (impactCarousel) {
   restartRotation();
 }
 
+// Show only the extra inquiry fields that fit the selected type.
 const inquiryForm = document.querySelector('[data-inquiry-form]');
 
 if (inquiryForm) {
@@ -86,6 +89,7 @@ if (inquiryForm) {
   updateInquirySections();
 }
 
+// Keep the password visibility control in sync with its checkbox.
 const accountForm = document.querySelector('[data-account-form]');
 
 if (accountForm) {
