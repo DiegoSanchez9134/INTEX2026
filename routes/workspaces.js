@@ -65,6 +65,11 @@ const broadRegions = [
   { label: 'Eastern Region', provinces: ['Makira-Ulawa Province', 'Rennell and Bellona Province', 'Temotu Province'] }
 ];
 const projectTypes = [...new Set([...projects, ...completedProjects].map(project => project.category))];
+const projectStatusOptions = ['Planning', 'In progress', 'Completed'];
+function selectedProjectStatuses(value) {
+  const requested = Array.isArray(value) ? value : [value];
+  return projectStatusOptions.filter(status => requested.includes(status));
+}
 const employeeProfiles = [
   { name: 'Mele Talo', id: 'mele-talo', email: 'mele.talo@example.org', tenure: '3 years, 4 months', role: 'Water program lead', hourlyWage: 18.5, accountStatus: 'Active' },
   { name: 'Jonah Ramo', id: 'jonah-ramo', email: 'jonah.ramo@example.org', tenure: '2 years, 8 months', role: 'Field coordinator', hourlyWage: 16, accountStatus: 'Active' },
@@ -206,6 +211,7 @@ function buildStatistics(region, pillar, projectRows = [...projects, ...complete
     totalProjects: matching.length,
     completedProjects: completed,
     cancelledProjects: cancelled,
+    activeOrPlannedProjects: matching.filter(project => project.status === 'Planning' || project.status === 'In progress').length,
     completionRate: matching.length ? Math.round(completed / matching.length * 100) : 0,
     employeeCount: liveData ? new Set(allProjects.flatMap(project => project.employees || [])).size : employeeProfiles.length,
     peopleHelped: matching.reduce((sum, project) => sum + (project.peopleHelped || 0), 0),
@@ -239,11 +245,11 @@ router.get('/dev/projects', async (req, res, next) => {
   const allProjects = getPreviewProjectRows();
   const type = pillars.includes(req.query.type) ? req.query.type : '';
   const location = provinces.includes(req.query.location) ? req.query.location : '';
-  const status = ['Planning', 'In progress', 'Completed', 'On hold', 'Cancelled'].includes(req.query.status) ? req.query.status : '';
+  const status = selectedProjectStatuses(req.query.status);
   const query = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
   const sort = ['recent', 'budget', 'spend', 'name'].includes(req.query.sort) ? req.query.sort : 'recent';
   const searchable = project => [project.name, project.location, project.category, project.description].join(' ').toLowerCase().includes(query.toLowerCase());
-  const filteredProjects = allProjects.filter(project => (!type || project.pillar === type) && (!location || project.province === location) && (!status || project.status === status) && (!query || searchable(project)));
+  const filteredProjects = allProjects.filter(project => (!type || project.pillar === type) && (!location || project.province === location) && (!status.length || status.includes(project.status)) && (!query || searchable(project)));
   filteredProjects.sort((a, b) => {
     if (sort === 'budget') return b.budget - a.budget;
     if (sort === 'spend') return b.spent - a.spent;
@@ -263,7 +269,7 @@ router.get('/dev/statistics', async (req, res, next) => {
   if (process.env.NODE_ENV === 'production') return next();
   const projectRows = getPreviewProjectRows();
   res.set('Cache-Control', 'no-store');
-  res.render('admin/statistics', { title: 'Statistics Preview', ...buildStatistics('', '', projectRows), pillarFinanceRows: buildFinanceSummary(projectRows).pillarRows, preview: true, showEmployees: req.query.view === 'employees', showMap: req.query.view === 'map', employeeDirectoryUrl: statisticsLink('/dev/statistics', '', '', 'employees'), mapUrl: statisticsLink('/dev/statistics', '', '', 'map'), backToStatisticsUrl: statisticsLink('/dev/statistics', '', '') });
+  res.render('admin/statistics', { title: 'Statistics Preview', ...buildStatistics('', '', projectRows), pillarFinanceRows: buildFinanceSummary(projectRows).pillarRows, preview: true, showEmployees: req.query.view === 'employees', showMap: false, employeeDirectoryUrl: statisticsLink('/dev/statistics', '', '', 'employees'), mapUrl: statisticsLink('/dev/statistics', '', '', 'map'), backToStatisticsUrl: statisticsLink('/dev/statistics', '', '') });
 });
 router.get('/dev/projects/new', (req, res, next) => {
   if (process.env.NODE_ENV === 'production') return next();
@@ -310,6 +316,19 @@ router.post('/dev/projects/:id/launch', (req, res, next) => {
   project.launched = true;
   project.launchedAt = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
   res.redirect(`/dev/projects/${project.id}`);
+});
+router.post('/dev/projects/:id/status', (req, res, next) => {
+  if (process.env.NODE_ENV === 'production') return next();
+  const status = String(req.body.status || '');
+  if (!projectStatusOptions.includes(status)) return res.status(400).render('errors/message', { title: 'Invalid project status', message: 'Choose Planning, In progress, or Completed.' });
+  const project = [...projects, ...completedProjects].find(item => item.id === req.params.id);
+  if (!project) return res.status(404).render('errors/message', { title: 'Project not found', message: 'We could not find that project.' });
+  if (project.status === 'Planning' && status === 'In progress' && !isProjectReady(project)) return res.status(400).render('errors/message', { title: 'Project details incomplete', message: 'Complete all required project details before moving it to In progress.' });
+  project.status = status;
+  project.launched = status !== 'Planning';
+  if (status === 'Completed' && !project.completed) project.completed = new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+  if (status !== 'Completed') delete project.completed;
+  return res.redirect(303, `/dev/projects/${project.id}`);
 });
 router.post('/dev/projects/:id/delete', (req, res, next) => {
   if (process.env.NODE_ENV === 'production') return next();
@@ -449,10 +468,10 @@ router.get('/my-projects', requireViewer, async (req, res, next) => {
     const allProjects = await viewerProjects(req.app.locals.db, res.locals.viewerUser.userId);
     const projectTypes = [...new Set(allProjects.map(project => project.pillar).filter(Boolean))].sort();
     const selectedType = projectTypes.includes(req.query.type) ? req.query.type : '';
-    const selectedStatus = ['Planning', 'In progress', 'Completed', 'On hold', 'Cancelled'].includes(req.query.status) ? req.query.status : '';
+    const selectedStatus = selectedProjectStatuses(req.query.status);
     const searchQuery = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
     const selectedSort = req.query.sort === 'name' ? 'name' : 'recent';
-    const visible = allProjects.filter(project => (!selectedType || project.pillar === selectedType) && (!selectedStatus || project.status === selectedStatus)
+    const visible = allProjects.filter(project => (!selectedType || project.pillar === selectedType) && (!selectedStatus.length || selectedStatus.includes(project.status))
       && [project.name, project.location, project.description].join(' ').toLowerCase().includes(searchQuery.toLowerCase()));
     visible.sort((a, b) => selectedSort === 'name' ? a.name.localeCompare(b.name)
       : (new Date(b.update?.submitted_at || 0) - new Date(a.update?.submitted_at || 0)) || a.name.localeCompare(b.name));
@@ -472,8 +491,7 @@ router.get('/my-projects/:id', requireViewer, async (req, res, next) => {
 router.post(['/profile', '/field/profile'], requireWorkspaceAccess, async (req, res, next) => {
   res.set('Cache-Control', 'no-store');
   const { email, currentPassword, newPassword, confirmPassword } = req.body || {};
-  const renderError = (status, message) => res.status(status).render(res.locals.demoUser ? 'auth/profile' : 'auth/profile-simple', {
-    title: 'My Profile', profileMessage: '', profileError: message,
+  const renderError = (status, message) => res.status(status).render(res.locals.demoUser ? 'auth/profile' : 'auth/profile-simple', {    title: 'My Profile', profileMessage: '', profileError: message,
     settingsAvailable: Boolean(localAdminDatabase(req.app) && req.session.adminUserId),
   });
   if (newPassword && newPassword !== confirmPassword) return renderError(422, 'The new passwords do not match.');
@@ -481,8 +499,7 @@ router.post(['/profile', '/field/profile'], requireWorkspaceAccess, async (req, 
   if (!db || !req.session.adminUserId) return renderError(403, 'Account changes are available after signing in with a database-backed staff account.');
   try {
     await updateAccountSettings(db, req.session.adminUserId, { email, currentPassword, newPassword });
-    return res.redirect(303, `${req.path === '/field/profile' ? '/field/profile' : '/profile'}?updated=1`);
-  } catch (error) {
+    return res.redirect(303, `${req.path === '/field/profile' ? '/field/profile' : '/profile'}?updated=1`);  } catch (error) {
     if (error.status) return renderError(error.status, error.message);
     return next(error);
   }
@@ -496,11 +513,11 @@ router.get('/admin/projects', requireWorkspaceAccess, async (req, res) => {
   const availableProvinces = liveData ? liveProvinces : provinces;
   const type = pillars.includes(req.query.type) ? req.query.type : '';
   const location = availableProvinces.includes(req.query.location) ? req.query.location : '';
-  const status = ['Planning', 'In progress', 'Completed', 'On hold', 'Cancelled'].includes(req.query.status) ? req.query.status : '';
+  const status = selectedProjectStatuses(req.query.status);
   const query = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
   const sort = ['recent', 'budget', 'spend', 'name'].includes(req.query.sort) ? req.query.sort : 'recent';
   const searchable = project => [project.name, project.location, project.category, project.description].join(' ').toLowerCase().includes(query.toLowerCase());
-  const filteredProjects = allProjects.filter(project => (!type || project.pillar === type) && (!location || project.province === location) && (!status || project.status === status) && (!query || searchable(project)));
+  const filteredProjects = allProjects.filter(project => (!type || project.pillar === type) && (!location || project.province === location) && (!status.length || status.includes(project.status)) && (!query || searchable(project)));
   filteredProjects.sort((a, b) => {
     if (sort === 'budget') return b.budget - a.budget;
     if (sort === 'spend') return b.spent - a.spent;
@@ -702,6 +719,31 @@ router.post('/admin/projects/:id/launch', requireWorkspaceAccess, async (req, re
     return updated ? res.redirect(303, `/admin/projects/${id}`) : res.sendStatus(409);
   } catch (error) { return next(error); }
 });
+router.post('/admin/projects/:id/status', requireWorkspaceAccess, async (req, res, next) => {
+  const status = String(req.body.status || '');
+  if (!projectStatusOptions.includes(status)) return res.status(400).render('errors/message', { title: 'Invalid project status', message: 'Choose Planning, In progress, or Completed.' });
+  const db = req.app.locals.db;
+  const id = Number(req.params.id);
+  try {
+    if (!db) {
+      const project = [...projects, ...completedProjects].find(item => item.id === req.params.id);
+      if (!project) return res.sendStatus(404);
+      if (project.status === 'Planning' && status === 'In progress' && !isProjectReady(project)) return res.status(400).render('errors/message', { title: 'Project details incomplete', message: 'Complete all required project details before moving it to In progress.' });
+      project.status = status;
+      project.launched = status !== 'Planning';
+      if (status === 'Completed' && !project.completed) project.completed = new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+      if (status !== 'Completed') delete project.completed;
+      return res.redirect(303, `/admin/projects/${project.id}`);
+    }
+    if (!/^\d+$/.test(req.params.id) || !Number.isSafeInteger(id) || id < 1) return res.sendStatus(404);
+    const project = (await getAdminProjectRows(req)).find(item => item.id === String(id));
+    if (!project) return res.sendStatus(404);
+    if (project.status === 'Planning' && status === 'In progress' && !isProjectReady(project)) return res.status(400).render('errors/message', { title: 'Project details incomplete', message: 'Complete all required project details before moving it to In progress.' });
+    const dbStatus = { Planning: 'Planned', 'In progress': 'Active', Completed: 'Completed' }[status];
+    const [updated] = await db('project').where({ project_id: id }).update({ project_status: dbStatus, updated_at: db.fn.now() }).returning('project_id');
+    return updated ? res.redirect(303, `/admin/projects/${id}`) : res.sendStatus(404);
+  } catch (error) { return next(error); }
+});
 router.post('/admin/projects/:id/delete', requireWorkspaceAccess, async (req, res, next) => {
   const db = req.app.locals.db;
   const id = Number(req.params.id);
@@ -815,7 +857,7 @@ router.get('/admin/statistics', requireWorkspaceAccess, async (req, res) => {
     title: 'Statistics', ...buildStatistics('', '', projectRows, liveData, pillarNames),
     pillarFinanceRows: buildFinanceSummary(projectRows, liveData, pillarNames).pillarRows,
     preview: false, liveData, currencyLabel,
-    showEmployees: !liveData && req.query.view === 'employees', showMap: req.query.view === 'map',
+    showEmployees: !liveData && req.query.view === 'employees', showMap: false,
     employeeDirectoryUrl: statisticsLink('/admin/statistics', '', '', 'employees'),
     mapUrl: statisticsLink('/admin/statistics', '', '', 'map'),
     backToStatisticsUrl: statisticsLink('/admin/statistics', '', '')

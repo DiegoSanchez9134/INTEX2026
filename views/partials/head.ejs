@@ -5,8 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Solomon Rise & Care Association works alongside communities in the Solomon Islands.">
   <title><%= title %> | Solomon Rise & Care Association</title>
-  <link rel="icon" href="/images/mark.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/css/base.css">
+  <link rel="icon" href="/images/srca-sunrise-mark.png" type="image/png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Marcellus&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/base.css?v=20261203-marcellus">
   <% if (typeof accessDeniedPage !== 'undefined' && accessDeniedPage) { %><link rel="stylesheet" href="/css/access-denied.css"><% } %>
   <% const fieldLayout = typeof fieldContent !== 'undefined' && fieldContent; %>
   <% if (!fieldLayout && !path.startsWith('/field/reporting')) { %>
@@ -30,7 +33,9 @@
   <link rel="stylesheet" href="/css/statistics-regions.css">
   <link rel="stylesheet" href="/css/statistics-map-colors.css">
   <% } %>
-  <% if (path.startsWith('/admin/report-reviews') || path.includes('/reports/latest')) { %><link rel="stylesheet" href="/css/field-reports.css"><% if (path.startsWith('/admin/report-reviews/projects/') && !path.includes('/reports/')) { %><script src="/js/report-reviews.js" defer></script><% } %><% } %>
+  <% if (path.startsWith('/admin/report-reviews') || path.includes('/reports/latest')) { %><link rel="stylesheet" href="/css/field-reports.css"><link rel="stylesheet" href="/css/report-review-actions.css"><% if (path === '/admin/report-reviews') { %><link rel="stylesheet" href="/css/report-review-activity.css"><% } %><% if (path.startsWith('/admin/report-reviews/projects/') && !path.includes('/reports/')) { %><script src="/js/report-reviews.js" defer></script><% } %><% } %>
+  <% if (path === '/login') { %><link rel="stylesheet" href="/css/login.css"><% } %>
+  <% if (path === '/profile') { %><link rel="stylesheet" href="/css/profile-compact.css"><% } %>
   <% if (path === '/admin/partner-inquiries') { %><link rel="stylesheet" href="/css/partner-inquiries.css"><script src="/js/inquiries.js?v=5" defer></script><% } %>
   <% if (path === '/admin/content') { %><link rel="stylesheet" href="/css/email-template-editor.css"><% } %>
   <% if (path.startsWith('/admin/users')) { %><link rel="stylesheet" href="/css/users.css?v=5"><% if (path === '/admin/users') { %><script src="/js/users.js?v=5" defer></script><% } %><% } %>
@@ -39,6 +44,7 @@
   <% if (path.startsWith('/field/reporting') || path.startsWith('/field/projects/') || path.startsWith('/admin/field-reports') || path.startsWith('/admin/report-reviews/projects/') && path.includes('/reports/')) { %><link rel="stylesheet" href="/css/field-detail.css"><% } %>
   <% if (typeof fieldOfflineScope !== 'undefined' && fieldOfflineScope && path.startsWith('/field')) { %><meta name="field-offline-scope" content="<%= fieldOfflineScope %>"><% } %>
   <script src="/js/field-session.js" defer></script>
+  <link rel="stylesheet" href="/css/navigation-back-links.css">
   <script src="/js/modal-dismiss.js" defer></script>
   <script src="/js/site.js?v=5" defer></script>
 </head>

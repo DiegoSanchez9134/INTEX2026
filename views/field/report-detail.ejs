@@ -1,4 +1,4 @@
-<% if (admin) { %><%- include('../partials/admin-start') %><% } else { %><%- include('../partials/field-start') %><% } %>
+<% if (admin) { %><%- include('../partials/admin-start') %><% } else { %><%- include('../partials/field-start', { showProjectsLink: true }) %><% } %>
 <% const fromReviews = typeof reviewProject !== 'undefined' && reviewProject; %>
 <% const fromProject = !admin && typeof projectContext !== 'undefined' && projectContext; %>
 <p><a class="report-back" href="<%= fromReviews ? '/admin/report-reviews/projects/' + encodeURIComponent(reviewProject.id) : admin ? '/admin/field-reports' : fromProject ? '/field/projects/' + projectContext : '/field/reporting' %>">← <%= fromReviews ? 'Back to ' + reviewProject.name + ' reports' : fromProject ? 'Project' : 'All reports' %></a></p>
