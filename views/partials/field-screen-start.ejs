@@ -6,6 +6,7 @@
   <title><%= title %> | SRCA Field Workspace</title>
   <link rel="icon" href="/images/mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/field-screen.css">
+  <% if (typeof productionMode !== 'undefined' && productionMode) { %><script src="/js/production-online.js" defer></script><% } %>
 </head>
 <body>
 <%- include('field-screen-header', { signedIn }) %>

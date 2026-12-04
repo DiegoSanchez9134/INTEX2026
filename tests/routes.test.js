@@ -168,7 +168,7 @@ test('workspace access fails closed in production and reference files are not pu
       method: 'POST',
       body: new URLSearchParams({ email: 'test@test.com', password: 'test123456789' })
     });
-    assert.equal(productionLogin.status, 404);
+    assert.equal(productionLogin.status, 503);
     assert.equal(productionLogin.headers.get('set-cookie'), null);
   } finally { app.set('env', previous); }
   assert.equal((await fetch(base + '/SRCA-V13-Codex-Implementation.md')).status, 404);

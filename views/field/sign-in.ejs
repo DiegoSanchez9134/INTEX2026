@@ -5,6 +5,7 @@
   <% if (previewOnLan) { %><p>Open the local test workspace.</p><% } %>
   <form class="field-sign-in" method="post" action="/login">
     <input type="hidden" name="returnTo" value="/field">
+    <% if (typeof authCsrf !== 'undefined' && authCsrf) { %><input type="hidden" name="auth_csrf" value="<%= authCsrf %>"><% } %>
     <% if (previewOnLan) { %>
       <button type="submit" name="preview" value="1">Open test workspace</button>
     <% } else { %>

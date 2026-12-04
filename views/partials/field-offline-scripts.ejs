@@ -1,0 +1,4 @@
+<% if (typeof productionMode === 'undefined' || !productionMode) { %>
+<script src="/js/field-offline.js?v=6" defer></script>
+<% if (typeof sync !== 'undefined' && sync) { %><script src="/js/field-sync.js?v=2" defer></script><% } %>
+<% } %>

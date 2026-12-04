@@ -10,6 +10,7 @@
         <% } %>
         <form method="post" action="/logout">
           <input type="hidden" name="returnTo" value="/field">
+          <% if (typeof authCsrf !== 'undefined' && authCsrf) { %><input type="hidden" name="auth_csrf" value="<%= authCsrf %>"><% } %>
           <button class="field-screen-signout" type="submit">Log Out</button>
         </form>
       </div>

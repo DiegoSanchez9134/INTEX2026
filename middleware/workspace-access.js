@@ -3,6 +3,24 @@ const accessDenied = require('./access-denied');
 module.exports = function workspaceAccess(req, res, next) {
   res.set('Cache-Control', 'no-store');
 
+  if (res.locals.productionAuth) {
+    if (!req.user) return res.redirect('/login');
+    const path = req.originalUrl.split('?')[0].toLowerCase().replace(/\/$/, '');
+    const permissions = req.user.permissions;
+    const allowed = permission => permissions.includes(permission) ? next() : accessDenied(req, res);
+    if (path.startsWith('/dev/')) return res.sendStatus(404);
+    if (/^\/(?:field\/)?profile$/.test(path)) return req.method === 'GET' ? next() : res.sendStatus(404);
+    if (/^\/my-projects(?:\/|$)/.test(path)) return allowed('View assigned projects');
+    if (/^\/field(?:\/|$)/.test(path)) {
+      if (/^\/field\/reporting\/\d+\/(?:edit|update|delete)$/.test(path) && !permissions.includes('Edit own drafts')) return accessDenied(req, res);
+      return allowed('Submit field reports');
+    }
+    if (/^\/admin\/(?:report-reviews|field-reports)(?:\/|$)/.test(path) || /^\/admin\/projects\/\d+\/reports\/latest$/.test(path)) return allowed('Review reports');
+    if (req.method === 'GET' && (path === '/admin' || /^\/admin\/projects(?:\/\d+)?$/.test(path))) return allowed('Access admin workspace');
+    // Other adapters contain local previews or mutations without production checks.
+    return res.sendStatus(404);
+  }
+
   if (res.locals.localDemo) {
     const path = req.originalUrl.split('?')[0];
     if (path.startsWith('/profile') && (res.locals.demoUser || res.locals.fieldUser || res.locals.viewerUser)) return next();

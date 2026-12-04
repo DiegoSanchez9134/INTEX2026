@@ -12,6 +12,10 @@ const { getWorkspacePillars, getWorkspaceProjects, normalizeProjectStatus } = re
 const { displayPillarName } = require('../services/pillar-labels');
 const { localAdminDatabase, updateAccountSettings } = require('../services/admin-access');
 const router = express.Router();
+router.use((req, res, next) => {
+  if (res.locals.productionMode && /^\/(?:admin|field|profile|my-projects|dev)(?:\/|$)/i.test(req.path)) return requireWorkspaceAccess(req, res, next);
+  return next();
+});
 
 const projects = [
   {
@@ -351,7 +355,7 @@ router.get('/field', (req, res, next) => {
     const showPast = req.query.tab === 'past';
     return res.render('field/home', { title: 'My projects', showPast, assigned: [] });
   }
-  if (!res.locals.localDemo) return requireWorkspaceAccess(req, res, next);
+  if (!res.locals.localDemo && !res.locals.productionAuth) return requireWorkspaceAccess(req, res, next);
   const user = res.locals.fieldUser || res.locals.demoUser;
   if (!user) return res.redirect('/login?returnTo=%2Ffield');
 
@@ -382,8 +386,8 @@ router.get('/field/projects/:id', async (req, res, next) => {
     const [current, past] = await Promise.all([assignedProjects(req.app.locals.db, user, false), assignedProjects(req.app.locals.db, user, true)]);
     const project = [...(current || []), ...(past || [])].find(item => Number(item.id) === id);
     if (!project) return res.sendStatus(404);
-    const db = req.app.locals.localUserDirectoryDb;
-    const actorId = req.session?.fieldUserId || req.session?.adminUserId;
+    const db = req.user ? req.app.locals.db : req.app.locals.localUserDirectoryDb;
+    const actorId = req.user?.user_id || req.session?.fieldUserId || req.session?.adminUserId;
     const actor = actorId ? { id: actorId, source: 'verified' } : db && req.app.locals.localUserActorId ? { id: req.app.locals.localUserActorId, source: 'demo' } : null;
     const [options, items] = db && actor ? await Promise.all([fieldReports.projects(db, actor), fieldReports.listReports(db, actor, false, id)]) : [[], []];
     return res.render('field/project-detail', { title: project.name, project, items, canReport: options.some(item => Number(item.project_id) === id), reportingAvailable: Boolean(db && actor) });
@@ -437,7 +441,7 @@ async function viewerProjects(db, userId) {
     });
 }
 function requireViewer(req, res, next) {
-  if (!res.locals.localDemo) return requireWorkspaceAccess(req, res, next);
+  if (!res.locals.localDemo && !res.locals.productionAuth) return requireWorkspaceAccess(req, res, next);
   if (!res.locals.viewerUser) return res.locals.demoUser || res.locals.fieldUser ? accessDenied(req, res) : res.redirect('/login');
   if (!req.app.locals.db) return res.sendStatus(503);
   res.set('Cache-Control', 'no-store');

@@ -23,11 +23,11 @@ function sessionAccount(db, id, fieldWorker = false) {
 }
 
 // Reload the active account and its roles for every request.
-async function accountIdentity(db, id) {
+async function accountIdentity(db, id, { production = false } = {}) {
   const user = await db('public.user_account as account')
-    .join('public.local_admin_credential as credential', 'credential.user_id', 'account.user_id')
+    .join(production ? 'public.account_password as credential' : 'public.local_admin_credential as credential', 'credential.user_id', 'account.user_id')
     .where({ 'account.user_id': id, 'account.account_status': 'Active' }).whereNull('account.removed_at')
-    .first('account.user_id', 'account.first_name', 'account.last_name', 'account.email');
+    .first('account.user_id', 'account.first_name', 'account.last_name', 'account.email', ...(production ? ['credential.credential_version'] : []));
   if (!user) return null;
   user.roles = (await db('public.user_role as access').join('public.role as role', 'role.role_id', 'access.role_id')
     .where('access.user_id', id).select('role.role_name')).map(row => row.role_name);

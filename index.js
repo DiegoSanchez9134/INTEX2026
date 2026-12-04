@@ -12,8 +12,11 @@ if ((!process.env.NODE_ENV || process.env.NODE_ENV === 'development') && !proces
 const publicRoutes = require('./routes/public');
 const workspaceRoutes = require('./routes/workspaces');
 const { demoSession } = require('./middleware/demo-session');
+const { createProductionAuth } = require('./services/production-auth');
 
+function createApp(options = {}) {
 const app = express();
+if (options.env) app.set('env', options.env);
 
 app.locals.assetCdnUrl = process.env.ASSET_CDN_URL || '';
 
@@ -28,6 +31,8 @@ app.set('views', path.join(__dirname, 'views'));
 
 app.disable('x-powered-by');
 
+// Production reporting is online-only until browser storage is account-scoped.
+app.use(require('./middleware/production-offline'));
 app.use(express.static(path.join(__dirname, 'public')));
 app.use(express.urlencoded({ extended: false, limit: '20kb' }));
 app.use(demoSession);
@@ -41,9 +46,10 @@ app.get('/health/live', (req, res) => res.json({ status: 'ok' }));
 
 // Connect only when database settings were explicitly provided. Developers without
 // database credentials can still use the local demo fixtures and admin screens.
-const db = createDatabase(process.env);
+const db = Object.hasOwn(options, 'db') ? options.db : createDatabase(process.env);
 app.locals.localDatabase = app.get('env') === 'development' && LOOPBACK_HOSTS.has(process.env.DATABASE_HOST);
 app.locals.db = db;
+app.use(createProductionAuth({ app, db, env: options.authEnv || process.env }));
 
 if (app.get('env') === 'development') {
   const projectActorId = process.env.LOCAL_PROJECT_ACTOR_ID;
@@ -113,9 +119,13 @@ app.use((err, req, res, next) => {
     });
 });
 
+return app;
+}
+const app = createApp();
 if (require.main === module) {
   const port = process.env.PORT || 3000;
   const host = app.get('env') === 'development' ? '0.0.0.0' : undefined;
   app.listen(port, host, () => console.log(`SRCA listening on ${host || 'all interfaces'}:${port}`));
 }
 module.exports = app;
+module.exports.createApp = createApp;

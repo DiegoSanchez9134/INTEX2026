@@ -1,6 +1,7 @@
 <form class="auth-form" method="post" action="<%= creatingAccount ? '/signup' : '/login' %>" data-account-form <% if (!creatingAccount) { %>data-login-form<% } %> <% if (previewOnly) { %>data-account-preview<% } %> aria-describedby="account-preview-note">
   <p id="account-preview-note"><%= previewOnly ? 'This form is a preview. Use sample information to try it.' : 'Sign in to your account.' %></p>
   <fieldset <%= previewOnly ? 'disabled' : '' %>>
+    <% if (typeof authCsrf !== 'undefined' && authCsrf) { %><input type="hidden" name="auth_csrf" value="<%= authCsrf %>"><% } %>
     <% if (creatingAccount) { %>
     <label for="account-name">Full name</label>
     <input id="account-name" name="full_name" autocomplete="name" required>
