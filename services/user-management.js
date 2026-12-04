@@ -6,6 +6,7 @@ const { canAssignProjects } = require('./project-eligibility');
 class UserError extends Error {
   constructor(message, status = 400) { super(message); this.status = status; }
 }
+// Check the submitted account fields before making any database changes.
 function parseUser(body, creating = false) {
   const value = key => typeof body[key] === 'string' ? body[key].trim() : '';
   const first_name = value('first_name');
@@ -29,6 +30,7 @@ async function rolesAndUser(db, id) {
   user.roles = (await db('user_role').select('role_id').where('user_id', id)).map(row => row.role_id);
   return { roles, user };
 }
+// Save the account and its roles together, after checking what the acting user can change.
 async function saveUser(db, actor, id, body, deactivate = false) {
   if (!actor || !Number.isSafeInteger(actor.id) || actor.id < 1 || !['demo', 'verified'].includes(actor.source)) throw new UserError('A valid staff identity is required.', 403);
   const actorId = actor.id;
@@ -80,6 +82,7 @@ async function saveUser(db, actor, id, body, deactivate = false) {
     return userId;
   });
 }
+// Remove access while keeping the account name on older records that reference it.
 async function deleteUser(db, actor, id) {
   if (!actor || !Number.isSafeInteger(actor.id) || actor.id < 1 || !['demo', 'verified'].includes(actor.source)) throw new UserError('A valid staff identity is required.', 403);
   if (actor.source === 'verified' && id === actor.id) throw new UserError('You cannot delete your own account.', 409);

@@ -242,3 +242,12 @@ h1 { margin: 0 0 16px; font-size: 1.75rem; }
 .field-project-summary { margin: 20px 0 24px; padding: 18px; border: 1px solid #eeebdf; border-radius: 12px; background: white; }
 .field-project-summary p { margin: 0 0 14px; overflow-wrap: anywhere; }
 .field-project-meta, .field-project-summary small { color: #52675b; font-size: .875rem; }
+
+.field-project-staff { margin: 20px 0 24px; padding: 18px; border: 1px solid #eeebdf; border-radius: 12px; background: #fff; box-shadow: 0 2px 6px rgb(23 61 48 / 8%); }
+.field-project-staff h2 { margin: 0 0 4px; font-size: 1.05rem; }
+.field-project-staff-hint { margin: 0 0 12px; color: #52675b; font-size: .875rem; }
+.field-project-staff ul { margin: 0; padding: 0; list-style: none; }
+.field-project-staff li { border-top: 1px solid #eeebdf; }
+.field-project-staff summary { padding: 12px 0; cursor: pointer; font-weight: 600; overflow-wrap: anywhere; }
+.field-project-staff details p { margin: 0 0 14px; font-size: .875rem; overflow-wrap: anywhere; }
+.field-project-staff details a { color: #205d4a; }

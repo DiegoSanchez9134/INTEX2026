@@ -6,6 +6,7 @@
   <p class="field-project-meta"><%= item.pillar || 'Project' %> · <%= item.location || 'Location unavailable' %></p>
   <p><%= item.description || 'No project description has been provided.' %></p>
 </section>
+<section class="field-project-staff"><h2>Assigned field staff</h2><p class="field-project-staff-hint">Select a name to view contact information.</p><% if (typeof staff !== 'undefined' && staff.length) { %><ul><% staff.forEach(person => { %><li><details><summary><%= [person.first_name, person.last_name].filter(Boolean).join(' ') || person.email %></summary><p><a href="mailto:<%= person.email %>"><%= person.email %></a></p></details></li><% }) %></ul><% } else { %><p>No field staff assigned.</p><% } %></section>
 <div id="project-reporting" data-project-id="<%= item.id %>">
   <% if (typeof reportingAvailable !== 'undefined' && reportingAvailable) { %>
     <div class="sync-controls project-report-actions"><% if (canReport) { %><a class="report-button" href="/field/reporting/new?project=<%= item.id %>">New report</a><% } %><button type="button" class="report-secondary" id="sync-reports" <%= typeof fieldSyncVersion === 'undefined' || fieldSyncVersion !== '1' ? 'disabled' : '' %>>Sync reports</button><span id="sync-status" role="status" aria-live="polite"></span></div>
@@ -15,6 +16,6 @@
     <div id="server-reports"><% if (!entries.length) { %><p>No reports yet.</p><% } else { %><ul class="report-list"><% entries.forEach(report => { %><li data-server-report-id="<%= report.report_id %>"><a href="/field/reporting/<%= report.report_id %>?project=<%= item.id %>"><strong><%= report.project_name %></strong><span><%= report.report_type === 'financial' ? 'Financial · ' : '' %><%= report.visit_date instanceof Date ? report.visit_date.toISOString().slice(0,10) : String(report.visit_date).slice(0,10) %> · <%= report.report_status %></span></a></li><% }) %></ul><% } %></div>
   <% } %>
 </div>
-<script src="/js/field-offline.js?v=6" defer></script><script src="/js/field-sync.js?v=2" defer></script>
+<script src="/js/field-offline.js?v=7" defer></script><script src="/js/field-sync.js?v=3" defer></script>
 <% } else { %><p>Project information is unavailable.</p><% } %>
 <%- include('../partials/field-end') %>

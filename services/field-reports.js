@@ -4,6 +4,7 @@ const { hasPermission } = require('./access-control');
 const fieldPhotos = require('./field-photos');
 const { createPhotoStorage } = require('./photo-storage');
 class ReportError extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
+// Validate the common report fields and the fields for each report type.
 function parseReport(body) {
   const date = typeof body.visit_date === 'string' ? body.visit_date : '';
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date + 'T00:00:00Z')) || new Date(date + 'T00:00:00Z').toISOString().slice(0, 10) !== date) throw new ReportError('Enter a valid visit date.');
@@ -29,11 +30,11 @@ function parseReport(body) {
   if ((latitude === null) !== (longitude === null)) throw new ReportError('Enter both latitude and longitude, or leave both blank.');
   if (!/^[1-9]\d{0,9}$/.test(body.project_id || '') || Number(body.project_id) > 2147483647) throw new ReportError('Choose a project.');
   let expense_items = [], expense_currency = null;
-  if (report_type === 'financial') {
-    expense_currency = String(process.env.WORKSPACE_CURRENCY_CODE || 'USD').toUpperCase();
+  if (body.expense_items !== undefined || report_type === 'financial') {
+    expense_currency = 'SBD';
     if (!/^[A-Z]{3}$/.test(expense_currency) || (body.expense_currency && body.expense_currency !== expense_currency)) throw new ReportError('The project currency has changed. Reopen the report before submitting.');
     try { expense_items = JSON.parse(body.expense_items || '[]'); } catch { throw new ReportError('Enter valid expense items.'); }
-    if (!Array.isArray(expense_items) || !expense_items.length || expense_items.length > 20) throw new ReportError('Add between 1 and 20 expenses.');
+    if (!Array.isArray(expense_items) || expense_items.length > 20 || (report_type === 'financial' && !expense_items.length)) throw new ReportError('Add between 1 and 20 expenses.');
     expense_items = expense_items.map(item => {
       if (!item || typeof item.name !== 'string' || !item.name.trim() || item.name.trim().length > 120 || typeof item.amount !== 'string' || !/^\d{1,10}(?:\.\d{1,2})?$/.test(item.amount) || Number(item.amount) <= 0) throw new ReportError('Enter an item name and a valid amount greater than zero for each expense.');
       return {name:item.name.trim(), amount:item.amount};
@@ -41,6 +42,7 @@ function parseReport(body) {
   }
   return { report_type, expense_currency, expense_items, project_id: Number(body.project_id), beneficiary_count: report_type === 'general' ? number('beneficiary_count', 2147483647, true) : null, visit_date: date, note: report_type === 'general' ? note : '', employee_count: report_type === 'general' ? number('employee_count', 2147483647, true) : null, hours_worked: report_type === 'general' ? number('hours_worked', 9999999999.99) : null, monthly_revenue: report_type === 'general' ? number('monthly_revenue', 999999999999.99) : null, students_assigned: report_type === 'general' ? students_assigned : null, students_attended: report_type === 'general' ? students_attended : null, latitude: report_type === 'general' ? latitude : null, longitude: report_type === 'general' ? longitude : null, child_consent_obtained: report_type === 'general' && body.child_consent_obtained === 'on' };
 }
+// Check uploads and resize images before they are saved.
 async function prepareFiles(files) {
   const prepared = [];
   for (const file of files || []) {
@@ -60,6 +62,7 @@ async function prepareFiles(files) {
   }
   return prepared;
 }
+// Project and report lists depend on the signed-in user and their assignments.
 async function canUseAllProjects(db, actor) {
   if (actor?.source === 'demo') return Boolean(await db('user_account').where('user_id', actor.id).first('user_id'));
   if (actor?.source !== 'verified' || !Number.isSafeInteger(actor.id) || actor.id < 1) return false;
@@ -117,6 +120,7 @@ async function canListConsentForms(db, actor) {
     .where({ 'u.user_id': actor.id, 'u.account_status': 'Active' }).whereNull('u.removed_at')
     .whereIn('r.role_name', ['Tech/Admin Staff', 'Leadership / Administrator', 'Board Member']).first('u.user_id'));
 }
+// Pull the report details and attachments together for the detail views.
 async function getReport(db, actor, id, all = false) {
   let q = db('field_report as r').join('field_report_detail as d','d.report_id','r.report_id').join('project as p','p.project_id','r.project_id').join('pillar as pillar','pillar.pillar_id','p.pillar_id').join('user_account as creator','creator.user_id','r.user_id').select('r.*','d.*','p.project_name','pillar.pillar_name','creator.first_name as creator_first_name','creator.last_name as creator_last_name',db.raw("to_char(d.visit_date, 'YYYY-MM-DD') as visit_date")).where('r.report_id', id);
   if (!all) q = q.where('r.user_id', actor.id);
@@ -133,6 +137,7 @@ async function getReport(db, actor, id, all = false) {
   report.attachments.push(...photos);
   return report;
 }
+// Save the report, its details and attachment records as one database transaction.
 async function saveReport(db, actor, id, body, files, options = {}) {
   const data = parseReport(body);
   const prepared = await prepareFiles(files);
@@ -162,6 +167,7 @@ async function saveReport(db, actor, id, body, files, options = {}) {
     const kept = id ? await trx('field_report_attachment').where('report_id',id).whereNotIn('attachment_id',attachmentIds).select('kind') : [];
     if (id) kept.push(...(await fieldPhotos.listPhotos(trx,id)).filter(file => !photoIds.includes(file.photo_id)));
     if (kept.length + prepared.length > 10) throw new ReportError('A report can have at most 10 attachments.');
+    if (body.preserve_child_consent === '1') data.child_consent_obtained = kept.some(f => f.kind === 'child_consent');
     if (data.child_consent_obtained && ![...kept,...prepared].some(f => f.kind === 'child_consent')) throw new ReportError('Please upload the child consent form in addition to any photos.');
     if (!data.child_consent_obtained && [...kept,...prepared].some(f => f.kind === 'child_consent')) throw new ReportError('Select Obtained Child Consent Form or remove the consent document.');
     const { project_id, beneficiary_count, expense_items, ...detail } = data;
@@ -190,6 +196,7 @@ async function saveReport(db, actor, id, body, files, options = {}) {
     return id;
   });
 }
+// Check the report version before deleting so we do not remove a newer edit.
 async function deleteReport(db, actor, id, version) {
   return db.transaction(async trx => {
     const row = await trx('field_report as r').join('field_report_detail as d','d.report_id','r.report_id').select('r.*').where({'r.report_id':id,'r.user_id':actor.id}).forUpdate().first();
@@ -201,6 +208,7 @@ async function deleteReport(db, actor, id, version) {
     await trx('field_report').where('report_id',id).delete();
   });
 }
+// Reviewers get a project queue and can approve or return submitted reports.
 async function requireReportReviewer(db, actor) {
   if (!actor || !await hasPermission(db, actor.id, 'Review reports')) {
     throw new ReportError('An active account with permission to review reports is required.', 403);

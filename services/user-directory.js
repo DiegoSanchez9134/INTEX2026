@@ -10,6 +10,7 @@ function filtersFromQuery(query) {
   return { search: text(query.search), tab: ['active', 'inactive', 'requests'].includes(tab) ? tab : 'active', page };
 }
 
+// Keep the search, tab and pagination filters together so the counts match the table.
 async function getUserDirectory(db, query) {
   const filters = filtersFromQuery(query);
 

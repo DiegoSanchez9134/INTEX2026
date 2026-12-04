@@ -38,6 +38,7 @@ async function accountIdentity(db, id) {
   return user;
 }
 
+// Passwords are hashed before they are stored, and checked when someone signs in.
 function validPassword(password) {
   return typeof password === 'string' && password.length <= 128;
 }
@@ -69,6 +70,7 @@ async function authenticateAnyAccount(db, email, password) {
   return timingSafeEqual(key, Buffer.from(savedKey, 'hex')) ? row?.user_id : null;
 }
 
+// Account changes need the current password before email or password can be updated.
 async function updateAccountSettings(db, userId, { email, currentPassword, newPassword }) {
   const nextEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextEmail) || nextEmail.length > 254
@@ -109,6 +111,7 @@ async function updateAccountSettings(db, userId, { email, currentPassword, newPa
   });
 }
 
+// Access requests stay separate from approved accounts until an admin reviews them.
 function parseRequest(body = {}) {
   const text = key => typeof body[key] === 'string' ? body[key].trim() : '';
   const first_name = text('first_name');
@@ -145,6 +148,7 @@ function pendingRequests(db) {
     .select('account.user_id', 'account.first_name', 'account.last_name', 'account.email', 'request.requested_role', 'request.requested_at');
 }
 
+// Approval assigns the selected role and makes the account available to sign in.
 async function approveAdmin(db, id, actor, bootstrap, roleId) {
   return db.transaction(async trx => {
     let actorId = actor.userId;

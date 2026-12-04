@@ -4,7 +4,8 @@
   const form = document.querySelector('#offline-report-form') || document.querySelector('.report-form');
   const container = document.querySelector('#local-reports');
   const params = new URLSearchParams(location.search);
-  const database = 'srca-field-local-v1';
+  const scope = window.fieldSession?.scope || null;
+  const database = scope ? `srca-field-local-v2-${scope}` : null;
   const serverPath = location.pathname.match(/^\/field\/reporting\/(\d+)(\/edit)?$/);
   const projectPath = location.pathname.match(/^\/field\/projects\/(\d+)$/);
   const projectId = projectPath?.[1] || (/^[1-9]\d{0,9}$/.test(params.get('project') || '') ? params.get('project') : '');
@@ -12,8 +13,10 @@
   let editing = null;
   let inlineSnapshot = null;
   try { const element = document.querySelector('#server-report-snapshot'); if (element) inlineSnapshot = JSON.parse(element.textContent); } catch { /* Ignore an unreadable snapshot. */ }
+  // Reports and files stay in the browser until the worker can sync them.
   function openDb() {
     return new Promise((resolve, reject) => {
+      if (!database || !window.fieldSession.isCurrent(scope)) { reject(new Error('Sign in to access reports saved on this device.')); return; }
       const request = indexedDB.open(database, 2);
       request.onupgradeneeded = () => { const db = request.result; if (!db.objectStoreNames.contains('reports')) db.createObjectStore('reports', { keyPath: 'id' }); if (!db.objectStoreNames.contains('settings')) db.createObjectStore('settings'); if (!db.objectStoreNames.contains('sync_jobs')) db.createObjectStore('sync_jobs', { keyPath: 'reportId' }); };
       request.onsuccess = () => resolve(request.result);
@@ -35,6 +38,7 @@
   const localReport = id => transact('reports', 'readonly', store => store.get(id));
   function textNode(tag, text, className) { const el = document.createElement(tag); el.textContent = text; if (className) el.className = className; return el; }
   function localLink(id, view = 'detail') { return `/field-offline-shell.html?view=${view}&id=${encodeURIComponent(id)}${projectId ? `&project=${projectId}` : ''}`; }
+  // Turn a server report into the format used by the offline views.
   function serverToLocal(row) {
     const keys = ['project_id','visit_date','beneficiary_count','note','employee_count','hours_worked','monthly_revenue','students_assigned','students_attended','latitude','longitude','report_type','expense_currency'];
     const fields = Object.fromEntries(keys.map(key => [key, row[key] == null ? '' : String(row[key])]));
@@ -55,6 +59,7 @@
     }
     return null;
   }
+  // Save local edits with a version check so another tab does not overwrite them.
   async function saveLocal(record, expected, remove = false) {
     const db = await openDb();
     return new Promise((resolve,reject) => {
@@ -86,6 +91,7 @@
     link.append(textNode('span', `${report.fields.report_type === 'financial' ? 'Financial · ' : ''}${report.fields.visit_date} · ${unsynced ? (report.pendingDelete ? 'Unsynced · Deletion' : 'Unsynced') : report.status}`));
     li.append(link); return li;
   }
+  // Show saved reports alongside anything still waiting to sync.
   async function renderReports() {
     if (!container) return;
     container.replaceChildren(textNode('h2', 'Unsynced reports'));
@@ -104,6 +110,7 @@
       }
     } catch { container.append(textNode('p', 'Local reports could not be loaded.', 'local-error')); }
   }
+  // Keep project choices and report snapshots available when the connection drops.
   async function cacheProjects() {
     if (!navigator.onLine || standalone) return;
     const generation=window.fieldSnapshotGeneration || 0;
@@ -124,6 +131,7 @@
     status.className = 'local-error report-error'; status.textContent = message; status.hidden = false; status.scrollIntoView({block:'nearest'});
   }
   function displayError(target, message) { target.replaceChildren(textNode('p',message,'local-error')); }
+  // Build the offline detail and edit screens from the saved local record.
   function showDetail(found) {
     const target = document.querySelector('#offline-detail'); target.hidden = false;
     if (!found) { displayError(target,'This report could not be found on this device.'); return; }
@@ -168,12 +176,13 @@
     facts(section('Business metrics'), [['Employees', report.fields.employee_count], ['Hours worked', report.fields.hours_worked], ['Monthly revenue', report.fields.monthly_revenue === '' || report.fields.monthly_revenue == null ? '' : `SBD ${report.fields.monthly_revenue}`]]);
     const coordinates = report.fields.latitude === '' || report.fields.latitude == null ? '' : `${report.fields.latitude}, ${report.fields.longitude}`;
     facts(section('Location and consent'), [['GPS coordinates', coordinates], ['Child consent form received', report.fields.child_consent_obtained === 'on' ? 'Yes' : 'No']], true);
-    } else {
+    }
+    {
       let expenses = []; try { expenses = JSON.parse(report.fields.expense_items || '[]'); } catch {}
       const expensesSection = section('Expenses');
       const list = textNode('dl', '', 'expense-summary'); let cents = 0;
-      for (const item of expenses) { const row = document.createElement('div'); const parts = String(item.amount).split('.'); cents += Number(parts[0]) * 100 + Number((parts[1] || '').padEnd(2, '0')); row.append(textNode('dt', item.name), textNode('dd', `${report.fields.expense_currency || 'USD'} ${Number(item.amount).toFixed(2)}`)); list.append(row); }
-      const row = textNode('div', '', 'expense-summary-total'); row.append(textNode('dt', 'Total'), textNode('dd', `${report.fields.expense_currency || 'USD'} ${(cents / 100).toFixed(2)}`)); list.append(row); expensesSection.append(list);
+      for (const item of expenses) { const row = document.createElement('div'); const parts = String(item.amount).split('.'); cents += Number(parts[0]) * 100 + Number((parts[1] || '').padEnd(2, '0')); row.append(textNode('dt', item.name), textNode('dd', `${report.fields.expense_currency || 'SBD'} ${Number(item.amount).toFixed(2)}`)); list.append(row); }
+      const row = textNode('div', '', 'expense-summary-total'); row.append(textNode('dt', 'Total'), textNode('dd', `${report.fields.expense_currency || 'SBD'} ${(cents / 100).toFixed(2)}`)); list.append(row); expensesSection.append(list);
     }
     const attachments = section(isFinancial ? 'Receipts' : 'Attachments');
     attachments.querySelector('h3').append(document.createTextNode(' '), textNode('span', String(report.files?.length || 0), 'report-count'));
@@ -222,7 +231,7 @@
     const section = document.querySelector('#offline-editor'); section.hidden = false;
     const select = form.querySelector('[name=project_id]'); const config = await setting('projects');
     select.replaceChildren(new Option('Choose a project',''));
-    const currency = document.querySelector('#expense-currency'); currency.value = config?.currencyCode || 'USD';
+    const currency = document.querySelector('#expense-currency'); currency.value = config?.currencyCode || 'SBD';
     document.querySelectorAll('.expense-currency').forEach(el => { el.textContent = currency.value; });
     for (const project of config?.projects || []) { const option=new Option(project.project_name,project.project_id); option.dataset.pillar=project.pillar_name || ''; select.add(option); }
     if (found) {
@@ -248,11 +257,12 @@
       });
       editing.localExpected = found.unsynced ? (editing.revision || editing.savedAt) : null;
     } else if (params.get('view') === 'edit' || serverPath?.[2]) { displayError(section,'This report could not be found on this device.'); return; }
-    if (!found && projectId && [...select.options].some(option => option.value === projectId)) select.value = projectId;
+    if (!found && projectId && [...select.options].some(option => option.value === projectId)) { select.value = projectId; select.disabled = true; }
     if (projectId) document.querySelectorAll('#offline-editor > p a, #offline-editor form > a').forEach(link => { link.href = backToReports(); });
     select.dispatchEvent(new Event('change'));
-    document.querySelector('#child-consent').dispatchEvent(new Event('change'));
+    if (!found) { const date = form.elements.visit_date; if (!date.value) { const now = new Date(); date.value = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-'); } }
   }
+  // A server report is queued for deletion until the next successful sync.
   async function queueDelete(serverId) {
     const found=await findReport(`server:${serverId}`);
     if (!found) throw new Error('This report could not be found on this device.');
@@ -297,14 +307,6 @@
     if (view === 'detail') { title.textContent='Report details'; showDetail(found); return; }
     title.textContent=view === 'edit' ? 'Edit report' : 'New report'; await showEditor(found);
   }
-  if (standalone) {
-    const checkbox=document.querySelector('#child-consent'), upload=document.querySelector('#consent-upload');
-    const sync=()=>{upload.hidden=!checkbox.checked;upload.querySelector('input').disabled=!checkbox.checked;}; checkbox.addEventListener('change',sync);sync();
-    document.querySelector('#get-location').addEventListener('click',()=>{
-      const status=document.querySelector('#location-message'); if (!navigator.geolocation) {status.textContent='Location is unavailable.';return;}
-      status.textContent='Finding location…'; navigator.geolocation.getCurrentPosition(pos=>{form.elements.latitude.value=pos.coords.latitude.toFixed(6);form.elements.longitude.value=pos.coords.longitude.toFixed(6);status.textContent='Location added.';},()=>{status.textContent='Location could not be found. Enter coordinates manually.';},{timeout:15000,maximumAge:0});
-    });
-  }
   if (form) form.addEventListener('submit', async event => {
     if (!standalone && navigator.onLine) return;
     event.preventDefault(); event.stopImmediatePropagation();
@@ -324,7 +326,7 @@
       if (project?.disabled) fields.project_id=project.value;
       fields.report_type = form.querySelector('#report-type').value;
       fields.note=(fields.note || '').trim(); if (fields.report_type !== 'financial' && !fields.note) throw new Error('Enter a short note.');
-      if (fields.report_type === 'financial') { let items; try { items=JSON.parse(fields.expense_items || '[]'); } catch { throw new Error('Enter valid expense items.'); } if (!Array.isArray(items) || !items.length || items.length > 20 || items.some(item => !item.name?.trim() || item.name.trim().length > 120 || !/^\d{1,10}(?:\.\d{1,2})?$/.test(item.amount) || Number(item.amount) <= 0)) throw new Error('Enter an item name and a valid amount greater than zero for each expense.'); }
+      if (fields.expense_items !== undefined) { let items; try { items=JSON.parse(fields.expense_items || '[]'); } catch { throw new Error('Enter valid expense items.'); } if (!Array.isArray(items) || (fields.report_type === 'financial' && !items.length) || items.length > 20 || items.some(item => !item.name?.trim() || item.name.trim().length > 120 || !/^\d{1,10}(?:\.\d{1,2})?$/.test(item.amount) || Number(item.amount) <= 0)) throw new Error('Enter an item name and a valid amount greater than zero for each expense.'); }
       if (Boolean(fields.latitude) !== Boolean(fields.longitude)) throw new Error('Enter both latitude and longitude, or leave both blank.');
       const removeIndexes=new Set(data.getAll('remove_file').map(Number)), removeServer=new Set(data.getAll('remove_attachment').map(Number));
       const files=(base?.files || []).filter((file,index)=>!removeIndexes.has(index) && !removeServer.has(file.serverAttachmentId));
@@ -335,10 +337,9 @@
       }
       if (files.length > 10) throw new Error('Choose no more than 10 files in total.');
       const hasConsent=files.some(file=>file.kind==='consent_files');
-      if (fields.child_consent_obtained === 'on' && !hasConsent) throw new Error('Please upload the child consent form in addition to any photos.');
-      if (fields.child_consent_obtained !== 'on' && hasConsent) throw new Error('Select Obtained Child Consent Form or remove the consent document.');
+      if (hasConsent) fields.child_consent_obtained = 'on'; else delete fields.child_consent_obtained;
       if (fields.students_assigned !== undefined && fields.students_attended !== undefined && fields.students_assigned !== '' && fields.students_attended !== '' && Number(fields.students_attended) > Number(fields.students_assigned)) throw new Error('Students who attended school cannot exceed the number assigned to the project.');
-      const projectName=base?.projectName || project.selectedOptions[0].textContent;
+      const projectName=base?.projectName || project.selectedOptions?.[0]?.textContent || form.querySelector('[name=project_id] + input')?.value || '';
       const projectPillar=base?.projectPillar || project.selectedOptions?.[0]?.dataset.pillar || '';
       const now=new Date().toISOString();
       const report={...(base || {}),id:base?.id || crypto.randomUUID(),scope:'local-demo',revision:crypto.randomUUID(),fields,projectName,projectPillar,files,createdAt:base?.createdAt || base?.savedAt || now,savedAt:now,localEdits:base ? [...(base.localEdits || []),{editedAt:now,actorSource:'demo'}] : []};
@@ -348,11 +349,15 @@
     } catch (error) { showMessage(error.message || 'Could not save on this device. Check storage space and try again.'); }
     finally { button.disabled = false; }
   });
-  window.fieldLocal = {openDb,transact,localReports,renderReports,serverToLocal,projectId};
+  window.fieldLocal = {openDb,transact,localReports,renderReports,serverToLocal,projectId,scope};
   try { const snapshot=document.querySelector('#field-project-snapshot'); if(snapshot) { const data=JSON.parse(snapshot.textContent); if(Array.isArray(data.current) && Array.isArray(data.past)) transact('settings','readwrite',store=>store.put(data,'field-projects')).catch(()=>{}); } } catch { /* Keep the previous project snapshot. */ }
   if (inlineSnapshot?.report_id) transact('settings','readwrite',store=>store.put(inlineSnapshot,`report:${inlineSnapshot.report_id}`)).catch(()=>{});
   if (!standalone && 'serviceWorker' in navigator) navigator.serviceWorker.register('/field-service-worker.js').catch(()=>{});
   if (navigator.storage?.persist) navigator.storage.persist().catch(()=>{});
-  if (standalone) startStandalone().catch(()=>displayError(document.querySelector('#offline-editor'),'Reports could not be loaded on this device.'));
+  if (standalone && !scope) {
+    document.querySelector('#offline-list').hidden = false;
+    document.querySelector('#local-reports').replaceChildren(textNode('p', 'Sign in while connected to access reports saved on this device.'));
+    document.querySelector('#sync-reports').disabled = true;
+  } else if (standalone) startStandalone().catch(()=>displayError(document.querySelector('#offline-editor'),'Reports could not be loaded on this device.'));
   else { cacheProjects(); renderReports(); }
 })();

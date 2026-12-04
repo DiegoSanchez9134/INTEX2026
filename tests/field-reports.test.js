@@ -20,8 +20,14 @@ test('report attachments validate content and resize images', async () => {
 });
 
 test('financial reports require itemized positive monetary amounts', () => {
-  const base={project_id:'1',visit_date:'2026-12-02',report_type:'financial',expense_currency:process.env.WORKSPACE_CURRENCY_CODE || 'USD',expense_items:JSON.stringify([{name:' Supplies ',amount:'10.25'}])};
+  const base={project_id:'1',visit_date:'2026-12-02',report_type:'financial',expense_currency:'SBD',expense_items:JSON.stringify([{name:' Supplies ',amount:'10.25'}])};
   assert.deepEqual(parseReport(base).expense_items,[{name:'Supplies',amount:'10.25'}]);
   for (const items of [[],[{name:'',amount:'1'}],[{name:'Item',amount:'0'}],[{name:'Item',amount:'1.234'}],[{name:'Item',amount:'-2'}],Array.from({length:21},()=>({name:'x',amount:'1'}))]) assert.throws(()=>parseReport({...base,expense_items:JSON.stringify(items)}));
   assert.throws(()=>parseReport({...base,expense_items:'invalid'}));
+});
+
+test('general reports can include optional SBD expenses', () => {
+  const base = {project_id:'1', visit_date:'2026-12-02', note:'Visit', expense_currency:'SBD'};
+  assert.deepEqual(parseReport({...base, expense_items:'[]'}).expense_items, []);
+  assert.deepEqual(parseReport({...base, expense_items:'[{\"name\":\"Fuel\",\"amount\":\"12.50\"}]'}).expense_items, [{name:'Fuel', amount:'12.50'}]);
 });

@@ -11,6 +11,7 @@ function roleLevel(role) {
 function canManageRole(actorRole, role) {
   return roleLevel(actorRole) >= 2 && roleLevel(role) >= 0;
 }
+// These rules protect your own role and make sure there is still an active Tech.
 function canChangeUser(actor, target, newRole, activeTechCount) {
   if (!actor || !target || !canManageRole(actor.role, target.role) || !canManageRole(actor.role, newRole)) return false;
   if (String(actor.id) === String(target.id) && target.role !== newRole) return false;

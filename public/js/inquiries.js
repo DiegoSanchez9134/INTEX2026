@@ -44,6 +44,7 @@
   let trigger = null, serial = 0;
   function message(text) { if (feedback) feedback.textContent = text; }
   function showError(target, text) { target.textContent = text; target.hidden = false; target.tabIndex = -1; target.focus(); }
+  // Refresh the inquiry list without making the whole page reload.
   async function refresh(url, push = false) {
     const current = ++serial;
     const region = page.querySelector('[data-inquiries-region]');

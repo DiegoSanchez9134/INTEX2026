@@ -14,6 +14,7 @@ const { actorHasPermission } = require('../services/access-control');
 function createUserRouter({ authorize, context }) {
   const router = express.Router();
   router.use('/admin/users', authorize);
+  // These checks are shared by the user forms and account actions.
   function csrf(req) {
     if (!req.session.userCsrf) req.session.userCsrf = randomBytes(32).toString('hex');
     return req.session.userCsrf;
@@ -37,6 +38,7 @@ function createUserRouter({ authorize, context }) {
     if (error.code === '23505') return res.status(409).render('errors/message', { title: 'Account not saved', message: 'An account with this email already exists.' });
     return next(error);
   }
+  // Load the directory and access requests for the management page.
   router.get('/admin/users', async (req, res) => {
     const { db, actor } = context(req);
     if (!db) return res.render('admin/users', { title: 'User Management', directory: null, error: null, editable: false, demo: true });
@@ -58,6 +60,7 @@ function createUserRouter({ authorize, context }) {
       return res.render('admin/user-request', { title: 'Access request', request, roles, csrf: csrf(req) });
     } catch (error) { return reportError(error, res, next); }
   });
+  // Handle access requests and worker invitations before managing existing users.
   router.post('/admin/users/:id/approve', validCsrf, async (req, res, next) => {
     const db = res.locals.localDemo && localAdminDatabase(req.app);
     if (!db || !res.locals.demoUser) return res.sendStatus(503);
@@ -110,6 +113,7 @@ function createUserRouter({ authorize, context }) {
       return showForm(req, res, next, 'view', 200, null, null, url.href);
     } catch (error) { return reportError(error, res, next); }
   });
+  // The same forms work as full pages and inside the directory modals.
   async function showForm(req, res, next, mode, status = 200, error = null, input = null, inviteUrl = null) {
     try {
       const id = mode === 'create' ? null : idFrom(req);
@@ -139,6 +143,7 @@ function createUserRouter({ authorize, context }) {
     if (!context(req).db) return res.status(503).render('errors/message', { title: 'User directory unavailable', message: 'Configure the database to view account details.' });
     return showForm(req, res, next, 'view');
   });
+  // Create and edit go through the same validation and permission rules.
   async function save(req, res, next, mode) {
     try {
       const id = mode === 'create' ? null : idFrom(req);

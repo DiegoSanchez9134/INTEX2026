@@ -88,6 +88,7 @@
     if (response.headers.get('content-type')?.includes('application/json')) return { response, data: await response.json(), doc: null };
     return { response, doc: new DOMParser().parseFromString(await response.text(), 'text/html') };
   }
+  // Replace just the directory when searching, paging or finishing an action.
   async function refreshDirectory(url, { push = false, stats = false } = {}) {
     const serial = ++updateSerial;
     const region = page.querySelector('[data-users-region]');
@@ -107,6 +108,7 @@
       if (serial === updateSerial) page.querySelector('[data-users-region]')?.setAttribute('aria-busy', 'false');
     }
   }
+  // Keep modal errors close to the form that needs attention.
   function showError(content, message) {
     let error = content.querySelector('[data-request-error]');
     if (!error) { error = document.createElement('p'); error.className = 'user-error'; error.setAttribute('role', 'alert'); error.tabIndex = -1; error.dataset.requestError = ''; content.prepend(error); }

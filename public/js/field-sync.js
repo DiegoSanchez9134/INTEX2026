@@ -7,6 +7,7 @@
   let running=false, token='';
   function el(tag,text,cls){const node=document.createElement(tag);node.textContent=text;if(cls)node.className=cls;return node;}
   async function request(path,options={}) {
+    if (!window.fieldSession.isCurrent(local.scope)) throw new Error('The signed-in account changed. Reopen reporting before syncing.');
     let response;
     try { response=await fetch(path,{credentials:'same-origin',cache:'no-store',...options}); }
     catch { const error=new Error('Connection interrupted. Sync can resume when connected.'); error.name='SyncConnectionError'; throw error; }
@@ -16,6 +17,7 @@
     return data;
   }
   function headers(json=false){return {'X-Report-CSRF':token,...(json?{'Content-Type':'application/json'}:{})};}
+  // Freeze the report and files into a job before starting an upload.
   async function prepareJob(reportId) {
     const db=await local.openDb();
     return new Promise((resolve,reject)=>{
@@ -69,6 +71,7 @@
     if(result.completed) {await finishLocal(job,false);return 'already synced';}
     await finishLocal(job,choice==='discard',choice==='keep'); return choice==='keep'?'kept on this device':'server version kept';
   }
+  // Send the saved chunks and resume from the progress the server already has.
   async function uploadJob(job,resolution) {
     if(job.cancelChoice) return cancelJob(job,job.cancelChoice);
     const started=await request('/field/reporting/sync/start',{method:'POST',headers:headers(true),body:JSON.stringify(job.manifest)});
@@ -88,7 +91,7 @@
   }
   function versionCard(title,fields,files) {
     const card=el('div','','sync-version');card.append(el('h4',title));
-    if (fields?.report_type === 'financial') { let items=[]; try { items=typeof fields.expense_items === 'string' ? JSON.parse(fields.expense_items) : fields.expense_items || []; } catch {} card.append(el('p',`Report type: Financial`),el('p',`Report date: ${fields.visit_date || 'Not provided'}`)); for (const item of items) card.append(el('p',`${item.name}: ${fields.expense_currency || 'USD'} ${item.amount}`)); card.append(el('p',`Attachments: ${files?.length ? files.map(file=>file.name || file.file_name).join(', ') : 'None'}`)); return card; }
+    if (fields?.report_type === 'financial') { let items=[]; try { items=typeof fields.expense_items === 'string' ? JSON.parse(fields.expense_items) : fields.expense_items || []; } catch {} card.append(el('p',`Report type: Financial`),el('p',`Report date: ${fields.visit_date || 'Not provided'}`)); for (const item of items) card.append(el('p',`${item.name}: ${fields.expense_currency || 'SBD'} ${item.amount}`)); card.append(el('p',`Attachments: ${files?.length ? files.map(file=>file.name || file.file_name).join(', ') : 'None'}`)); return card; }
     const labels={visit_date:'Visit date',beneficiary_count:'People served',note:'Note',students_assigned:'Students assigned',students_attended:'Students attended',employee_count:'Employees',hours_worked:'Hours',monthly_revenue:'Monthly revenue (SBD)',latitude:'Latitude',longitude:'Longitude',child_consent_obtained:'Child consent form'};
     for(const [key,label] of Object.entries(labels)) {let value=fields?.[key]; if(key==='child_consent_obtained') value=value===true || value==='on'?'Yes':'No';card.append(el('p',`${label}: ${value === null || value === undefined || value === '' ? 'Not provided' : value}`));}
     card.append(el('p',`Attachments: ${files?.length ? files.map(file=>file.name || file.file_name).join(', ') : 'None'}`));return card;
@@ -101,6 +104,7 @@
     catch(error) { status.textContent=error.message; }
     finally { running=false;button.disabled=false; }
   }
+  // Let the worker compare both versions before choosing how to resolve a conflict.
   function showConflict(job,conflict) {
     const section=el('section','','sync-conflict');section.append(el('h3',`Review changes · ${job.record.projectName}`));
     const message=conflict.reason==='missing'?'The server report is no longer available.':conflict.reason==='locked'?'The server report can no longer be edited.':conflict.reason==='attachment_missing'?'An attachment in your version was removed on the server.':'This report changed on the server while you were offline.';
@@ -131,12 +135,13 @@
       await conflictAction(async()=>{const result=await cancelJob(job,'keep');section.remove();status.textContent=`Report ${result}.`;await local.renderReports();});
     });actions.append(later);section.append(actions);conflicts.append(section);
   }
+  // Refresh local project and report data after syncing the pending work.
   async function refreshSnapshot() {
-    let after=0,projects=[],all=[],currencyCode='USD';
+    let after=0,projects=[],all=[],currencyCode='SBD';
     do {
       const page=await request(`/field/reporting/sync/snapshot?after=${after}`);
       if(page.scope!=='local-demo' || page.version!==5 || !Array.isArray(page.reports)) throw new Error('Could not refresh reports.');
-      if(after===0) { projects=page.projects; currencyCode=page.currencyCode || 'USD'; }
+      if(after===0) { projects=page.projects; currencyCode=page.currencyCode || 'SBD'; }
       all.push(...page.reports);after=page.next || 0;
     } while(after);
     const config={scope:'local-demo',version:5,projects,reports:all,currencyCode,completeSnapshot:true};
@@ -150,11 +155,13 @@
     }
     await local.renderReports();
   }
+  // Work through the queue one report at a time and leave failed jobs for retry.
   async function run() {
     if(running) return;running=true;button.disabled=true;conflicts.replaceChildren();
     window.fieldSnapshotGeneration=(window.fieldSnapshotGeneration || 0)+1;
     try {
-      status.textContent='Connecting…'; token=(await request('/field/reporting/sync/token')).csrf;
+      status.textContent='Connecting…'; const session=await request('/field/reporting/sync/token'); token=session.csrf;
+      if (!local.scope || session.offlineScope !== local.scope || !window.fieldSession.isCurrent(local.scope)) throw new Error('The signed-in account changed. Reopen reporting before syncing.');
       if(!token) throw new Error('Sign in again before syncing.');
       const reports=(await local.localReports()).filter(report=>!local.projectId || String(report.fields?.project_id)===local.projectId);let failures=0,issues=0;
       for(let i=0;i<reports.length;i++) {

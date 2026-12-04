@@ -385,8 +385,9 @@ router.get('/field/projects/:id', async (req, res, next) => {
     const db = req.app.locals.localUserDirectoryDb;
     const actorId = req.session?.fieldUserId || req.session?.adminUserId;
     const actor = actorId ? { id: actorId, source: 'verified' } : db && req.app.locals.localUserActorId ? { id: req.app.locals.localUserActorId, source: 'demo' } : null;
+    const staff = await req.app.locals.db('worker_project_assignment as a').join('user_account as u', 'u.user_id', 'a.user_id').where({ 'a.project_id': id, 'a.assignment_status': 'Active', 'u.account_status': 'Active' }).whereExists(req.app.locals.db('user_role as ur').join('role as r', 'r.role_id', 'ur.role_id').select(req.app.locals.db.raw('1')).whereRaw('ur.user_id = u.user_id').whereIn('r.role_name', ['Worker', 'Field Staff'])).whereNull('u.removed_at').where('a.assigned_date', '<=', req.app.locals.db.raw('CURRENT_DATE')).where(q => q.whereNull('a.end_date').orWhere('a.end_date', '>=', req.app.locals.db.raw('CURRENT_DATE'))).distinct('u.user_id', 'u.first_name', 'u.last_name', 'u.email').orderBy('u.last_name').orderBy('u.first_name');
     const [options, items] = db && actor ? await Promise.all([fieldReports.projects(db, actor), fieldReports.listReports(db, actor, false, id)]) : [[], []];
-    return res.render('field/project-detail', { title: project.name, project, items, canReport: options.some(item => Number(item.project_id) === id), reportingAvailable: Boolean(db && actor) });
+    return res.render('field/project-detail', { title: project.name, project, items, staff, canReport: options.some(item => Number(item.project_id) === id), reportingAvailable: Boolean(db && actor) });
   } catch (error) { return next(error); }
 });
 
@@ -746,7 +747,7 @@ router.get('/admin/projects/:id', requireWorkspaceAccess, async (req, res) => {
   const team = liveData
     ? project.employees.map(name => ({ name, role: 'Assigned project member' }))
     : getEmployeeProfiles(project.employees);
-  res.render('admin/project-detail', { title: project.name, project, team, liveData, currencyLabel: liveData ? (process.env.WORKSPACE_CURRENCY_CODE || 'USD').toUpperCase() : '$', projectReady: isProjectReady(project) });
+  res.render('admin/project-detail', { title: project.name, project, team, liveData, currencyLabel: liveData ? (process.env.WORKSPACE_CURRENCY_CODE || 'SBD').toUpperCase() : '$', projectReady: isProjectReady(project) });
 });
 router.get('/admin/content', requireWorkspaceAccess, async (req, res) => {
   const saved = readContent().involved || {};
@@ -809,7 +810,7 @@ router.get('/admin/statistics', requireWorkspaceAccess, async (req, res) => {
   const liveData = Boolean(req.app.locals.db);
   const projectRows = liveData ? await getAdminProjectRows(req) : getPreviewProjectRows();
   const pillarNames = liveData ? await getAdminPillarNames(req) : pillars;
-  const currencyLabel = liveData ? (process.env.WORKSPACE_CURRENCY_CODE || 'USD').toUpperCase() : '$';
+  const currencyLabel = liveData ? (process.env.WORKSPACE_CURRENCY_CODE || 'SBD').toUpperCase() : '$';
   res.render('admin/statistics', {
     title: 'Statistics', ...buildStatistics('', '', projectRows, liveData, pillarNames),
     pillarFinanceRows: buildFinanceSummary(projectRows, liveData, pillarNames).pillarRows,

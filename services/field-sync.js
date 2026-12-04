@@ -6,6 +6,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 const idNumber = n => Number.isSafeInteger(n) && n > 0 && n <= 2147483647;
 const attachmentId = n => Number.isSafeInteger(n) && n !== 0 && Math.abs(n) <= 2147483647;
 const hash = input => createHash('sha256').update(input).digest('hex');
+// The manifest describes the report and files before any chunks are uploaded.
 function parseManifest(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input) || !UUID.test(input.operationId || '') || !['create','update','delete'].includes(input.action)) throw new ReportError('Invalid sync operation.');
   if ((input.action === 'create' && input.serverId != null) || (input.action !== 'create' && !idNumber(input.serverId))) throw new ReportError('Invalid report identifier.');
@@ -31,12 +32,14 @@ function parseManifest(input) {
   }
   return {operationId:input.operationId.toLowerCase(),action:input.action,serverId:input.serverId || null,baseVersion:input.action === 'create' ? null : input.baseVersion,baseRevision:input.action === 'create' ? null : (input.baseRevision ?? null),fields,baseAttachmentIds:input.baseAttachmentIds,keptAttachmentIds:input.keptAttachmentIds,files};
 }
+// Every sync operation belongs to the user who started it.
 async function ownedOperation(db, actor, operationId, lock = false) {
   if (!UUID.test(operationId || '')) throw new ReportError('Invalid sync operation.');
   let q = db('field_sync_operation').where({operation_id:operationId.toLowerCase(),actor_id:actor.id,actor_source:actor.source});
   if (lock) q = q.forUpdate();
   const row = await q.first(); if (!row) throw new ReportError('Sync operation not found.',404); return row;
 }
+// Starting again with the same operation ID lets a retry find its previous progress.
 async function start(db,actor,input) {
   const manifest=parseManifest(input); const digest=hash(JSON.stringify(manifest));
   await db.transaction(async trx => {
@@ -58,6 +61,7 @@ async function status(db,actor,id) {
   const chunks=await db('field_sync_chunk').select('file_index','chunk_index').where('operation_id',id).orderBy(['file_index','chunk_index']);
   return {completed:false,chunks};
 }
+// Store each chunk as it arrives so uploads can resume after a lost connection.
 async function upload(db,actor,id,fileIndex,chunkIndex,content) {
   if (!Number.isSafeInteger(fileIndex) || !Number.isSafeInteger(chunkIndex) || fileIndex < 0 || chunkIndex < 0 || !Buffer.isBuffer(content)) throw new ReportError('Invalid upload part.');
   return db.transaction(async trx => {
@@ -70,6 +74,7 @@ async function upload(db,actor,id,fileIndex,chunkIndex,content) {
     if(!existing) await trx('field_sync_chunk').insert({operation_id:id,file_index:fileIndex,chunk_index:chunkIndex,chunk_hash:digest,content});
   });
 }
+// Put the chunks back together and check for report conflicts before saving.
 async function finish(db,actor,id,resolution,options = {}) {
   return db.transaction(async trx => {
     const op=await ownedOperation(trx,actor,id,true); if(op.completed) return op.result;
@@ -109,6 +114,7 @@ async function finish(db,actor,id,resolution,options = {}) {
     return result;
   });
 }
+// Canceling clears an unfinished upload without changing the report.
 async function cancel(db,actor,id) {
   return db.transaction(async trx => {
     const op=await ownedOperation(trx,actor,id,true);

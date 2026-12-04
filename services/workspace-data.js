@@ -28,7 +28,7 @@ async function getWorkspacePillars(db) {
   return rows.map(row => displayPillarName(row.name));
 }
 
-async function getWorkspaceProjects(db, currencyCode = process.env.WORKSPACE_CURRENCY_CODE || 'USD') {
+async function getWorkspaceProjects(db, currencyCode = process.env.WORKSPACE_CURRENCY_CODE || 'SBD') {
   if (!db) throw new Error('Database is not configured.');
 
   const projectQuery = db('project as p')
@@ -86,7 +86,6 @@ async function getWorkspaceProjects(db, currencyCode = process.env.WORKSPACE_CUR
       .join('field_report_detail as detail', 'detail.report_id', 'report.report_id')
       .select('report.project_id').sum({ amount: 'item.amount' })
       .whereIn('report.project_id', projectIds).where('report.report_status', 'Approved')
-      .where('detail.report_type', 'financial')
       .whereRaw('UPPER(detail.expense_currency) = ?', [String(currencyCode).toUpperCase()])
       .groupBy('report.project_id'),
     db('worker_project_assignment as assignment')

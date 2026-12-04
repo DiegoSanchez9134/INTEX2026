@@ -34,6 +34,8 @@ app.use(demoSession);
 app.use((req, res, next) => {
   res.locals.path = req.path;
   res.locals.developmentWorkspace = Boolean(res.locals.demoUser);
+  res.locals.fieldOfflineScope = (res.locals.demoUser || res.locals.fieldUser)
+    ? require('./services/field-offline-scope').fieldOfflineScope(req) : null;
   next();
 });
 

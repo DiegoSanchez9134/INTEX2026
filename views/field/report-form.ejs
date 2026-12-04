@@ -1,53 +1,50 @@
 <%- include('../partials/field-start') %>
-<p>Choose a report type and submit it for review.</p>
+
 <% const outdatedReporting = typeof reportingVersion === 'undefined' || reportingVersion !== '5'; %>
 <% if (outdatedReporting) { %><p class="report-error" role="alert">The server is running older reporting code. Restart the server and reload this page before submitting.</p><% } %>
 <% if (errorMessage) { %><p class="report-error" role="alert"><%= errorMessage %></p><% } %>
+<p id="photo-message" role="alert"></p>
 <form class="report-form" method="post" enctype="multipart/form-data" action="<%= report ? '/field/reporting/' + report.report_id + '/update' : '/field/reporting' %>">
+<%# The operation and revision values help keep retries and edits from overwriting each other. %>
 <input type="hidden" name="csrf" value="<%= csrf %>">
 <input type="hidden" name="operation_id" value="<%= operationId %>">
 <% if (typeof projectContext !== 'undefined' && projectContext) { %><input type="hidden" name="return_project" value="<%= projectContext %>"><% } %>
-<% if (report) { %><input type="hidden" name="version" value="<%= typeof values.version === 'string' ? values.version : report.updated_at.getTime() %>"><input type="hidden" name="base_revision" value="<%= typeof values.base_revision === 'string' ? values.base_revision : report.report_revision %>"><% } %>
-<fieldset><legend>Report details</legend>
-<label>Project <span>(required)</span><% if (report) { %><input type="hidden" name="project_id" value="<%= report.project_id %>"><input value="<%= report.project_name %>" disabled><% } else { %><select name="project_id" required><option value="">Choose a project</option><% options.forEach(p => { %><option value="<%= p.project_id %>" data-pillar="<%= p.pillar_name %>" <%= String(values.project_id || '') === String(p.project_id) ? 'selected' : '' %>><%= p.project_name %></option><% }) %></select><% if (!options.length) { %><small>No projects with a published form are available.</small><% } } %></label>
-<label>Report type <span>(required)</span><select id="report-type" name="report_type" <%= report ? 'disabled' : '' %>><option value="general" <%= (values.report_type || 'general') === 'general' ? 'selected' : '' %>>General Report</option><option value="financial" <%= values.report_type === 'financial' ? 'selected' : '' %>>Financial</option></select></label>
-<% if (report) { %><input type="hidden" name="report_type" value="<%= report.report_type || 'general' %>"><% } %>
+<% if (report) { %><% ['hours_worked', 'monthly_revenue', 'latitude', 'longitude'].forEach(key => { if (report[key] != null) { %><input type="hidden" name="<%= key %>" value="<%= report[key] %>"><% } }) %><input type="hidden" name="version" value="<%= typeof values.version === 'string' ? values.version : report.updated_at.getTime() %>"><input type="hidden" name="base_revision" value="<%= typeof values.base_revision === 'string' ? values.base_revision : report.report_revision %>"><% } %>
+<fieldset>
+<label>Project <span>(required)</span><% if (report || projectContext) { const chosen = report || options.find(p => String(p.project_id) === String(projectContext)); %><input type="hidden" name="project_id" value="<%= chosen.project_id %>"><input value="<%= chosen.project_name %>" disabled><% } else { %><select name="project_id" required><option value="">Choose a project</option><% options.forEach(p => { %><option value="<%= p.project_id %>" data-pillar="<%= p.pillar_name %>" <%= String(values.project_id || '') === String(p.project_id) ? 'selected' : '' %>><%= p.project_name %></option><% }) %></select><% if (!options.length) { %><small>No projects with a published form are available.</small><% } } %></label>
+<input type="hidden" id="report-type" name="report_type" value="<%= report ? report.report_type : 'general' %>">
 <label>Report date <span>(required)</span><input type="date" name="visit_date" required value="<%= values.visit_date ? (values.visit_date instanceof Date ? values.visit_date.toISOString().slice(0,10) : String(values.visit_date).slice(0,10)) : '' %>"></label>
 </fieldset>
-<div id="general-report-fields"><fieldset><legend>Visit details</legend>
-<label>People served <span>(optional)</span><input type="number" name="beneficiary_count" min="0" max="2147483647" step="1" inputmode="numeric" value="<%= values.beneficiary_count ?? '' %>"><small>Count people served during this visit.</small></label>
-<label>Short note <span>(required)</span><textarea name="note" rows="4" maxlength="2000" required><%= values.note || '' %></textarea></label>
+<%# General reports collect visit details, optional metrics and consent documents. %>
+<div id="general-report-fields"><fieldset>
+<label>People served <span>(optional)</span><input type="number" name="beneficiary_count" min="0" max="2147483647" step="1" inputmode="numeric" value="<%= values.beneficiary_count ?? '' %>"><small>Provide an estimate number of people served.</small></label>
+<label>Short note <span>(required)</span><textarea name="note" rows="4" maxlength="2000" required><%= values.note || '' %></textarea><small>Use this for any questions, concerns, requests, or anything that went wrong.</small></label>
 </fieldset>
 <% const selectedPillar = report ? report.pillar_name : options.find(p => String(p.project_id) === String(values.project_id || ''))?.pillar_name; const isEducation = String(selectedPillar || '').toLowerCase() === 'education'; %>
-<fieldset id="education-fields" data-pillar="<%= report ? report.pillar_name : '' %>" <%= isEducation ? '' : 'hidden' %>><legend>Education <span>(optional)</span></legend>
+<fieldset id="education-fields" data-pillar="<%= selectedPillar || '' %>" <%= isEducation ? '' : 'hidden' %>>
 <label>Students assigned to the project<input type="number" name="students_assigned" min="0" max="2147483647" step="1" inputmode="numeric" value="<%= values.students_assigned ?? '' %>" <%= isEducation ? '' : 'disabled' %>></label>
 <label>Students who attended school on the visit date<input type="number" name="students_attended" min="0" max="2147483647" step="1" inputmode="numeric" value="<%= values.students_attended ?? '' %>" <%= isEducation ? '' : 'disabled' %>><small>Count the students assigned to this project who attended school on the visit date.</small></label></fieldset>
-<fieldset><legend>Business metrics <span>(optional)</span></legend><p>Leave these blank if they do not apply.</p>
+<fieldset><p>Leave these blank if they do not apply.</p>
 <label>Number of employees<input type="number" name="employee_count" min="0" max="2147483647" step="1" inputmode="numeric" value="<%= values.employee_count ?? '' %>"></label>
-<label>Hours worked<input type="number" name="hours_worked" min="0" max="9999999999.99" step="0.01" inputmode="decimal" value="<%= values.hours_worked ?? '' %>"></label>
-<label>Monthly revenue (SBD)<input type="number" name="monthly_revenue" min="0" max="999999999999.99" step="0.01" inputmode="decimal" value="<%= values.monthly_revenue ?? '' %>"></label></fieldset>
-<fieldset><legend>Location <span>(optional)</span></legend><p>Add GPS coordinates or use your phone’s location.</p><button type="button" id="get-location" class="report-secondary">Use current location</button><p id="location-message" aria-live="polite"></p>
-<label>Latitude<input name="latitude" type="number" step="0.000001" min="-90" max="90" inputmode="decimal" value="<%= values.latitude ?? '' %>"></label><label>Longitude<input name="longitude" type="number" step="0.000001" min="-180" max="180" inputmode="decimal" value="<%= values.longitude ?? '' %>"></label></fieldset>
-<fieldset><legend>Photos and consent</legend><p>Only add photos when the people pictured have given consent.</p>
-<label class="report-check"><input type="checkbox" name="child_consent_obtained" id="child-consent" <%= values.child_consent_obtained === true || values.child_consent_obtained === 'on' ? 'checked' : '' %>> Obtained Child Consent Form</label>
+</fieldset>
+
+<fieldset><p>Only add photos when the people pictured have given consent.</p>
+<input type="hidden" name="preserve_child_consent" value="1">
 <label>Photos <span>(optional; select more than one)</span><input type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple></label>
-<div id="consent-upload" <%= values.child_consent_obtained === true || values.child_consent_obtained === 'on' ? '' : 'hidden' %>>
-<p>Please upload the child consent form in addition to any photos.</p>
-<label>Child consent forms <span>(JPEG, PNG, WebP, or PDF)</span><input type="file" name="consent_files" accept="image/jpeg,image/png,image/webp,application/pdf" multiple <%= values.child_consent_obtained === true || values.child_consent_obtained === 'on' ? '' : 'disabled' %>></label>
-</div><small>Up to 10 files total per report, including photos and consent forms; 10 MB each. Images are resized and compressed when saved.</small>
-<noscript><p>Enable JavaScript to add a child consent form.</p></noscript>
+<small>Up to 10 files total per report; 10 MB each. Images are resized and compressed when saved.</small>
 </fieldset></div>
+<%# Financial reports use their own expense list and receipt uploads. %>
 <% const initialExpenses = Array.isArray(values.expense_items) ? JSON.stringify(values.expense_items) : values.expense_items || '[]'; %>
 <input type="hidden" name="expense_items" id="expense-items-value" value="<%= initialExpenses %>">
-<input type="hidden" name="expense_currency" id="expense-currency" value="<%= values.expense_currency || currencyCode %>">
-<fieldset id="financial-report-fields" hidden disabled><legend>Expenses</legend>
+<input type="hidden" name="expense_currency" id="expense-currency" value="<%= currencyCode %>">
+<fieldset id="financial-report-fields">
 <p>List the expenses for this report. They will count toward the project budget once approved.</p><div id="expense-items"></div>
 <button type="button" class="report-secondary" id="add-expense">＋ Add expense</button>
-<p class="expense-total">Total <strong><span class="expense-currency"><%= values.expense_currency || currencyCode %></span> <output id="expense-total">0.00</output></strong></p>
-<label>Receipts <span>(optional; select more than one image)</span><input type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple></label><small>Up to 10 images per report, 10 MB each. Images are resized and compressed when saved.</small>
+<p class="expense-total">Total <strong><span class="expense-currency"><%= currencyCode %></span> <output id="expense-total">0.00</output></strong></p>
 </fieldset>
-<% if (report && report.attachments.length) { %><fieldset><legend>Existing attachments</legend><% report.attachments.forEach(file => { %><label class="report-check"><input type="checkbox" name="remove_attachment" value="<%= file.attachment_id %>"> Remove <%= file.file_name %> (<%= file.kind === 'photo' ? (report.report_type === 'financial' ? 'receipt' : 'photo') : 'child consent' %>)</label><% }) %></fieldset><% } %>
+<%# Existing files can be removed when editing a report. %>
+<% if (report && report.attachments.length) { %><fieldset><% report.attachments.forEach(file => { %><label class="report-check"><input type="checkbox" name="remove_attachment" value="<%= file.attachment_id %>"> Remove <%= file.file_name %> (<%= file.kind === 'photo' ? (report.report_type === 'financial' ? 'receipt' : 'photo') : 'child consent' %>)</label><% }) %></fieldset><% } %>
 <button class="report-button" type="submit" <%= outdatedReporting || !report && !options.length ? 'disabled' : '' %>>Submit</button> <a href="<%= typeof projectContext !== 'undefined' && projectContext ? '/field/projects/' + projectContext : '/field/reporting' %>">Cancel</a>
-</form><script src="/js/report-type.js" defer></script><script src="/js/report-education.js?v=1" defer></script><script src="/js/field-offline.js?v=6" defer></script><script src="/js/field-report.js" defer></script>
+</form><script src="/js/report-type.js" defer></script><script src="/js/report-education.js?v=1" defer></script><script src="/js/field-offline.js?v=7" defer></script><script src="/js/field-report.js" defer></script>
 <% if (report) { %><script type="application/json" id="server-report-snapshot"><%- JSON.stringify(report).replace(/</g, '\\u003c') %></script><% } %>
 <%- include('../partials/field-end') %>

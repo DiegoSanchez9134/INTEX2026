@@ -18,6 +18,7 @@ function validToken(req) {
   if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token) || typeof req.session.inquiryCsrf !== 'string') return false;
   return timingSafeEqual(Buffer.from(token, 'hex'), Buffer.from(req.session.inquiryCsrf, 'hex'));
 }
+// Use sample inquiries when the database is not available for the preview.
 function preview(query) {
   const tab = inquiryTab(query);
   const active = examples.filter(item => ACTIVE.includes(item.inquiry_status));
@@ -27,6 +28,7 @@ function preview(query) {
   const page = Math.min(inquiryPage(query), pages);
   return { tab, risk: '', counts: { active: active.length, past: past.length, spam: 0 }, total: rows.length, page, pages, inquiries: rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE) };
 }
+// Load the current tab along with the options used by the inquiry forms.
 router.get('/admin/partner-inquiries', requireWorkspaceAccess, async (req, res) => {
   const db = req.app.locals.localInquiriesDb;
   const savedEmail = readContent().involved || {};
@@ -59,6 +61,7 @@ function inquiryId(req) {
   if (!/^[1-9]\d{0,9}$/.test(req.params.id) || Number(req.params.id) > 2147483647) throw new InquiryError('This inquiry could not be found.', 404);
   return Number(req.params.id);
 }
+// Staff can retry screening or override a flag after reviewing the inquiry.
 router.post('/admin/partner-inquiries/:id/screening', requireWorkspaceAccess, async (req, res) => {
   if (!validToken(req)) return res.status(403).json({ error: 'Invalid request token. Reload the page and try again.' });
   const db = req.app.locals.localInquiriesDb;
@@ -91,6 +94,7 @@ router.post('/admin/partner-inquiries/:id/screening', requireWorkspaceAccess, as
     return res.status(503).json({ error: 'The screening action could not be saved.' });
   }
 });
+// Status changes move inquiries between the active and past tabs.
 router.post('/admin/partner-inquiries/:id/status', requireWorkspaceAccess, async (req, res) => {
   if (!validToken(req)) return res.status(403).json({ error: 'Invalid request token. Reload the page and try again.' });
   try {
@@ -112,6 +116,7 @@ router.post('/admin/partner-inquiries/:id/status', requireWorkspaceAccess, async
     return res.status(503).json({ error: 'The inquiry status could not be changed.' });
   }
 });
+// The remaining actions handle adding, editing, notes and deleting inquiries.
 router.post(['/admin/partner-inquiries/new', '/admin/partner-inquiries/:id/update', '/admin/partner-inquiries/:id/delete', '/admin/partner-inquiries/:id/notes'], requireWorkspaceAccess, async (req, res) => {
   if (!validToken(req)) return res.status(403).json({ error: 'Invalid request token. Reload the page and try again.' });
   const db = req.app.locals.localInquiriesDb;

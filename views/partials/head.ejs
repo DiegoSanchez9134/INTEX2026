@@ -37,6 +37,8 @@
   <% if (path.startsWith('/field/reporting') || path.startsWith('/field/projects/') || path.startsWith('/admin/field-reports') || path.startsWith('/admin/report-reviews/projects/') && path.includes('/reports/') || path === '/admin/child-consent-forms') { %><link rel="stylesheet" href="/css/field-report.css"><% } %>
   <% if (fieldLayout) { %><link rel="stylesheet" href="/css/field-screen.css"><% } %>
   <% if (path.startsWith('/field/reporting') || path.startsWith('/field/projects/') || path.startsWith('/admin/field-reports') || path.startsWith('/admin/report-reviews/projects/') && path.includes('/reports/')) { %><link rel="stylesheet" href="/css/field-detail.css"><% } %>
+  <% if (typeof fieldOfflineScope !== 'undefined' && fieldOfflineScope && path.startsWith('/field')) { %><meta name="field-offline-scope" content="<%= fieldOfflineScope %>"><% } %>
+  <script src="/js/field-session.js" defer></script>
   <script src="/js/modal-dismiss.js" defer></script>
   <script src="/js/site.js?v=5" defer></script>
 </head>

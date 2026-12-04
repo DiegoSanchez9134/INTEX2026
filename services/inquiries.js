@@ -9,6 +9,7 @@ function inquiryPage(query) {
 }
 const spamExpression = "coalesce(s.spam_override, coalesce((s.report->'assessment'->>'potential_spam')::boolean, false) OR coalesce(jsonb_array_length(s.report->'assessment'->'scam_indicators'), 0) > 0 OR coalesce(s.risk = 'High Risk', false))";
 const risks = ['Unscreened', 'Low Risk', 'Needs Review', 'High Risk'];
+// Split the directory into active, past and flagged inquiries, with matching counts.
 async function getInquiries(db, query) {
   const tab = inquiryTab(query);
   const risk = risks.includes(query.risk) ? query.risk : '';
@@ -39,6 +40,7 @@ const INQUIRY_TYPES = ['donor', 'funder', 'university', 'business', 'volunteer-m
 class InquiryError extends Error {
   constructor(message, status = 400) { super(message); this.status = status; }
 }
+// Public submissions and staff edits use the same basic field validation.
 function parseInquiry(body, { publicSubmission = false } = {}) {
   const text = (key, max = 250) => {
     if (body[key] === undefined || body[key] === '') return null;
@@ -78,6 +80,7 @@ function parseWorkflow(value) {
   if (value.startsWith('outcome:') && INQUIRY_TYPES.includes(value.slice(8))) return { inquiry_status: 'Converted', resolution_type: value.slice(8) };
   throw new InquiryError('Choose a valid status or outcome.');
 }
+// Check the previous status too, so an older page does not overwrite a newer change.
 async function changeInquiryWorkflow(db, id, value, previousStatus, previousOutcome) {
   const next = parseWorkflow(value);
   return db.transaction(async trx => {
@@ -93,6 +96,7 @@ async function listPillars(db) {
   const rows = await db('pillar').select('pillar_id', 'pillar_name').orderBy('pillar_name');
   return rows.map(row => ({ ...row, pillar_name: displayPillarName(row.pillar_name) }));
 }
+// Save the inquiry and its selected pillars and support types together.
 async function saveInquiry(db, id, input, options = {}) {
   const { fields, pillars, support } = parseInquiry(input, options);
   return db.transaction(async trx => {
@@ -134,6 +138,7 @@ async function saveInquiry(db, id, input, options = {}) {
     return id;
   });
 }
+// Flagged deletions keep a record of why staff removed the inquiry.
 async function deleteInquiry(db, id, { spam = false, actorId = null } = {}) {
   return db.transaction(async trx => {
     const existing = await trx('inquiry').where('inquiry_id', id).forUpdate().first('inquiry_id');

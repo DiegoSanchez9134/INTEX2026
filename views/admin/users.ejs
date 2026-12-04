@@ -9,6 +9,7 @@
     <div class="users-empty"><p>Account records will appear here when the local database is connected.</p></div>
   <% } else { %>
     <% const tabUrl = tab => '/admin/users?' + new URLSearchParams({ tab, ...(data.filters.search ? { search: data.filters.search } : {}) }).toString(); %>
+    <%# Tabs and search all feed the same directory table. %>
     <nav class="users-tabs" aria-label="User categories">
       <% [['active', 'Active Users'], ['inactive', 'Inactive'], ['requests', 'Requests']].forEach(([tab, label]) => { %><a href="<%= tabUrl(tab) %>" <%= data.filters.tab === tab ? 'aria-current=page' : '' %>><%= label %></a><% }) %>
     </nav>
@@ -16,6 +17,7 @@
       <input type="hidden" name="tab" value="<%= data.filters.tab %>">
       <label class="users-search">Search<input type="search" name="search" value="<%= data.filters.search %>" placeholder="Search name, email, or role" maxlength="100" autocomplete="off"></label>
     </form>
+    <%# This region is replaced on its own when the table changes. %>
     <div data-users-region aria-busy="false">
       <div class="users-table-wrap"><table class="users-table <%= data.filters.tab === 'requests' ? 'users-requests-table' : '' %>"><thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col"><%= data.filters.tab === 'requests' ? 'Requested role' : 'Roles' %></th><th scope="col"><%= data.filters.tab === 'requests' ? 'Requested' : 'Status' %></th><% if (data.filters.tab !== 'requests') { %><th scope="col">Last login</th><th scope="col">Action</th><% } %></tr></thead><tbody>
         <% data.users.forEach(user => { const name = [user.first_name, user.last_name].filter(Boolean).join(' ') || 'Unnamed user'; %>
@@ -29,6 +31,7 @@
       <nav class="users-pagination" aria-label="User directory pages" tabindex="-1"><% if (data.filters.page > 1) { %><a class="user-button user-button-secondary" data-page-direction="previous" href="<%= pageUrl(data.filters.page - 1) %>">Previous</a><% } else { %><span class="user-button user-button-secondary is-disabled" aria-disabled="true" data-page-direction="previous">Previous</span><% } %><% if (data.filters.page < data.pages) { %><a class="user-button user-button-secondary" data-page-direction="next" href="<%= pageUrl(data.filters.page + 1) %>">Next</a><% } else { %><span class="user-button user-button-secondary is-disabled" aria-disabled="true" data-page-direction="next">Next</span><% } %></nav>
     </div>
     <p class="users-feedback" role="status" aria-live="polite" data-users-feedback></p>
+    <%# The forms and details are loaded into these dialogs when needed. %>
     <dialog class="users-dialog" data-view-dialog aria-labelledby="view-user-title"><div class="users-dialog-header"><div><p class="users-dialog-kicker">USER MANAGEMENT</p><h2 id="view-user-title">Details</h2></div><button type="button" class="users-dialog-close" data-close-dialog aria-label="Close view dialog">×</button></div><div data-view-content></div></dialog>
     <% if (typeof editable !== 'undefined' && editable) { %>
     <dialog class="users-dialog" data-create-dialog aria-labelledby="create-user-title"><div class="users-dialog-header"><div><p class="users-dialog-kicker">USER MANAGEMENT</p><h2 id="create-user-title">Add User</h2></div><button type="button" class="users-dialog-close" data-close-dialog aria-label="Close add user dialog">×</button></div><div data-create-content></div></dialog>

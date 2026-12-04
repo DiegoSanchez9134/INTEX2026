@@ -14,6 +14,7 @@ const properties = {
   recommended_action: { type: 'string' }
 };
 const schema = { type: 'object', properties, required: Object.keys(properties), additionalProperties: false };
+// Check the shape of the AI response before showing any suggestions to staff.
 function validateAssessment(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length !== Object.keys(properties).length) throw new Error('Invalid AI response');
   for (const [key, spec] of Object.entries(properties)) {
@@ -28,6 +29,7 @@ function redact(value) {
   return String(value || '').replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[email removed]')
     .replace(/(?:\+?\d[\d ().-]{7,}\d)/g, '[number removed]').slice(0, 5000);
 }
+// Email checks add context for staff; they do not decide if an inquiry is spam.
 async function emailCheck(email, resolver = dns) {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email || '')) return { status: 'invalid', detail: 'Email format is invalid.' };
   const domain = email.split('@').pop().toLowerCase();
@@ -90,6 +92,7 @@ async function analyze(item, key, model, provider = process.env.INQUIRY_SCREENIN
   const text = parts.find(x => x.type === 'output_text')?.text;
   return validateAssessment(JSON.parse(text));
 }
+// Pick up one queued inquiry and save the checks and AI suggestions for review.
 async function screenOne(db) {
   const lease = randomUUID();
   const job = await db.transaction(async trx => {
@@ -117,6 +120,7 @@ async function screenOne(db) {
   }
   return true;
 }
+// Run the queue in the background without overlapping worker runs.
 function startScreeningWorker(db, { intervalMs = 15000, logger = console } = {}) {
   let busy = false, lastFailure = null;
   async function tick() {

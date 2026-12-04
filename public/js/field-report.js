@@ -1,23 +1,10 @@
 (() => {
-  const checkbox = document.querySelector('#child-consent');
-  const consentUpload = document.querySelector('#consent-upload');
-  const consentFiles = consentUpload.querySelector('input[type=file]');
-  const syncConsent = () => { consentUpload.hidden = !checkbox.checked; consentFiles.disabled = !checkbox.checked; };
-  checkbox.addEventListener('change', syncConsent); syncConsent();
-  const locationButton = document.querySelector('#get-location');
-  const message = document.querySelector('#location-message');
-  locationButton.addEventListener('click', () => {
-    if (!navigator.geolocation) { message.textContent = 'Location is unavailable. Enter coordinates manually.'; return; }
-    message.textContent = 'Finding location…';
-    navigator.geolocation.getCurrentPosition(position => {
-      document.querySelector('[name=latitude]').value = position.coords.latitude.toFixed(6);
-      document.querySelector('[name=longitude]').value = position.coords.longitude.toFixed(6);
-      message.textContent = 'Location added.';
-    }, () => { message.textContent = 'Location could not be found. You can enter coordinates manually.'; }, { timeout: 15000, maximumAge: 0 });
-  });
+  const message = document.querySelector('#photo-message') || document.querySelector('#location-message');
   // Resize images before upload when the browser supports it; the server also
   // validates and compresses every image. PDFs are never changed.
   const form = document.querySelector('.report-form');
+  const date = form.querySelector('[name=visit_date]');
+  if (date && !date.value && !form.querySelector('[name=version]')) { const now = new Date(); date.value = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-'); }
   let prepared = false;
   form.addEventListener('submit', async event => {
     if (event.defaultPrevented || prepared || !window.DataTransfer || !window.createImageBitmap) return;

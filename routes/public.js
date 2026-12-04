@@ -30,6 +30,7 @@ for (const [url, pageKey, view, title] of [
     res.render(view, { title, publishedContent });
   });
 }
+// The public form uses its own session token and origin checks before accepting submissions.
 function inquiryAccess(req, res) {
   if (res.locals.localDemo && req.app.locals.localInquiriesDb) {
     return { db: req.app.locals.localInquiriesDb, local: true };
@@ -55,6 +56,7 @@ function matchesInquiryOrigin(req, origin) {
   } catch { return false; }
 }
 
+// Keep the submitted answers on the form if validation fails.
 async function renderInquiry(req, res, status, inquiryStatus, answers = {}, fieldErrors = {}) {
   res.set('Cache-Control', 'no-store');
   const publishedContent = await pageContent(req, res, 'involved');
@@ -83,6 +85,7 @@ router.get('/get-involved', (req, res) => {
   return renderInquiry(req, res, 200, message);
 });
 
+// Validate and save a public inquiry, then send it through the screening queue.
 router.post(['/get-involved', '/get-involved/inquiries'], async (req, res) => {
   res.set('Cache-Control', 'no-store');
   const answers = req.body ?? {};
@@ -131,6 +134,7 @@ router.get(uploadPrefix + ':filename', async (req, res, next) => {
 });
 
 router.get('/privacy', (req, res) => res.render('public/privacy', { title: 'Privacy' }));
+// Sign-in and invitation setup share the account system used by the workspaces.
 function renderLogin(res, error, fieldSignIn) {
   if (fieldSignIn) {
     return res.status(error ? 401 : 200).render('field/sign-in', { title: 'Field sign-in', error });

@@ -6,6 +6,7 @@
   <% if (reviewed === 'returned') { %><div class="report-notice" role="status">Report returned with your note.</div><% } %>
   <% if (setupMessage) { %><div class="report-notice" role="status"><%= setupMessage %></div><% } %>
   <div class="reviews-heading"><div><h3><%= project ? 'Reports awaiting review' : 'Projects awaiting review' %></h3><p><%= project ? 'Approve each report or return it to the worker with a note.' : 'Only projects with reports waiting for your decision are shown.' %></p></div><span><%= data.total %> <%= project ? (data.total === 1 ? 'report' : 'reports') : (data.total === 1 ? 'project' : 'projects') %></span></div>
+  <%# Start with projects, then show the reports waiting under the selected project. %>
   <div class="reviews-table-wrap">
     <table class="reviews-table">
       <% if (project) { %>
@@ -21,6 +22,7 @@
   <% const base = project ? '/admin/report-reviews/projects/' + encodeURIComponent(project.id) : '/admin/report-reviews'; %>
   <div class="reviews-pagination"><p><%= data.total %> <%= project ? (data.total === 1 ? 'report' : 'reports') : (data.total === 1 ? 'project' : 'projects') %> · Page <%= data.page %> of <%= data.pages %> · 15 per page</p><nav aria-label="<%= project ? 'Report' : 'Project' %> pages"><% if (data.page > 1) { %><a href="<%= base %>?page=<%= data.page - 1 %>">Previous</a><% } else { %><span aria-disabled="true">Previous</span><% } %><% if (data.page < data.pages) { %><a href="<%= base %>?page=<%= data.page + 1 %>">Next</a><% } else { %><span aria-disabled="true">Next</span><% } %></nav></div>
   <% if (project) { %>
+  <%# Report details are loaded here while the project table stays in place. %>
   <dialog class="review-dialog" aria-labelledby="review-dialog-title" data-report-dialog>
     <div class="review-dialog-header"><div><p class="reviews-kicker">FIELD REPORTING</p><h2 id="review-dialog-title">Report details</h2></div><button type="button" class="review-dialog-close" aria-label="Close report details" data-close-report>×</button></div>
     <div class="review-dialog-content" data-report-content aria-live="polite"></div>
